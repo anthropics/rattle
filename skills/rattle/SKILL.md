@@ -160,11 +160,14 @@ The guide's `pub from .. use auto as default_tactic` is the same as a rule set o
 - A loop is named after its `for` variable, or the first variable in its condition. A label names it instead: `'scan: while` gives the field `scan`.
 - Over a slice or a `Vec`, `now.x-iterator` is the list of what `for x in` has left. Such loops are the easiest to prove, with a spec that recurs on the list. Over `a..b` there are `now.i` and `now.i-end`. For loops over indices, a spec in terms of `get_or` or `take i` fits better.
 - In total code, a `while` or a `loop` also needs `loop-i-measure`. A `for` usually doesn't.
-- A `&` variable is `now.xs.now` in an invariant, but `now.xs` in a measure. For a `&mut`, `now.v.old` is its current value, `now.args.v.old` its value on entry to the function, and a measure sees `now.v`.
+- A `&` variable is `now.xs.now` in an invariant, but `now.xs` in a measure. For a `&mut`, `now.v.old` is its current value, `now.args.v.old` its value on entry to the function, and a measure sees `now.v`. Owned locals stand as themselves, with no `.now`: `now.buckets` for a `Vec` local, `now.x-iterator` for a loop iterator. Method and function parameters are under `now.args`.
 - A loop keeps only what its invariant says. Include bounds such as `now.low ≤ now.high`, lengths that stay the same, and a changed struct's own invariant.
 - If `self`'s type has a `Model`, its fields are `now.fields_of-self.n`. The model's `λ` names every field, in order. A method's names start with `impl-TYPE-`.
 - A total recursive `f` needs `abbrev pub f-size` here. To drop a recursive type in total code, mark it `#[derive(Drop)] #[total]` and give `T-impl-Drop-drop-size`. Copy `rattle/tests/programs/separate/c`.
 - A generic function takes its generics first: `abbrev pub f {𝓁} : (g : _) → f-given {𝓁, _} g`.
+- An atomic word's invariant: put a duplicable pure bound in `each` (every content ever written) and the live copy in `latest` at share `whole`, changed with `basic (change _ _ _ _)`. Halves do not add up — the word, a ticket copy per thread and the owned-under copy already exceed one cell, and a partial share cannot change value.
+- Facts the word's row law consumes internally must reappear in the exchange result: carry the won/lost components in the result formula, source failure facts from the `each` bound by `acquire`, and publish a success through separate claim/entry tokens. Per-thread ensures do not combine into joint agreement at `main`; expect to return a literal there.
+- At a call, `ins` hypotheses are consumed. Keep hypotheses needed afterwards whole in the context — they ride the unused tail and are forgotten in the taken proof, `(mono itself (mono itself forget))` — and split a compound ticket after the call, not before.
 
 ## Answering goals
 
@@ -218,6 +221,10 @@ A library function's contract is in its source, as in `grep -Rn -A6 'fn swap' ra
 - An impl can't add clauses. Put them on the trait, over a `ghost` member.
 - `println!` needs `#[unconfined]`, and then `main` can promise nothing. Put the contract on a function that it calls, or copy `cat` below.
 - A name in a clause's pattern binds a variable, so `Some LIMIT ↦ ..` matches anything. Write `result ≡ Some types.LIMIT`.
+- A trait's ghost functions (`T-G.g`) are in scope in impls, not in the struct definition. Put `#[keyed_by(G)]` on the struct to use them in a ghost field, as `BinaryHeap` does.
+- An impl may omit a trait ghost member; the build then owes it by an export named in the error, from `proofs/Impls.antt` (`mod impl_proofs {𝓁} where`). Tactics don't run in `.rt` ghost values, so owed proofs live there, not in the impl.
+- Summing `len()` over nested `Vec`s can't be proved not to overflow: per-`Vec` facts bound each allocation, never the sum. Bound a count by one allocation's capacity instead (`len ≤ capacity`), or don't sum past it. For a candidate sum in a spec, `saturating_add`'s `bounds` clause (`self ≤ result ≤ self + other`) often discharges the goal with no range precondition.
+- For reachability and path specs, define the relation as inductive `pub data` in `specs/` (parameters named in the header; constructors take no `pub`) and prove the final clause by induction on the derivation. In the loop, maintain a triangle inequality over settled nodes' edges rather than optimal substructure of a shortest path: optimality then follows by that induction using only the triangle facts and `dist[src]`, with no positivity precondition.
 
 A contract can be too weak and still prove. Cover each case of the result and the new state, then break the body on purpose and check that the build refuses it.
 
