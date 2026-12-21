@@ -1,4 +1,4 @@
-# Rattle
+# NAttle (Rattle but NAGIEV)
 
 Research preview. Not maintained and not accepting contributions.
 
@@ -108,4 +108,4 @@ See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/
 
 Copyright 2026 Anthropic PBC
 
-The code is under the [Apache License 2.0](LICENSE), except where a folder's `NOTICE` or license file says otherwise. [`NOTICE`](NOTICE) lists the notices for the work of others.
+The code is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), except where a folder's `NOTICE` or license file says otherwise. [`NOTICE`](NOTICE) lists the notices for third-party work.
