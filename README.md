@@ -1,3 +1,3 @@
 <p align="center">
-  <img src="./rattle/examples/ray_tracer/embree.png" alt="说的达奥里" width="100%">
+  <img src="./达奥里.png" alt="说的达奥里" width="100%">
 </p>

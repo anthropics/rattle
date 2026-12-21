@@ -1,1 +1,1 @@
-../../../rattle/examples/ray_tracer/embree.png
+../../../达奥里.png
