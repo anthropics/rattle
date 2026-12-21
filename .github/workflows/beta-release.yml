@@ -1,10 +1,12 @@
 # Publishes a beta build as a GitHub Release marked "pre-release".
 #
-# One release per push to main that touches what the release contains. The
-# version is never typed: it is one more than the highest v0.0.N already
+# Manual only: run it from the Actions tab, or with
+# `gh workflow run beta-release.yml`. Nothing publishes on its own.
+#
+# The version is never typed: it is one more than the highest v0.0.N already
 # published, so the first release is v0.0.1 and two runs cannot pick the same
-# number. A run whose commit already has a beta release exits without
-# publishing, so a re-run cannot make a duplicate.
+# number. A commit that already has a beta release is skipped, so running it
+# twice cannot publish the same build twice; tick "force" to publish anyway.
 #
 # The release notes carry a File / SHA-256 table, the way HMCL's do, so a
 # reader can check what they downloaded instead of trusting the page.
@@ -16,19 +18,16 @@
 name: beta-release
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "antt/**"
-      - "stack/**"
-      - "dsh-plugin/**"
-      - ".github/workflows/beta-release.yml"
-      - ".github/scripts/beta_release.py"
   workflow_dispatch:
     inputs:
       version:
         description: "Version to publish (default: the next v0.0.N)"
         required: false
+      force:
+        description: "Publish even if this commit already has a beta release"
+        required: false
+        type: boolean
+        default: false
 
 # The publish step creates a release and attaches files to it.
 permissions:
@@ -56,6 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           WANT_VERSION: ${{ inputs.version }}
+          FORCE: ${{ inputs.force }}
         run: |
           set -euo pipefail
           python3 -B .github/scripts/beta_release.py plan | tee -a "$GITHUB_OUTPUT"

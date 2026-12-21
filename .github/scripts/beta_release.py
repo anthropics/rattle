@@ -53,7 +53,8 @@ def plan():
     sha = os.environ.get("GITHUB_SHA", "").strip()
     if not sha:
         raise SystemExit("beta_release: GITHUB_SHA is not set; run this from a workflow")
-    if MARKER.format(sha=sha) in published():
+    forced = os.environ.get("FORCE", "").strip().lower() in ("true", "1", "yes")
+    if not forced and MARKER.format(sha=sha) in published():
         print("skip=true")
         print("version=")
         return
