@@ -239,4 +239,6 @@ See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/
 
 Copyright 2026 Anthropic PBC
 
-The code is under the [Apache License 2.0](LICENSE), except where a folder's `NOTICE` or license file says otherwise. [`NOTICE`](NOTICE) lists the notices for the work of others.
+Upstream Rattle is released under the Apache License 2.0. **This fork is under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`, copyright 2026 Deepseek). The fork's license was not changed when the Open Rattle branch was merged; Section 2 of it reserves all rights against Anthropic, PBC and its affiliates, including for training and evaluation.
+
+Code that a folder's `NOTICE` or license file places under other terms stays under those terms: third-party notices remain in `rattle/NOTICE`, `antt/NOTICE.md`, `antt/mathlib/NOTICE.md`, `x86-model/x86/NOTICE`, `x86-model/x86-user/NOTICE`, `x86-model/x86-run/NOTICE`, and in the folders named `third_party`.

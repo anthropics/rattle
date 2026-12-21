@@ -1,0 +1,57 @@
+# Deploys site-pages/ (English + 简体中文) to GitHub Pages.
+#
+# site/ is Open Rattle's own page, built by .github/scripts/build_site.sh and
+# published to Cloudflare by .github/workflows/pages.yml. This workflow is
+# separate: it owns only site-pages/, needs no secrets, and runs Jekyll never.
+#
+# One-time setup: Settings → Pages → Build and deployment → Source: GitHub Actions.
+#
+# The actions below are given by version tag. If this file is ever proposed
+# upstream, pin each to its commit SHA: that repository's policy refuses
+# unpinned actions in workflows that hold a write token.
+name: github-pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site-pages/**"
+      - ".github/workflows/github-pages.yml"
+  workflow_dispatch:
+
+# Least privilege: read the repo, write the Pages deployment, mint an OIDC token.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer push to site-pages/ replaces a queued one.
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/configure-pages@v5
+
+      # The site is static: publish the folder as it is. No build step, so
+      # nothing here can fetch, install or rewrite a page.
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site-pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
