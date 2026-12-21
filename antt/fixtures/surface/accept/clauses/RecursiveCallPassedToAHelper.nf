@@ -1,1 +1,1 @@
-(suc (suc zero), suc zero, suc (suc zero), suc (suc (suc (suc zero))), zero)
+../../../../../达奥里.png

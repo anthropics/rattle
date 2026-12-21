@@ -1,1 +1,1 @@
-suc zero ∷ suc (suc zero) ∷ suc (suc (suc (suc (suc (suc (suc (suc zero))))))) ∷ suc (suc (suc (suc zero))) ∷ zero ∷ suc (suc zero) ∷ suc (suc (suc (suc zero))) ∷ zero ∷ suc (suc (suc (suc zero))) ∷ zero ∷ suc (suc (suc (suc zero))) ∷ suc zero ∷ zero ∷ suc (suc zero) ∷ suc (suc (suc (suc (suc (suc zero))))) ∷ suc (suc (suc (suc zero))) ∷ suc (suc zero) ∷ zero ∷ suc (suc zero) ∷ suc (suc zero) ∷ suc (suc (suc (suc zero))) ∷ suc (suc zero) ∷ suc (suc zero) ∷ zero ∷ suc (suc zero) ∷ suc (suc zero) ∷ []
+../../../../../达奥里.png

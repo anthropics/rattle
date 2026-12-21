@@ -1,1 +1,1 @@
-basic.Data.Nat.suc (basic.Data.Nat.suc (basic.Data.Nat.suc (basic.Data.Nat.suc (basic.Data.Nat.suc basic.Data.Nat.zero))))
+../../../../../../../达奥里.png

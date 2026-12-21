@@ -1,1 +1,1 @@
-../../third_party/smalltt/bench/cross/gen_elab.py
+../../../达奥里.png

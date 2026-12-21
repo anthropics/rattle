@@ -1,1 +1,1 @@
-../../../third_party/unicode/invisible_table.rs
+../../../../达奥里.png

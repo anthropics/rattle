@@ -1,1 +1,1 @@
-../../../../third_party/rust-book/tests/library/threads/dialect/channels.rs
+../../../../../达奥里.png

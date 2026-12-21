@@ -1,1 +1,1 @@
-../../third_party/unicode/tools/invisible-characters/invisible_characters.py
+../../../达奥里.png

@@ -1,1 +1,1 @@
-../../third_party/cctt/bench/cross/gen_negpath.py
+../../../达奥里.png

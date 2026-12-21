@@ -1,1 +1,1 @@
-../../../../../third_party/xed/x86/lean/X86/Decode/Map/Map7.lean
+../../../../../../达奥里.png

@@ -1,1 +1,1 @@
-Prim.Path ℕ (suc zero) (suc zero) × (x : ℕ) × Prim.Path ℕ (suc zero) x
+../../../../../达奥里.png

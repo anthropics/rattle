@@ -1,1 +1,1 @@
-../../../../../third_party/xed/x86/lean/X86/Encode/Map/BitOps.lean
+../../../../../../达奥里.png

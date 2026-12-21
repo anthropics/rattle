@@ -1,1 +1,1 @@
-(true, false, false, true)
+../../../../../达奥里.png

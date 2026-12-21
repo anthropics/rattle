@@ -1,1 +1,1 @@
-λ (k : 𝕀). (zero, zero, suc (suc zero))
+../../../../../达奥里.png

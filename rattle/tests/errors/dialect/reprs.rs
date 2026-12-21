@@ -1,1 +1,1 @@
-../../../third_party/rust/tests/errors/dialect/reprs.rs
+../../../../达奥里.png

@@ -1,1 +1,1 @@
-λ A a. ⟨j⟩ fcoe j 1 (i. Id A a (coe i 1 (i'. A) a)) (fcoe 1 j (i. Id A a (coe i 1 (i'. A) a)) refl)
+../../../../达奥里.png

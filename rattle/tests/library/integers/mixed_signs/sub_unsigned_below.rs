@@ -1,6 +1,1 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-fn main() {
-    let _ = (i32::MAX - 1).strict_sub_unsigned(u32::MAX);
-}
+../../../../../达奥里.png

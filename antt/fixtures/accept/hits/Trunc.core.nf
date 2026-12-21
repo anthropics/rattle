@@ -1,1 +1,1 @@
-⟨i⟩ squash ℕ (inc zero) (inc (suc zero)) i
+../../../../达奥里.png

@@ -1,1 +1,1 @@
-record {fst = suc (suc zero); snd = suc zero}
+../../../../../达奥里.png

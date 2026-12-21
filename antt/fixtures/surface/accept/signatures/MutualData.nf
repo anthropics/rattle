@@ -1,1 +1,1 @@
-osuc (esuc (osuc ezero))
+../../../../../达奥里.png

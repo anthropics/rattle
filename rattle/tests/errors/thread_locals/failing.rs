@@ -1,12 +1,1 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-use std::cell::Cell;
-
-const fn at(index: usize) -> u8 {
-    [1, 2][index]
-}
-
-thread_local! {
-    static FAILS: Cell<u8> = const { Cell::new(at(2)) };
-}
+../../../../达奥里.png

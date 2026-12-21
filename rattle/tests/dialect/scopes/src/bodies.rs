@@ -1,1 +1,1 @@
-../../../../third_party/rust/tests/dialect/scopes/src/bodies.rs
+../../../../../达奥里.png

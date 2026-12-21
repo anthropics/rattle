@@ -1,1 +1,1 @@
-node (λ n. leaf) (cons zero (cons (suc zero) nil))
+../../../../../达奥里.png

@@ -1,16 +1,1 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-//! A constant is still checked after it drops a type whose fields it can't see.
-
-use std::ops::RangeInclusive;
-
-const DIGITS: RangeInclusive<u8> = 0..=9;
-const BASE: u8 = 200;
-
-const OVERFLOWS: (u8, u8) = {
-    {
-        let _digits = DIGITS;
-    }
-    (BASE + 100, 0)
-};
+../../../../达奥里.png

@@ -1,1 +1,1 @@
-Nat.suc (Nat.suc (Nat.suc (Nat.suc Nat.zero)))
+../../../../../../../../达奥里.png

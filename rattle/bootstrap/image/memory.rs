@@ -1,1 +1,1 @@
-../../third_party/llvm-libc/bootstrap/image/memory.rs
+../../../达奥里.png

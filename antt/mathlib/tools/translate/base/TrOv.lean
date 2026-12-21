@@ -1,1 +1,1 @@
-../../../third_party/lean4/overrides/translate/TrOv.lean
+../../../../../达奥里.png

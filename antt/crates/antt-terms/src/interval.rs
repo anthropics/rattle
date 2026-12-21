@@ -1,1 +1,1 @@
-../../../third_party/cctt/crates/antt-terms/src/interval.rs
+../../../../达奥里.png
