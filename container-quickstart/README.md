@@ -16,6 +16,8 @@ Rattle only supports **x86-64 Linux with AVX2**. Its compiler is itself an x86-6
 
 ## Getting started
 
+Don't want to build the compiler yourself? [burkestar/rattle-docker](https://github.com/burkestar/rattle-docker) is an unofficial prebuilt image with a dev container. We haven't tested it.
+
 1. Open this `container-quickstart/` folder (not the repo root) in VS Code and choose **Reopen in Container**. Creating the container clones Rattle at the pinned commit into the `rattle-toolchain` volume (about 1 GB).
 2. Build the compiler once, in the container's terminal:
 
