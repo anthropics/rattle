@@ -16,21 +16,3 @@ unfoldable pub from mathlib.Order.Category.PartOrd.PartOrd use
     carrier-coded, carrier-unwrap, carrier-wrap, dual_equiv
 pub from mathlib.Order.NonemptyFiniteChains.PartOrd use
     nonempty_finite_chains_functor, nonempty_finite_chains_functor-map,
-    nonempty_finite_chains_functor-obj-coe
-pub mod Hom where
-  pub from mathlib.Order.Category.PartOrd.PartOrd.Hom use coded, ext, ext_iff, hom
-pub mod Iso where
-  pub from mathlib.Order.Category.PartOrd.PartOrd.Iso use mk-hom, mk-inv
-  unfoldable pub from mathlib.Order.Category.PartOrd.PartOrd.Iso use mk
-
--- ── rulesets
-pub ruleset simps = (mathlib.Order.Category.PartOrd.PartOrd.Iso.mk-hom,
-    mathlib.Order.Category.PartOrd.PartOrd.Iso.mk-inv,
-    mathlib.Order.Category.PartOrd.PartOrd.dual_equiv-functor,
-    mathlib.Order.Category.PartOrd.PartOrd.dual_equiv-inverse,
-    mathlib.Order.Category.PartOrd.PartOrd.hom-comp, mathlib.Order.Category.PartOrd.PartOrd.hom-id,
-    mathlib.Order.Category.PartOrd.PartOrd.of_hom-comp,
-    mathlib.Order.Category.PartOrd.PartOrd.of_hom-hom,
-    mathlib.Order.Category.PartOrd.PartOrd.of_hom-id,
-    mathlib.Order.Category.PartOrd.PartOrd.ulift_functor-obj-coe,
-    mathlib.Order.NonemptyFiniteChains.PartOrd.nonempty_finite_chains_functor-obj-coe)

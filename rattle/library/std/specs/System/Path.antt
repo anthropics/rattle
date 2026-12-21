@@ -34,38 +34,3 @@ component_order one other = and_then (nat_cmp (kind one) (kind other)) (text_cmp
 abbrev pub order : (left right : Text) → Ordering
 order left right = list_cmp component_order (components left) (components right)
 
-abbrev pub hash_component : Text → State → State
-hash_component text state = unsigned 1 47 (bytes text state)
-
--- It ends with a separator and a 0. No component starts so, and so the bytes tell any two lists apart.
-abbrev pub hash_components : List Text → State → State
-hash_components texts state = unsigned 2 47 (each hash_component texts state)
-
-abbrev pub hash : (path : Text) → State → State
-hash path = hash_components (components path)
-
--- ---- The laws
-
-pub total : IsTotalOrder order
-total = total_on components (list_total (then_total (total_on kind nat_total) text_total))
-
-pub total_by : {A : Type 0} (text : A → Text) → IsTotalOrder λ (x y : A). order (text x) (text y)
-total_by text = total_on text total
-
-both_tie : (first next : Ordering) → is_eq (and_then first next) ≡ true → (is_eq first ≡ true) × (is_eq next ≡ true)
-both_tie _ _ e = grind only e
-
-same_texts : (xs ys : List Text) → is_eq (list_cmp component_order xs ys) ≡ true → xs ≡ ys
-same_texts [] [] _ = refl
-same_texts [] (_ ∷ _) e = absurd (grind only e)
-same_texts (_ ∷ _) [] e = absurd (grind only e)
-same_texts (x ∷ xs) (y ∷ ys) e =
-    let (first, rest) = both_tie (component_order x y) (list_cmp component_order xs ys) e in
-    let (_, text) = both_tie (nat_cmp (kind x) (kind y)) (text_cmp x y) first in
-    ap₂ ◌∷◌ (same_text x y text) (same_texts xs ys rest)
-
-pub same_components : (x y : Text) → (is_eq (order x y) ≡ true) ↔ (components x ≡ components y)
-same_components x y = (same_texts (components x) (components y), λ same. rw same (ap is_eq (equals_itself total y)))
-
-pub same_hash : (x y : Text) → is_eq (order x y) ≡ true → (state : State) → hash x state ≡ hash y state
-same_hash x y e = by_value hash_components ((same_components x y).0 e)

@@ -11,15 +11,3 @@ infix 4 ◌≡◌
 abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 ◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-
-T : Type 0
-T = ℕ
-
-abbrev Is : (A : Type 0) → A → Type 0
-Is A a = a ≡ a
-
-abbrev at-two : Is T (suc (suc zero))
-unfolding T
-at-two = refl

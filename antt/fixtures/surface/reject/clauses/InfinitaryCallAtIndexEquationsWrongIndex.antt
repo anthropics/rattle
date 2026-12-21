@@ -20,24 +20,3 @@ data TS : Type 0 where
   tt : ℕ → TS
 
 data Ix : Type 0 where
-  iC : L → TS → Ix
-
-data M : ℕ → Type 0 where
-  mm0 : (x : ℕ) → M x
-
-abbrev same : Ix → Ix
-same i = i
-
-data LE : Ix → Type 0 where
-  cany : {r : L} → {m : TS} → LE (iC r m)
-  clam : {r : L} → {m : TS} → ((x : ℕ) → (y : ℕ) → M x → LE (iC (cons x r) (tt y))) → ℕ → LE (iC r m)
-  cvar : {i : Ix} → LE (same i)
-
-data T2 : L → TS → Type 0 where
-  kany : {r : L} → {m : TS} → T2 r m
-  klam : {r : L} → {m : TS} → ((x : ℕ) → (y : ℕ) → M x → T2 (cons x r) (tt y)) → ℕ → T2 r m
-
-abbrev fwdbad : (r : L) → (m : TS) → LE (iC r m) → T2 r m
-fwdbad r m cany = kany
-fwdbad r m cvar = kany
-fwdbad r m (clam he h) = klam (λ x y mm. fwdbad (cons x r) (tt (suc y)) (he x y mm)) h

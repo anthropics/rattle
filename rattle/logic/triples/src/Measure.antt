@@ -29,34 +29,3 @@ pub data Measure : Type 0 where
   no_calls : Measure
   above_both : Measure → Measure → Measure
   above_all : (ℕ → Measure) → Measure
-  at_depth : Depth → Measure → Measure
-
-abbrev pub above : Measure → Measure
-above m = above_both m no_calls
-
--- Below in the tree, or by steps between its leaves.
-pub data Below (Step : Measure → Measure → Type 0) : Measure → Measure → Type 0 where
-  first_below : {m n : Measure} → Below Step m (above_both m n)
-  second_below : {m n : Measure} → Below Step n (above_both m n)
-  one_below : {each : ℕ → Measure} (i : ℕ) → Below Step (each i) (above_all each)
-  none_below : {d : Depth} {m : Measure} → Below Step no_calls (at_depth d m)
-  by_step : {m n : Measure} → Step m n → Below Step m n
-  ≺_trans : {l m n : Measure} → Below Step l m → Below Step m n → Below Step l n
-
--- The order within one depth.
-infix 50 ◌⊏◌
-abbrev pub ◌⊏◌ : Measure → Measure → Type 0
-m ⊏ n = Below (λ _ _. ⊥) m n
-
-pub data ByDepth : Measure → Measure → Type 0 where
-  same_depth : {d : Depth} {m n : Measure} → m ⊏ n → ByDepth (at_depth d m) (at_depth d n)
-  shallower :
-      {d e : Depth} {m n : Measure} → IsShallower d e → ByDepth (at_depth d m) (at_depth e n)
-
-infix 50 ◌≺◌
-abbrev pub ◌≺◌ : Measure → Measure → Type 0
-m ≺ n = Below ByDepth m n
-
--- A generic function's measure, given that of the methods that it calls through its bounds.
-abbrev pub Cost : Type 0
-Cost = Measure → Measure

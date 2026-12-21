@@ -25,29 +25,3 @@ relink-uses-impl-Filter-add_targets = record {
   pointers-2 = λ now.
       loops.Counted now.pointers-iterator-initial now.pointers-iterator λ pointers-2-index. Unit;
 }
-
-abbrev pub relink-uses-impl-Filter-meets : goal.relink-uses-impl-Filter-meets-given {0}
-relink-uses-impl-Filter-meets = record { loop-index = λ now. Unit }
-
-abbrev pub relink-uses-impl-Filter-of : goal.relink-uses-impl-Filter-of-given {0}
-relink-uses-impl-Filter-of = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-}
-
-abbrev pub relink-uses-impl-Filter-of_keys : goal.relink-uses-impl-Filter-of_keys-given {0}
-relink-uses-impl-Filter-of_keys = record { loop-key = λ now. Unit }
-
-abbrev pub relink-uses-users_in : goal.relink-uses-users_in-given {0}
-relink-uses-users_in = record { loop-it = λ now. Unit }
-
-abbrev pub relink-uses-uses_any : goal.relink-uses-uses_any-given {0}
-relink-uses-uses_any = record {
-  relocations-2 = λ now.
-      loops.Counted now.relocations-iterator-initial now.relocations-iterator
-        λ relocations-2-index. Unit;
-  pointers-2 = λ now.
-      loops.Counted now.pointers-iterator-initial now.pointers-iterator λ pointers-2-index. Unit;
-}
-
-abbrev pub relink-uses-write_users : goal.relink-uses-write_users-given {0}
-relink-uses-write_users = record { loop-users = λ now. Unit }

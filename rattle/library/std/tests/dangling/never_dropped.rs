@@ -10,15 +10,3 @@ struct Reads<'a>(&'a u8);
 impl Drop for Reads<'_> {
     fn drop(&mut self) {
         panic!("read {}", self.0);
-    }
-}
-
-struct Holder<T>(ManuallyDrop<T>, String);
-
-fn main() {
-    let (_alone, _in_a_field, _in_a_vector);
-    let byte = 1;
-    _alone = ManuallyDrop::new(Reads(&byte));
-    _in_a_field = Holder(ManuallyDrop::new(Reads(&byte)), String::from("freed"));
-    _in_a_vector = vec![ManuallyDrop::new(Reads(&byte))];
-}

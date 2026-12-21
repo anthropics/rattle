@@ -15,20 +15,3 @@ polled-poll-requires _ = record {
   plain = record { buffer_1_not_empty = omega; buffer_1 = refl; buffer_1_form = next_entry no_entries };
   io = tt;
 }
-
-pub polled-returns : needs.polled-returns-goal
-polled-returns it =
-    let (made, gave) = it.poll.ensures.io in record { plain = tt; io = (made, filled_with gave.1.0.1 gave.1.1.0) }
-
-pub received-returns : needs.received-returns-goal
-received-returns it =
-    let (made, (_, bytes)) = it.recvfrom.ensures.io in
-    let sender = bytes.1.1 in
-    let size = sender.1.1 in
-    let data_is = filled_with bytes.0.1 bytes.1.0 in
-    let size_is = filled_with size.0.1 size.1.0 in
-    record {
-      plain = tt;
-      io = (made, grind data_is, filled_with sender.0.1 sender.1.0,
-          rw (drop-drop 1 1 made.call.received) at size_is);
-    }

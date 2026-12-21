@@ -15,20 +15,3 @@ record Both : Set where
     l : A
     r : B
 
--- opened publicly: a module that applies this one sees o1 and o2 as second names of the fields
-record Opened : Set where
-  field
-    o1 : A
-    o2 : B
-
-open Opened public
-
-data Tag : A → Set where
-  tag : (a : A) → B → Tag a
-
-fromL : Either → B → B
-fromL (inl a) b = b
-fromL (inr b') b = b'
-
-untag : {a : A} → Tag a → B
-untag (tag a b) = b

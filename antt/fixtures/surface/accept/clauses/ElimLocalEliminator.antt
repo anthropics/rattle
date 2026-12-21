@@ -14,18 +14,3 @@ pub data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-pub record Pair : Type 0 where
-  pub fst : ℕ
-  pub snd : ℕ
-
-abbrev g : ℕ → ℕ
-g zero = zero
-g (suc m) = let r = g m in elim m [ zero ↦ suc r | suc (k → hk) ↦ hk ]
-
-abbrev g' : ℕ → ℕ
-g' zero = zero
-g' (suc zero) = suc (g' zero)
-g' (suc (suc k)) = g' (suc k)
-
-abbrev pair : Pair
-pair = record { fst = g (suc (suc zero)); snd = g' (suc (suc zero)) }

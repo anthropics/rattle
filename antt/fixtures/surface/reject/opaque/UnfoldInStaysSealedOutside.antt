@@ -13,18 +13,3 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
-
-infixl 6 ◌+◌
-◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-data D : ℕ → Type 0 where
-  mk : (n : ℕ) → D n
-
-one : ℕ
-one = unfold ◌+◌ in (zero + suc zero)
-
-stuck : one ≡ suc zero
-unfolding one
-stuck = refl

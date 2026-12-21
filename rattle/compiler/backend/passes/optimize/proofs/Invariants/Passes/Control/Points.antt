@@ -33,38 +33,3 @@ passes-control-points-impl-Points-b-add_arms = record {
         → BodyBelow count (body_of now.at.old.body);
     ways :
         (new after test : _)
-        → Threads new now.args.around now.at.old after test
-        → Threads new now.args.around now.args.at.old after test;
-  };
-}
-
-abbrev pub passes-control-points-impl-Points-b-add_each :
-    goal.passes-control-points-impl-Points-b-add_each-given {0}
-passes-control-points-impl-Points-b-add_each = record {
-  loop-branch = λ now.
-      let all = arm_bodies now.args.branch in
-      let rest = arm_bodies now.branch in
-      record {
-        inside : IsBefore (count_of now.self.old) now.around;
-        shapes : ArmsObey any_exit rest now.left.now;
-        adds :
-            (new : _)
-            → Adds now.self.old new (ArmsFrom (count_of now.self.old) now.around rest)
-            → Adds now.args.self.old new (ArmsFrom (count_of now.args.self.old) now.around all);
-        count : count_of now.self.old + length rest ≡ count_of now.args.self.old + length all;
-        scoped : KeepsPoints now.args.self.old now.self.old (in_bodies all) (in_bodies rest);
-        ways :
-            (new : _)
-            → Grows now.self.old new
-            → PlacesArms now.self.old new now.around rest now.left.now
-            → PlacesArms now.args.self.old new now.around all now.args.shapes.now;
-      };
-}
-
-abbrev pub passes-control-points-impl-Points-b-target :
-    goal.passes-control-points-impl-Points-b-target-given {0}
-passes-control-points-impl-Points-b-target = record {
-  scopes = λ now.
-      (id : _) × Targets now.self.now.nodes now.inner now.left id
-      × Targets now.self.now.nodes now.args.scope now.args.depth id;
-}

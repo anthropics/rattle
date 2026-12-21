@@ -33,38 +33,3 @@ pub ¬-× {ℓ κ} : {A : Type ℓ} {B : Type κ} → (¬ (A × B)) ↔ (A → �
 
 pub ¬-×₃ {ℓ κ μ} : {A : Type ℓ} {B : Type κ} {C : Type μ} → (¬ (A × B × C)) ↔ (A → B → ¬ C)
 ¬-×₃ = (λ n x y z. n (x, y, z), λ n h. n h.0 h.1 h.2)
-
-pub ¬-↔ {ℓ κ} :
-    {A : Type ℓ} {B : Type κ} ⦃a : Mere A⦄ ⦃b : Mere B⦄ → (¬ (A ↔ B)) ↔ (A × ¬ B ∨₁ ¬ A × B)
-¬-↔ {A} =
-    (λ n.
-        by_em A (λ x. or_inl (x, λ y. n (λ _. y, λ _. x)))
-          λ k. or_inr (k, suppose_not λ m. n (λ x. absurd (k x), λ y. absurd (m y))),
-      λ h e. or_elim h (λ w. w.1 (e.0 w.0)) λ w. w.0 (e.1 w.1))
-
-pub ¬-∃ {ℓ κ} : {A : Type ℓ} {P : A → Type κ} → (¬ ∥ ((x : A) × P x) ∥₁) ↔ ((x : A) → ¬ P x)
-¬-∃ = (λ n x y. n ∣ (x, y) ∣₁, λ n h. obtain h n)
-
-pub ¬-→ {ℓ κ} : {A : Type ℓ} {B : Type κ} ⦃m : Mere A⦄ → (¬ (A → B)) ↔ (A × ¬ B)
-¬-→ = (λ n. (suppose_not λ k. n λ x. absurd (k x), λ y. n λ _. y), λ h f. h.1 (f h.0))
-
-pub ¬-Π {ℓ κ} : {A : Type ℓ} {P : A → Type κ} ⦃m : (x : A) → Mere (P x)⦄
-    → (¬ ((x : A) → P x)) ↔ ∥ ((x : A) × ¬ P x) ∥₁
-¬-Π ⦃m⦄ = (λ n. suppose_not λ k. n λ x. suppose_not ⦃m = m x⦄ λ y. k ∣ (x, y) ∣₁,
-    λ h f. obtain h λ x n. n (f x))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃o : LinearOrder α⦄ {a b : α} where
-  pub ¬-≤ : {i : Le α} ⦃e : Is (◌≤ᵖ◌ ⦃i = i⦄ a b) (a ≤ᵖ b)⦄ → (¬ ◌≤◌ ⦃i = i⦄ a b) ↔ b < a
-  ¬-≤ ⦃e⦄ = rw (is_eq e) not-le
-
-  pub ¬-< : {i : Lt α} ⦃e : Is (◌<ᵖ◌ ⦃i = i⦄ a b) (a <ᵖ b)⦄ → (¬ ◌<◌ ⦃i = i⦄ a b) ↔ b ≤ a
-  ¬-< ⦃e⦄ = rw (is_eq e) not-lt
-
-pub ruleset push_neg = (¬-≤, ¬-<, ¬-¬, ¬-∨, ¬-↔, ¬-×, ¬-×₃, ¬-∃, ¬-→, ¬-Π, ∨_congr, ∥∥₁_congr,
-    Set-not-Nonempty_iff_eq-empty, ← Set-Nonempty-iff_ne-empty, Finset-not-Nonempty_iff_eq-empty,
-    ← Finset-Nonempty-iff_ne-empty, Set-not-Infinite, not-Finite_iff_Infinite,
-    not-Infinite_iff_Finite, not-IsEmpty_iff, not-Nonempty_iff)
-
--- Lean's `contrapose`; `contrapose (simp push_neg t)` is `contrapose!`.
-pub contrapose {ℓ κ} : {A : Type ℓ} {B : Type κ} ⦃m : Mere B⦄ → (¬ B → ¬ A) → A → B
-contrapose f x = suppose_not λ n. f n x

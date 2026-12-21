@@ -16,20 +16,3 @@ data Three : Type 0 where
   a b c : Three
 
 abbrev not : Bool → Bool
-not true = false
-not false = true
-
-abbrev app : (F : ℕ → Type 0) → F zero → F zero
-app F x = x
-
-data Q : Bool → Type 0 where
-  mk : (x : Bool) → Q x
-
-abbrev g : (x : Bool) → Q x → ℕ
-g x q = zero
-
-abbrev fits : ℕ
-fits = g (not (app (λ n. Bool) false)) (mk true)
-
-abbrev t : ℕ
-t = g (not (app _ b)) (mk true)

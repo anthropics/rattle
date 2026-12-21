@@ -8,12 +8,3 @@
 -- eliminator is applied — the face condition is checked, not assumed.
 
 data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
-
-f : S¹ → ℕ
-f = λ x. elim S¹ {0} (λ _. ℕ) zero (⟨_⟩ suc zero) x

@@ -22,27 +22,3 @@ macro_rules! global_allocator {
             $crate::alloc::Allocator::allocate(&$name, __size, __align)
         }
 
-        #[unsafe(defines($crate::alloc::program::allocate_zeroed))]
-        fn global_allocator_allocate_zeroed(
-            __size: usize,
-            __align: usize,
-        ) -> $crate::alloc::program::Result<*mut u8, $crate::alloc::AllocError> {
-            $crate::alloc::Allocator::allocate_zeroed(&$name, __size, __align)
-        }
-
-        #[unsafe(defines($crate::alloc::program::deallocate))]
-        unsafe fn global_allocator_deallocate(__p: *mut u8, __size: usize, __align: usize) {
-            unsafe { $crate::alloc::Allocator::deallocate(&$name, __p, __size, __align) }
-        }
-
-        #[unsafe(defines($crate::alloc::program::reallocate))]
-        unsafe fn global_allocator_reallocate(
-            __p: *mut u8,
-            __size: usize,
-            __new_size: usize,
-            __align: usize,
-        ) -> $crate::alloc::program::Result<*mut u8, $crate::alloc::AllocError> {
-            unsafe { $crate::alloc::Allocator::reallocate(&$name, __p, __size, __new_size, __align) }
-        }
-    };
-}

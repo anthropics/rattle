@@ -3,8 +3,3 @@
 
 -- a name for FieldImport to import: spelled like a field of FieldImport's record
 module FieldImportDep where
-
-open import Base
-
-x : ℕ
-x = suc zero

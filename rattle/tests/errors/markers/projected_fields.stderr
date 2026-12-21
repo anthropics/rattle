@@ -17,21 +17,3 @@ error: `PassedTwice<A>` doesn't implement `Send`, since `A::Item` doesn't implem
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: `Bound<A>` doesn't implement `Send`, since `*const u8` doesn't implement `Send`
-  --> projected_fields.rt:42:5
-   |
-42 |     send::<Bound<A>>()
-   |     ^^^^^^^^^^^^^^^^^^
-
-error: `Early` doesn't implement `Send`, since `*const u8` doesn't implement `Send`
-  --> projected_fields.rt:55:5
-   |
-55 |     send::<Early>()
-   |     ^^^^^^^^^^^^^^^
-
-error: `Inherited<A>` doesn't implement `Send`, since `A::Item` doesn't implement `Send`
-  --> projected_fields.rt:62:5
-   |
-62 |     send::<Inherited<A>>()
-   |     ^^^^^^^^^^^^^^^^^^^^^^
-
-found 6 errors

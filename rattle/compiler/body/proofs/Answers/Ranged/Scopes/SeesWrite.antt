@@ -13,17 +13,3 @@ from std.Path use refl
 
 pub ranged-scopes-sees_write-returns : goal.ranged-scopes-sees_write-returns-goal
 ranged-scopes-sees_write-returns known = elim known.after-if-sees_place.branch [
-  | inl way ↦ λ world. rw way.value-is (
-      front_passes (IsMarked known.args.marks.now) _ _
-        (rw way.if-sees_place.is at (known.sees_place.ensures.value world))
-        (rw way.if-sees_operand.is at (way.sees_operand.ensures.value world)))
-  | inr way ↦ elim way.not-then-sees_place.branch [
-    | inl way_2 ↦ λ world. rw way.value-is (
-        front_fails (IsMarked known.args.marks.now) _ _ refl
-          (rw way_2.if-sees_place.is at (known.sees_place.ensures.value world)))
-    | inr way_2 ↦ λ world. rw way.value-is (
-        front_passes (IsMarked known.args.marks.now) _ _
-          (rw way_2.if-sees_place.is at (known.sees_place.ensures.value world))
-          (rw way_2.if-sees_operand.is at (way_2.sees_operand.ensures.value world)))
-  ]
-]

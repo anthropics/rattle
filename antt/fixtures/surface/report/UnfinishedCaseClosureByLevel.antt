@@ -9,13 +9,3 @@ data ℕ : Type 0 where
 data S¹ : Type 0 where
   base : S¹
   loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-abbrev id : ℕ → ℕ
-id x = x
-data D (s : S¹) : Type 0 where
-  d0 : D s
-  d1 : D s → D s
-data B (n : ℕ) : Type 0 where
-  b0 : B n
-
-abbrev r1 : (u : (s : S¹) × (g : D s → ℕ) × D s) → (b : B (u.1 u.2)) → (k : ℕ) → ℕ
-r1 (s , g , a) b k = elim s [ base ↦ id {! !} | loop i ↦ zero ]

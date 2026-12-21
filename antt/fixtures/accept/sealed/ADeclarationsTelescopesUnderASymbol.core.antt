@@ -19,23 +19,3 @@ sealed T : Sub (Type 0) [Υ υT ↦ δT]
 data Crate : Type 0 where
   pack : T → Crate
 
-record Cell : Type 0 where
-  held : T
-
-inside : [Υ υT] → Crate
-inside = λ [Υ υT]. pack zero
-
-carried : (P : Crate → Type 0) → ((c : Crate) → P c) → [Υ υT] → P (pack zero)
-carried = λ P p. λ [Υ υT]. p (pack zero)
-
-unpack : [Υ υT] → Crate → ℕ
-unpack = λ [Υ υT]. λ c. elim Crate {0} (λ _. ℕ) (λ x. x) c
-
-computes : [Υ υT] → Path ℕ (unpack * (pack zero)) zero
-computes = λ [Υ υT]. ⟨_⟩ zero
-
-cell : [Υ υT] → Cell
-cell = λ [Υ υT]. record {held = zero}
-
-read : [Υ υT] → Cell → ℕ
-read = λ [Υ υT]. λ c. c.held

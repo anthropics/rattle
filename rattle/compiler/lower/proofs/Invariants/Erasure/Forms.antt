@@ -15,20 +15,3 @@ from std.Logic use ◌≢◌
 from std.Option use some as Some
 from std.Path use ◌≡◌
 
-abbrev pub erasure-forms-built_in_type : goal.erasure-forms-built_in_type-given {0}
-erasure-forms-built_in_type = record {
-  loop-lang = λ now. loops.Counted now.lang-iterator-initial now.lang-iterator λ lang-index.
-      All (λ item. (known_by now.cx.now).lang item ≢ Some now.id)
-        (take lang-index now.lang-iterator-initial);
-}
-
-abbrev pub erasure-forms-past_bindings : goal.erasure-forms-past_bindings-given {0}
-erasure-forms-past_bindings = record {
-  loop-inner = λ now. record {
-    has : Has now.table.now now.value;
-    leads :
-        (fuel : ℕ) × (now.value.index ≤ fuel)
-        × (past_bindings_within now.table.now (suc fuel) now.value
-            ≡ past_bindings now.table.now now.value-initial);
-  };
-}

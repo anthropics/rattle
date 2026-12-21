@@ -21,25 +21,3 @@ abbrev RP0≃Unit-ret :
     → ◌≡◌ {0} {A = RP (from_nat_ℕ₋₁.from_nat zero tt)} (PushoutBase.inr tt) x
 RP0≃Unit-ret (PushoutBase.inl b) =
     rec {0}
-      {A = ◌≡◌ {0} {A = RP (from_nat_ℕ₋₁.from_nat zero tt)} (PushoutBase.inr tt)
-        (PushoutBase.inl b)}
-      b
-RP0≃Unit-ret (PushoutBase.inr u) = λ j. PushoutBase.inr tt
-RP0≃Unit-ret (push a i) =
-    rec {0}
-      {A = PathP {0}
-        (λ k. ◌≡◌ {0} {A = RP (from_nat_ℕ₋₁.from_nat zero tt)} (PushoutBase.inr tt) (push a k))
-        (rec {0}
-          {A = ◌≡◌ {0} {A = RP (from_nat_ℕ₋₁.from_nat zero tt)} (PushoutBase.inr tt)
-            (PushoutBase.inl a.0)}
-          a.0)
-        (λ j. PushoutBase.inr tt)}
-      a.0 i
-
-abbrev pub RP0≃Unit : ◌≃◌ {0, 0} (RP (from_nat_ℕ₋₁.from_nat zero tt)) (Unit {0})
-RP0≃Unit = iso_to_equiv {0, 0} {A = RP (from_nat_ℕ₋₁.from_nat zero tt)} {B = Unit {0}} record {
-  fun = λ x. tt;
-  inv = λ x. PushoutBase.inr tt;
-  right_inv = λ x i. tt;
-  left_inv = λ x. RP0≃Unit-ret x;
-}

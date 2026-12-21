@@ -16,21 +16,3 @@ from std.Path use refl, subst, sym, ◌≡◌
 
 holds : (b : Bool) → b ≡ true → Passes b
 holds b e = subst Passes (sym e) tt
-
-pub saves-raise-stack_words-incoming-requires : goal.saves-raise-stack_words-incoming-requires-goal
-saves-raise-stack_words-incoming-requires known =
-    let same_0 = sym (
-      bridge.element_is known.args.sigs.now.of known.args.f.old.id.id known.element-sigs-of.value
-        (record {
-          params = record { first = 0; len = 0 };
-          results = record { first = 0; len = 0 };
-          in_line = bridge.no;
-          step = ids-types.None;
-        })
-        known.element-sigs-of.is) in
-    let S = known.args.sigs.now in
-    let G = known.args.f.old in
-    let own = known.own_fits.ensures.value (holds _ known.if-not-own_fits.is) in
-    bridge.but known.element-sigs-of.value (
-      simp same_0
-        ((omega own.0.1.1, Bounded-of (rows S.ats (row_at S G.id.id).params) own.1.params), refl))

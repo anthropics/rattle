@@ -20,25 +20,3 @@ fn main() {
     for (start, added) in [(0, 0), (0, 9), (1, 1), (300, 3), (300, 70), (5, 300)] {
         let mut extended: BinaryHeap<u32> = numbers(start, 1).collect();
         let mut appended = extended.clone();
-        let mut other: BinaryHeap<u32> = numbers(added, 7).collect();
-        extended.extend(numbers(added, 7));
-        appended.append(&mut other);
-        println!("{} {} {} {}", extended.len(), other.len(), digest(extended), digest(appended));
-    }
-
-    let mut heap: BinaryHeap<u32> = numbers(50, 3).collect();
-    heap.extend(&[2000, 1]);
-    heap.retain(|_| true);
-    println!("{:?}", heap.peek_mut().map(|top| *top));
-    *heap.peek_mut().unwrap() = 0;
-    println!("{}", PeekMut::pop(heap.peek_mut().unwrap()));
-    heap.retain(|value| value % 3 != 0);
-    println!("{} {:?}", heap.len(), heap.peek());
-
-    let capacity = heap.capacity();
-    let mut drain: Drain<'_, u32> = heap.drain();
-    drain.next();
-    println!("{}", drain.len());
-    drop(drain);
-    println!("{} {}", heap.is_empty(), heap.capacity() == capacity);
-}

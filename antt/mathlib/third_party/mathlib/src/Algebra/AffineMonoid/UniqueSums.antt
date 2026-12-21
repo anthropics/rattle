@@ -28,33 +28,3 @@ use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Core.Prelude use Fin-coded
 from mathlib.GroupTheory.Finiteness use Additive-is_add_fg
 use mathlib.GroupTheory.Finiteness.AddMonoid
-use mathlib.GroupTheory.Finiteness.Monoid
-from mathlib.GroupTheory.FreeAbelianGroup use
-    FreeAbelianGroup-add_comm_group, FreeAbelianGroup-coded
-from mathlib.Prelude.Base use Coded, ℤ_coded
-pub mod AffineAddMonoid where
-  pub from mathlib.Algebra.AffineMonoid.Embedding.AffineAddMonoid use embedding, embedding-Injective
-
-pub mod AffineAddMonoid where
-  instance pub to_two_unique_sums {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCancelCommMonoid M⦄ ⦃fgM : AddMonoid.Fg M⦄
-      ⦃udM : HasUniqueDiv M⦄
-      → TwoUniqueSums M
-  unfolding DFunLike.coe
-  to_two_unique_sums {M} =
-      TwoUniqueSums.of_Injective-AddHom (AddMonoidHom.to_add_hom (embedding M)) embedding-Injective
-        FreeAbelianGroup.two_unique_sums
-
-pub from AffineAddMonoid use to_two_unique_sums as AffineAddMonoid-to_two_unique_sums
-
-pub mod AffineMonoid where
-  instance pub to_two_unique_prods {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CancelCommMonoid M⦄ ⦃fgM : Monoid.Fg M⦄
-      ⦃urM : HasUniqueRoots M⦄
-      → TwoUniqueProds M
-  unfolding Additive DFunLike.coe Multiplicative
-  to_two_unique_prods = record {
-    unique_mul_of_one_lt_card' = Multiplicative.two_unique_prods.unique_mul_of_one_lt_card';
-  }
-
-pub from AffineMonoid use to_two_unique_prods as AffineMonoid-to_two_unique_prods

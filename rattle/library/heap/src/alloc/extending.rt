@@ -22,27 +22,3 @@ pub unsafe fn extend(block: *mut u8, size: usize, new_size: usize, align: usize)
     }
     if new_size == 0 {
         return 0 as *mut u8;
-    }
-    if !is_small(new_size, align) {
-        return 0 as *mut u8;
-    }
-
-    unsafe {
-        let page = segment::page_of(segment::of(block), block);
-        let first = if size::is_natural(align) {
-            block as *mut Block
-        } else {
-            page::block_of(page, block)
-        };
-        let room = (*page).block_size - (addr(block) - addr(first));
-        if new_size > room {
-            return 0 as *mut u8;
-        }
-        if new_size < size {
-            if 2 * (new_size + MIN_BLOCK) <= room {
-                return 0 as *mut u8;
-            }
-        }
-    }
-    block
-}

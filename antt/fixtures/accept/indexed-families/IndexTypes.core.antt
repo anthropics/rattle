@@ -18,23 +18,3 @@ data IsRefl (A : Type 0) (a : A) : Path A a a → Type 0 where
   isRefl : IsRefl A a (⟨i⟩ a)
 
 data OnDiag : {fst : ℕ; snd : ℕ} → Type 0 where
-  diag : (n : ℕ) → OnDiag (record {fst = n; snd = n})
-
-data Fixes : (ℕ → ℕ) → ℕ → Type 0 where
-  fixes : (f : ℕ → ℕ) (n : ℕ) → Path ℕ (f n) n → Fixes f n
-
-r : (A : Type 0) (a : A) → IsRefl A a (⟨j⟩ (the (Path A a a) (⟨i⟩ a)) @ j)
-r = λ A a. isRefl
-
-d : (p : {fst : ℕ; snd : ℕ}) → Path ℕ p.fst p.snd → OnDiag (record {fst = p.fst; snd = p.fst})
-d = λ p _. diag p.fst
-
-idFixes : (n : ℕ) → Fixes (λ x. x) n
-idFixes = λ n. fixes (λ x. x) n (⟨i⟩ n)
-
--- reading an index back out through the eliminator
-which : (p : {fst : ℕ; snd : ℕ}) → OnDiag p → ℕ
-which = λ p o. elim OnDiag {0} (λ _ _. ℕ) (λ n. n) p o
-
-two : ℕ
-two = which (record {fst = suc (suc zero); snd = suc (suc zero)}) (diag (suc (suc zero)))

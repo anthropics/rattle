@@ -23,27 +23,3 @@ macro_rules! round_trip {
     ($name:ident, $module:ident, $Counted:ident) => {
         fn $name<T: Debug>(value: T) {
             let owner = $module::$Counted::new(value);
-            let weak = $module::$Counted::downgrade(&owner);
-            let raw = $module::$Counted::into_raw(owner);
-            println!("{:?} {} {}", unsafe { &*raw }, raw == weak.as_ptr(), weak.strong_count());
-
-            let owner = unsafe { $module::$Counted::from_raw(raw) };
-            println!("{owner:?} {}", $module::$Counted::weak_count(&owner));
-            drop(owner);
-            println!("{} {}", raw == weak.as_ptr(), weak.strong_count());
-            assert!(raw != $module::Weak::<T>::new().as_ptr());
-        }
-    };
-}
-
-round_trip!(by_rc, rc, Rc);
-round_trip!(by_arc, sync, Arc);
-
-fn main() {
-    by_rc(1u8);
-    by_rc(Wide(2));
-    by_rc(Loud);
-    by_arc(String::from("three"));
-    by_arc(Wide(4));
-    by_arc(Loud);
-}

@@ -14,19 +14,3 @@ from std.Bool use true
 from std.Path use ◌≡◌
 
 abbrev pub waves-jobs-impl-Jobs-p-l-new : goal.waves-jobs-impl-Jobs-p-l-new-given {0}
-waves-jobs-impl-Jobs-p-l-new = record {
-  loop-node = λ now.
-      loops.Ranged now.node-initial (λ at. now.node-initial ≤ now.node-end → at ≤ now.node-end)
-        now.node
-        λ node-at. record {
-          within : node-at ≤ length now.plan.now.choices;
-          count : length now.jobs ≡ node-at;
-          ids : HaveIds now.plan.now.ids now.jobs;
-          found : AreFound now.plan.now.chosen now.jobs;
-          sources : HaveSources now.plan.now.graph.terms now.found.sources now.jobs;
-          originals : length now.found.originals ≡ length now.found.sources;
-          closed : AreClosed (count_of now.plan.now.graph.terms) now.jobs;
-          free : AreFree now.plan.now.library now.jobs;
-          lent : AreLent now.plan.now.library now.found.sources;
-        };
-}

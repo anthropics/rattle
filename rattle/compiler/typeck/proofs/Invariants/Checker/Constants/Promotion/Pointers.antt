@@ -21,25 +21,3 @@ checker-constants-promotion-pointers-impl-Checker-lenders = record {
   loop-arm = λ now.
       loops.Counted now.arm-iterator-initial now.arm-iterator
         λ arm-index. All (HasExpr now.self.now.cx) now.parts;
-}
-
-abbrev pub checker-constants-promotion-pointers-impl-Checker-has_raw_pointer :
-    goal.checker-constants-promotion-pointers-impl-Checker-has_raw_pointer-given {0}
-checker-constants-promotion-pointers-impl-Checker-has_raw_pointer = record {
-  loop-parts = λ now. HasTys now.self.now.cx now.parts;
-}
-
-abbrev pub checker-constants-promotion-pointers-impl-Checker-makes_pointer_in :
-    goal.checker-constants-promotion-pointers-impl-Checker-makes_pointer_in-given {0}
-checker-constants-promotion-pointers-impl-Checker-makes_pointer_in = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub checker-constants-promotion-pointers-impl-Checker-promote_pointed :
-    goal.checker-constants-promotion-pointers-impl-Checker-promote_pointed-given {0}
-checker-constants-promotion-pointers-impl-Checker-promote_pointed = record {
-  loop-parts = λ now.
-      Grows now.self-initial.old.cx now.self.old.cx × All (HasExpr now.self.old.cx) now.parts;
-}

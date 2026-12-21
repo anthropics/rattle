@@ -20,24 +20,3 @@ abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
 
 abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
-ap f p = λ i. f (p i)
-
-abbrev +-zero : (n : ℕ) → n + zero ≡ n
-+-zero zero = refl
-+-zero (suc n) = ap suc (+-zero n)
-
-abbrev +-suc : (n k : ℕ) → n + suc k ≡ suc (n + k)
-+-suc zero k = refl
-+-suc (suc n) k = ap suc (+-suc n k)
-
-mod _ (k : ℕ) where
-  abbrev shifted : (n : ℕ) → (n + zero) + k ≡ n + k
-  shifted n = ap (λ x. x + k) (+-zero n)
-
-  ruleset Inner = (shifted, +-suc)
-
-  abbrev inside : (f : ℕ → ℕ) (n : ℕ) → f ((n + zero) + k) ≡ f (n + k)
-  inside f n = simp Inner refl
-
-abbrev after : (f : ℕ → ℕ) (n m : ℕ) → f ((n + zero) + m) ≡ f (n + m)
-after f n m = simp Inner refl

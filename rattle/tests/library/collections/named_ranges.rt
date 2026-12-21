@@ -13,17 +13,3 @@ impl PartialOrd for u16 as Down {
     }
 }
 
-impl Ord for u16 as Down {
-    fn cmp(&self, other: &u16) -> Ordering {
-        u16::cmp(other, self)
-    }
-}
-
-fn main() -> u8 {
-    let mut set: BTreeSet<Down> = BTreeSet::new();
-    for key in [1, 2, 3] {
-        set.insert(key);
-    }
-    let found = set.range(3..1).count() + set.range(3..=1).count();
-    (found + set.range((Excluded(3), Included(1))).count()) as u8
-}

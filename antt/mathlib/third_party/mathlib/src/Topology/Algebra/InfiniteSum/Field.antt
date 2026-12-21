@@ -25,30 +25,3 @@ from mathlib.Prelude.Base use Coded, sym, ℚ_coded, ∥∥₁_map, ◌≡◌
 from mathlib.Prelude.Topology use
     EMetricSpace-metrizable_space, MetricSpace-to_emetric_space, PseudoMetricSpace-to_uniform_space,
     Real-metric_space, Real-pseudo_metric_space, TopologicalSpace-t2_space_of_metrizable_space,
-    UniformSpace-to_topological_space
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasProdᵖ, HasProdᵘ, Multipliableᵘ, ∏'◌
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_unconditional
-pub mod HasProd where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasProd use tprod-eq
-pub mod Multipliable where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Multipliable use fold, has_prod, «unfold»
-mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use norm
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use congr
-
-pub mod HasProd where
-  pub norm {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rE : SeminormedCommRing E⦄
-      ⦃nmE : NormMulClass E⦄ ⦃noE : NormOneClass E⦄ {f : α → E} {x : E} (hfx : HasProdᵘ f x)
-      → HasProdᵘ (λ (x : α). ‖ f x ‖) ‖ x ‖
-  unfolding HasProdᵖ
-  norm {f} hfx = Tendsto.congr (λ s. norm-prod s f) (Tendsto.norm hfx)
-
-pub mod Multipliable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rE : SeminormedCommRing E⦄
-      ⦃nmE : NormMulClass E⦄ ⦃noE : NormOneClass E⦄ {f : α → E} (hf : Multipliableᵘ f) where
-    pub norm : Multipliableᵘ λ (x : α). ‖ f x ‖
-    norm = fold (∥∥₁_map (Multipliable.unfold hf) λ (x, hx). (‖ x ‖, HasProd.norm hx))
-
-    pub norm-tprod : ‖ ∏' f ‖ ≡ ∏' λ (i : α). ‖ f i ‖
-    norm-tprod = sym (HasProd.tprod-eq (HasProd.norm (has_prod hf)))

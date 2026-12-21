@@ -20,24 +20,3 @@ false_allows_nothing _ = (λ own. own.holds, λ shared. shared.at_first)
 
 -- Even after another function's call.
 an_empty_log_allows_nothing : (it : Step) → ¬ (HoldsAfter (λ log. no_calls ≡ log) it)
-an_empty_log_allows_nothing _ clash = cc only clash
-
-abbrev a_write : (byte : ℕ) → Exchange
-a_write byte = record {
-  request = record { name = "write"; arguments = [ 1, 1 ]; sent = [ [ byte ] ] };
-  received = [];
-  result = pos 1;
-}
-
-abbrev SecondIsBehind : Log → Type 0
-SecondIsBehind log = leb (length (history 2 log)) (length (history 1 log)) ≡ true
-
-abbrev overtaken : Log
-overtaken = then_call (then_call no_calls 2 (a_write 120)) 1 (a_write 97)
-
-only_at_the_end : SecondIsBehind overtaken × ¬ (Throughout SecondIsBehind overtaken)
-only_at_the_end = (refl, λ each. let clash : false ≡ true = (each.0).1 in cc only clash)
-
--- So starts can't make a silent run look busy.
-only_one_start : all_calls (then_call (then_call no_calls 1 a_start) 1 a_start) ≡ [ a_start ]
-only_one_start = refl

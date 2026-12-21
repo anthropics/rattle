@@ -14,19 +14,3 @@ fn upcast<'a>(object: Arc<dyn Both + 'a>) -> Arc<dyn Base + 'static> {
 trait Lends<'a> {
     fn get(self: Arc<Self>) -> &'a u8;
 }
-
-fn opened<'a>(object: Arc<dyn Lends<'a> + 'a>) -> &'static u8 {
-    object.get()
-}
-
-trait Keeps {
-    fn keep(self: Arc<Self>) -> Box<dyn Fn()>
-    where
-        Self: 'static;
-}
-
-fn kept<'a>(object: Arc<dyn Keeps + 'a>) -> Box<dyn Fn()> {
-    object.keep()
-}
-
-fn main() {}

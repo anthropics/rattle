@@ -20,24 +20,3 @@ the A a = a
 abbrev f : ℕ → ℕ × ℕ → ℕ
 f zero p = p.0
 f (suc n) p = let r = the ((y : ℕ) → Eq ℕ (f n (y, p.1)) (f n (y, p.1))) (elim n [ zero ↦ λ y. rfl | suc k ↦ λ y. rfl ]) in suc (f n p)
-
-abbrev tf : Eq ℕ (f (suc (suc zero)) (suc zero, zero)) (suc (suc (suc zero)))
-tf = rfl
-
-abbrev g : ℕ → ℕ → ℕ
-g zero m = m
-g (suc n) m = let r = the ((k : ℕ) → Eq ℕ k n → Eq ℕ (g n m) (g n m)) (λ k e. elim e as (λ _ _. Eq ℕ (g n m) (g n m)) [ rfl ↦ rfl ]) in suc (g n m)
-
-abbrev tg : Eq ℕ (g (suc (suc zero)) (suc zero)) (suc (suc (suc zero)))
-tg = rfl
-
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev h : ℕ → ℕ → ℕ
-h zero m = m
-h (suc n) m = let r = the ((w : Vec ℕ n) → Eq ℕ (h n m) (h n m)) (λ w. elim w as (λ _ _. Eq ℕ (h n m) (h n m)) [ nil ↦ rfl | cons x xs ↦ rfl ]) in suc (h n m)
-
-abbrev th : Eq ℕ (h (suc (suc zero)) (suc zero)) (suc (suc (suc zero)))
-th = rfl

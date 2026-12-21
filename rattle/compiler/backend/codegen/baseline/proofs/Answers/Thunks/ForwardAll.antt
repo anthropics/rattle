@@ -24,29 +24,3 @@ thunks-forward_all-loop-ty-preserved known =
       counted = grind (usual, so_far.counted, is_next);
       settles = grind (usual, so_far.settles, forwarded.settles);
       stack = grind (usual, so_far.stack, forwarded.stack);
-      code = λ plan starts covered.
-          let (has, goes_on) = rw is_next at (so_far.code plan starts covered) in
-          let is_passed = known.of-3.ensures.value ∙ ap passing_of known.of-2.ensures.value in
-          let is_converted =
-            known.conversion_of-conversion.ensures.value (shaped plan known.args.layouts.now)
-            ∙ ap (conversion_of (plan_of plan known.args.function.now known.args.layouts.now))
-                known.of.ensures.value in
-          let first =
-            rw (is_passed, is_converted) at
-              (forwarded.code (shaped plan known.args.layouts.now) starts) in
-          let taken = rw is_passed at forwarded.taken in
-          (has.1,
-            λ last rest. goes_on last (first ▸ (simp (known.index.is, taken, ← next) at rest)));
-    }
-
-pub thunks-call_directly-returns-clause-code : goal.thunks-call_directly-returns-clause-code-goal
-thunks-call_directly-returns-clause-code known = λ plan starts covered.
-    let own = shaped plan known.args.layouts.now in
-    let way = known.returning-way.ensures.value plan in
-    (rw known.in_ok-forward_all.is at known.forward_all.ensures).appends plan starts covered.1
-    ▸ known.emit.ensures.appends
-    ▸ (rw way at
-        ((rw known.in_ok-place_result.is at known.place_result.ensures).appends own starts))
-    ▸ known.emit-2.ensures.appends
-    ▸ known.refer.ensures.appends
-    ▸ (rw way at (known.leave.ensures.appends own))

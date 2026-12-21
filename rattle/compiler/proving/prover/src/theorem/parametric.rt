@@ -24,28 +24,3 @@ pub fn cite_proofs(plan: &Plan<'_>, headers: &Headers, theorems: &mut Module) {
                 None => parametric_by_computing(ty),
             };
             theorems.define_opaque(&name, goal, proof, headers.locations.get(&ty.id()).copied());
-        }
-    }
-}
-
-/// antt's message has the reader of models, if the two claims differ. It adds each lemma's name to `asked`.
-#[never_panics]
-pub fn explain_missing(
-    mut errors: Vec<Error>,
-    plan: &Plan<'_>,
-    headers: &Headers,
-    hiding: &Hiding,
-    asked: &mut Vec<String>,
-) -> Vec<Error> {
-    for &ty in &plan.own_parametric_types() {
-        if let Some(name) = plan.parametric_name(ty)
-            && plan.parametric_proof(ty).is_none()
-            && let Some(location) = headers.locations.get(&ty.id()).copied()
-            && remove_errors(&mut errors, location, "read_code")
-        {
-            errors.push(Error::NoRule(location, request(plan, hiding, &[name.clone()])));
-            asked.push(name);
-        }
-    }
-    errors
-}

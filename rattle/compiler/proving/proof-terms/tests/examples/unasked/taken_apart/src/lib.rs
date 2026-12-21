@@ -29,34 +29,3 @@ pub fn sender(held: Held) -> String {
     match sorted(held) {
         Held::Letter { sender, .. } => sender,
         _ => panic!("the desk holds no letter"),
-    }
-}
-
-/// The count of pages is copied while the letter still lies in the pigeonhole.
-pub fn collected(pigeonhole: &mut Option<Held>) -> Option<(u8, String)> {
-    if let Some(Held::Letter { pages, .. }) = *pigeonhole {
-        match handed_over(pigeonhole) {
-            Held::Letter { sender, .. } => Some((pages, sender)),
-            _ => panic!("the letter is gone"),
-        }
-    } else {
-        None
-    }
-}
-
-pub fn sender_if_any(held: Held) -> Option<String> {
-    match sorted(held) {
-        Held::Nothing => None,
-        Held::Letter { sender, .. } => Some(sender),
-        _ => panic!("the desk holds something else"),
-    }
-}
-
-/// The last arm also stands for each key but the one to room 0, the lobby.
-pub fn receipt(pigeonhole: &mut Option<Held>) -> String {
-    match handed_over(pigeonhole) {
-        Held::Key(0) => String::new(),
-        Held::Letter { sender, .. } => sender,
-        _ => panic!("no receipt is written for this"),
-    }
-}

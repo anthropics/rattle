@@ -21,26 +21,3 @@ lanes-lane_of-integer-requires known =
         → known.element.result ≡ found
         → IfSome found (IsCurrent known.args.layouts.now) =
       elim [
-        | Some id ↦ λ is.
-            element_is_current known.args.layouts.now known.in-Some.field-0 id
-              (sym known.element.ensures.value ∙ is)
-        | None ↦ λ _. tt
-      ] in
-    (known.requires.0, current _ refl)
-
-pub lanes-lane_of-returns-then-size-bytes-clause-meaning :
-    goal.lanes-lane_of-returns-then-size-bytes-clause-meaning-goal
-lanes-lane_of-returns-then-size-bytes-clause-meaning known = rw known.in-Some.is (
-    finds_full known.args.layouts.now known.args.l.old known.args.l.new known.in-Some.field-0
-      known.in-Simd.field-0 known.args.bytes known.integer.result
-      (sym known.kind.ensures.value ∙ known.in-Simd.is)
-      (omega only (ap (λ (it : Extent). it.size) known.layout.ensures.value,
-        known.size.ensures.value, known.if-size-bytes.is))
-      (rw known.element.ensures.value at known.integer.ensures.meaning))
-
-pub lanes-lane_of-returns-then-size-bytes-clause-exists :
-    goal.lanes-lane_of-returns-then-size-bytes-clause-exists-goal
-lanes-lane_of-returns-then-size-bytes-clause-exists known = grind_qf
-
-pub lanes-lane_of-returns-clause-exists : goal.lanes-lane_of-returns-clause-exists-goal
-lanes-lane_of-returns-clause-exists known = grind_qf

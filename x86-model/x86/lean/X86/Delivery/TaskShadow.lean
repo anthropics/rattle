@@ -26,30 +26,3 @@ def unwindShadow (new : Tss) : Sem (Option ShadowFrame) := do
     pure none
   else do
     let frame ← ShadowFrame.read
-    freeToken r (← mayNarrow (r.ssp + 24#64))
-    pure (some frame)
-
-/-- A call from user code to the kernel leaves no frame. -/
-def leavesFrame : Option Regs → Sem Bool
-  | none => pure false
-  | some old => do pure ((← hadShadow old) && !(← leavesUser old))
-
-/-- The address of the token follows the slot with the trap bit. -/
-def claimShadowStack (new : Tss) (caller : Option Regs) : Sem Unit := do
-  when (← regs).shadowActive do
-    let framed ← leavesFrame caller
-    claimShadow (← new.read (new.afterFields + 1)) framed .taskTokenBlockChecked new.invalidTss
-    maybe commit
-    when framed (Sem.forM (pushShadowFrame · 0#48 true) caller.toList)
-  setTracker .waiting
-
-def restoreShadow (frame : Option ShadowFrame) : Sem Unit := do
-  let r ← regs
-  raiseIf (!frame.all (·.returnsTo r 0#48)) (.controlProtection .farReturn)
-  when r.shadowActive do
-    let ssp := (frame.map (·.ssp)).getD (← mayNarrow (r.cet.plSsp.get ring3))
-    setSsp ssp
-    raiseIf (ssp.toNat % 4 != 0 || (← regs).sspTooHigh) (.controlProtection .farReturn)
-
-end Tss
-end X86

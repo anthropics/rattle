@@ -24,28 +24,3 @@ enum Either<A, B> {
     Left(A),
     Right(B),
 }
-
-impl<A: Named, B: Named> Named for Either<A, B> {
-    fn name(&self) -> &u8 {
-        match self {
-            Either::Left(it) => it.name(),
-            Either::Right(it) => it.name(),
-        }
-    }
-}
-
-fn name_of<T: Named>(it: &T) -> &u8 {
-    it.name()
-}
-
-fn of_a_nested_meet<'a, T: Named>(it: &'a Either<Couple<'_, '_>, Either<&T, Pet<'_>>>) -> &'a u8 {
-    name_of(it)
-}
-
-fn of_locals(first: u8, second: u8) -> u8 {
-    let couple = Couple {
-        first: &first,
-        second: &second,
-    };
-    *couple.title()
-}

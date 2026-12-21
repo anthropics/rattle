@@ -31,36 +31,3 @@ ranges-impl-Ranges-item-loop-k-preserved known =
     let read = ReadAt known.args.f.now known.args.t.now known.args.self.now known.args.row in
     let at = known.byte_at.result in
     let here : read (from +ℤ pos known.loop-k.k) =
-      subst read
-        (known.byte_at.ensures.value.0
-          ∙ zs.more
-              (zs.less (zs.just known.in_ok-a.field-0.addr.disp) (pos known.in_ok-before.field-0))
-              (pos known.loop-k.k))
-        ((rw known.if-not-reads.is at known.reads.ensures.value) tt) in
-    bridge.but known.element-self-of.value (
-      simp (same_0, known.k.is) ((omega known.loop-k-test.is,
-            λ j l. elim (ℕ_discrete j known.loop-k.k) [
-              | yes e ↦ rw e here
-              | no e ↦ known.loop-k.invariant.1 j omega
-            ]),
-          refl))
-
-pub ranges-impl-Ranges-item-returns : goal.ranges-impl-Ranges-item-returns-goal
-ranges-impl-Ranges-item-returns known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.now.of known.args.row known.element-self-of.value 0
-        known.element-self-of.is) in
-    let a = known.in_ok-a.field-0 in
-    let told =
-      tells known.args.f.now known.args.t.now known.args.row _ (
-        sym known.in_ok-a.is
-        ∙ known.access-a.ensures.value
-        ∙ ap touch_of known.row.ensures.value) in
-    let long : bytes (width (known).match-stride.w) ≡ stride_of known.args.self.now known.args.row =
-      grind usual in
-    let stride = known.bytes-stride.ensures.value ∙ long in
-    bridge.but known.element-self-of.value (
-      simp same_0 ((long, bytes (width a.w), a.addr, told.0,
-          omega (known.if-before-stride.is, known.bytes.ensures.value, stride),
-          λ k l. known.loop-k.invariant.1 k (omega (stride, known.loop-k-test.is))),
-        refl))

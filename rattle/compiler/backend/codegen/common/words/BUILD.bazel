@@ -13,18 +13,3 @@ rattle_library(
     deps = [
         "//compiler/backend/codegen/baseline/refinement:x64_refinement",
         "//compiler/backend/codegen/common/rules:o3_rules",
-        "//compiler/backend/codegen/common/tracking:o3_tracking",
-        "//compiler/backend/codegen/optimizing/ir/mid",
-        "//compiler/backend/x86/machine",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/mir",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "o3_words_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":o3_words",
-)

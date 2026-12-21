@@ -28,32 +28,3 @@ finish-write_prepared-returns-then-code-ne4294967295-clause-code known =
     rw (ended_at known.args.s known.end-s) (record {
       at = λ program held.
           let g = known.args.s.old.graph in
-          let follows = follows_itself (core_of known.args.s.old) in
-          (held, follows, same_store _,
-            λ callee stands has.
-              walked_lasts (cut_is_before known.args.s.old.lasting _)
-                (extends held.are_few follows.moves) refl
-                (was_finished known.args.id known.item-code.result known.item.result callee held
-                  (found g.records known.args.id known.item-code.ensures.value)
-                  (grind_qf only known.if-code-ne4294967295.is)
-                  (found g.codes _ known.item.ensures.value) stands has));
-    })
-
-pub finish-write_prepared-finish-code-requires-clause-held :
-    goal.finish-write_prepared-finish-code-requires-clause-held-goal
-finish-write_prepared-finish-code-requires-clause-held known =
-    let it = known.requires.held in
-    (is_below known.args.s.old.graph.records known.args.id known.requires.ready.1,
-      record { program = it.program; holds = holds_whole it.holds }, refl)
-
-pub finish-write_prepared-returns-clause-code : goal.finish-write_prepared-returns-clause-code-goal
-finish-write_prepared-returns-clause-code known = rw (ended_at known.args.s known.end-s) (record {
-  at = λ program held.
-      let (walked, follows, code) =
-        known.finish-code.ensures.code.at program (holds_whole held) refl in
-      let (last, follows_too, grows) =
-        cut_again (core_of known.args.s.old) (core_of known.borrow-finish.new) held walked
-          known.finish-code.ensures.lasting follows known.finish-code.ensures.records
-          known.finish-code.ensures.others in
-      (last, follows_too, grows, code);
-})

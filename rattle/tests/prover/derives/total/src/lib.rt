@@ -24,29 +24,3 @@ pub fn may_panic(found: Option<u8>) -> u8 {
     found.unwrap()
 }
 
-pub trait Steps {
-    fn step(&self) -> u8;
-
-    fn wait(&self) {
-        loop {}
-    }
-}
-
-impl Steps for Point {
-    #[total]
-    fn step(&self) -> u8 {
-        self.x
-    }
-}
-
-/// Each impl says when the method ends.
-impl Steps for u8 {
-    fn step(&self) -> u8 {
-        loop {}
-    }
-}
-
-#[total]
-pub fn step_of(point: &Point) -> u8 {
-    point.step()
-}

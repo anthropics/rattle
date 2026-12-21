@@ -33,38 +33,3 @@ use std.Logic.Iff
 mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : LinearOrder R⦄
     ⦃sorR : IsStrictOrderedRing R⦄ where
   mod _ {a : R} ⦃inva : Invertible a⦄ where
-    pub inv_of-pos : 𝟘 < ⅟ a ↔ 𝟘 < a
-    inv_of-pos =
-        let t =
-          subst (λ x. 𝟘 < x) (sym (mul-inv_of_self a)) (zero-lt-one ⦃h = NeZero.char_zero_one⦄) in
-        (λ h. pos_of_mul-pos_left t (le_of_lt h), λ h. pos_of_mul-pos_right t (le_of_lt h))
-
-    pub inv_of_nonpos : ⅟ a ≤ 𝟘 ↔ a ≤ 𝟘
-    inv_of_nonpos = Iff.trans (Iff.symm not-lt) (Iff.trans (Iff.not inv_of-pos) not-lt)
-
-    pub inv_of_nonneg : 𝟘 ≤ ⅟ a ↔ 𝟘 ≤ a
-    inv_of_nonneg =
-        let t =
-          subst (λ x. 𝟘 < x) (sym (mul-inv_of_self a)) (zero-lt-one ⦃h = NeZero.char_zero_one⦄) in
-        (λ h. le_of_lt (pos_of_mul-pos_left t h), λ h. le_of_lt (pos_of_mul-pos_right t h))
-
-    pub inv_of-lt-zero : ⅟ a < 𝟘 ↔ a < 𝟘
-    inv_of-lt-zero = Iff.trans (Iff.symm not-le) (Iff.trans (Iff.not inv_of_nonneg) not-le)
-
-    pub inv_of-le-one : (h : 𝟙 ≤ a) → ⅟ a ≤ 𝟙
-    inv_of-le-one h =
-        rw (mul-inv_of_self a) at
-          (le-mul_of_one-le_left (inv_of_nonneg.1 (le_trans zero-le-one h)) h)
-
-    pub inv_of-lt-one : (h : 𝟙 < a) → ⅟ a < 𝟙
-    inv_of-lt-one h =
-        rw (mul-inv_of_self a) at
-          (lt-mul_of_one-lt_left (inv_of-pos.1 (lt_trans (one-pos ⦃h = NeZero.char_zero_one⦄) h)) h)
-
-  pub pos-inv_of_of_Invertible-cast :
-      (n : ℕ) ⦃invn : Invertible (ℕ↑ {R = R} n)⦄ → 𝟘 {α = R} < ⅟ (ℕ↑ n)
-  pos-inv_of_of_Invertible-cast n = inv_of-pos.1 (Nat.cast-pos.1 (pos_of_Invertible-cast {R = R} n))
-
--- ── rulesets
-pub ruleset simps =
-    (inv_of_nonneg, inv_of-lt-zero, inv_of-le-one, inv_of-pos, inv_of_nonpos, inv_of-lt-one)

@@ -24,29 +24,3 @@ names-subjects-impl-Subjects-2-new = record {
           × All (HasFlow (body_in now.source.now)) now.subjects.flows;
   loop-index-2 = λ now.
       AreFlows (body_in now.source.now) now.subjects.flows
-      × now.index-iterator.end ≤ points_of (body_in now.source.now);
-}
-
-abbrev pub names-subjects-impl-Subjects-2-send_all :
-    goal.names-subjects-impl-Subjects-2-send_all-given {0}
-names-subjects-impl-Subjects-2-send_all = record {
-  loop-operand = λ now.
-      loops.Counted now.operand-iterator-initial now.operand-iterator
-        λ operand-index. AreFlows (body_in now.source.now) now.self.old.flows;
-}
-
-abbrev pub names-subjects-impl-Subjects-follow : goal.names-subjects-impl-Subjects-follow-given {0}
-names-subjects-impl-Subjects-follow = record {
-  loop-next = λ now. IfSome now.next (HasPlace (body_in now.source.now));
-}
-
-abbrev pub names-subjects-impl-Subjects-macro_argument :
-    goal.names-subjects-impl-Subjects-macro_argument-given {0}
-names-subjects-impl-Subjects-macro_argument = record {
-  loop-places = λ now. HasPlace (body_in now.source.now) now.rest;
-}
-
-abbrev pub names-subjects-written_name : goal.names-subjects-written_name-given {0}
-names-subjects-written_name = record {
-  loop-source = λ now. HasPlace (body_in now.source.now) now.rest;
-}

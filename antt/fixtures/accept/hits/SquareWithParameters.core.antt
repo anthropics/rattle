@@ -18,23 +18,3 @@ data Cyl (A : Type 0) : Type 0 where
   seg : (a : A) → (j : 𝕀) → Cyl A [j = 0 ↦ inl a | j = 1 ↦ inr a]
   sq  : (a : A) → (i j : 𝕀) → Cyl A [i = 0 ↦ seg A a j | i = 1 ↦ seg A a j | j = 0 ↦ inl a | j = 1 ↦ inr a]
 
-ind : (A : Type 0) (P : Cyl A → Type 0)
-    → (minl : (a : A) → P (inl a)) (minr : (a : A) → P (inr a))
-    → (mseg : (a : A) → PathP (j. P (seg A a j)) (minl a) (minr a))
-    → (msq : (a : A) → Ext (i j. P (sq A a i j)) [i = 0 ↦ mseg a @ j | i = 1 ↦ mseg a @ j | j = 0 ↦ minl a | j = 1 ↦ minr a])
-    → (x : Cyl A) → P x
-ind = λ A P minl minr mseg msq x. elim Cyl {0} A P minl minr mseg msq x
-
-ind-sq : (A : Type 0) (P : Cyl A → Type 0)
-    → (minl : (a : A) → P (inl a)) (minr : (a : A) → P (inr a))
-    → (mseg : (a : A) → PathP (j. P (seg A a j)) (minl a) (minr a))
-    → (msq : (a : A) → Ext (i j. P (sq A a i j)) [i = 0 ↦ mseg a @ j | i = 1 ↦ mseg a @ j | j = 0 ↦ minl a | j = 1 ↦ minr a])
-    → (a : A) (i j : 𝕀)
-    → Path (P (sq A a i j)) (ind A P minl minr mseg msq (sq A a i j)) (msq a @ i j)
-ind-sq = λ A P minl minr mseg msq a (i j : 𝕀). ⟨_⟩ msq a @ i j
-
--- faces through the earlier path constructor, and a corner
-sq-i1 : (A : Type 0) (a : A) (j : 𝕀) → Path (Cyl A) (sq A a 1 j) (seg A a j)
-sq-i1 = λ A a (j : 𝕀). ⟨_⟩ seg A a j
-sq-corner : (A : Type 0) (a : A) → Path (Cyl A) (sq A a 1 1) (inr a)
-sq-corner = λ A a. ⟨_⟩ inr a

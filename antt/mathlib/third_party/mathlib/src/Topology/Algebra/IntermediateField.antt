@@ -33,37 +33,3 @@ from mathlib.Prelude.Base use Coded, El-coded, refl, Σ_coded, ↥◌, ◌∈ᵖ
 from mathlib.Prelude.Basic use
     BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
     Lattice-to_semilattice_sup, OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeSup-to_partial_order, SetLike-has_membership, ⊥ₒ
-from mathlib.Prelude.Topology use
-    ContinuousMul-to_continuous_smul, IsTopologicalRing,
-    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring-to_continuous_mul,
-    Subtype-topological_space, TopologicalSpace
-from mathlib.Topology.Algebra.Field use Subfield-continuous_smul
-use mathlib.Topology.Algebra.Field.Subfield
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-use mathlib.Topology.Continuous.Continuous
-pub mod IntermediateField where
-  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use to_subfield
-mod IsInducing where
-  pub from mathlib.Topology.Algebra.MulAction.IsInducing use continuous_smul
-  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
-
-pub mod IntermediateField where
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ ⦃tL : TopologicalSpace L⦄ where
-    instance pub continuous_smul {μ} :
-        (X : Type μ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃actLX : MulAction L X⦄
-        ⦃csmLX : ContinuousSMul L X⦄ (M : IntermediateField K L)
-        → ContinuousSMul (↥ M) X
-    unfolding SetLike.coe ◌∈ᵖ◌
-    continuous_smul X M = Subfield.continuous_smul X (to_subfield M)
-
-    instance pub bot_continuous_smul : ⦃trL : IsTopologicalRing L⦄ (M : IntermediateField K L)
-        → ContinuousSMul (↥ (⊥ₒ {α = IntermediateField K L})) (↥ M)
-    unfolding ◌∈ᵖ◌
-    bot_continuous_smul M =
-        IsInducing.continuous_smul ⦃smulNY = _⦄ IsInducing.subtype_val Continuous.id λ c x. refl
-
-pub from IntermediateField use
-    continuous_smul as IntermediateField-continuous_smul,
-    bot_continuous_smul as IntermediateField-bot_continuous_smul

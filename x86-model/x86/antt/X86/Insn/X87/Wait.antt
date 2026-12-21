@@ -19,23 +19,3 @@ endDelayForX87 = do
   start ← startRegs
   persist λ r. record r { interruptShadow = InterruptShadow.none }
   whenShownIf Choice.errorSignalFree
-      (start.systemFlags.tf && start.interruptShadow == InterruptShadow.movSs)
-      (raise (Exception.debug DebugCause.singleStep))
-  memoryBreakpoint
-
--- Wait before this instruction for an interrupt or an outside signal.
-unfoldable pub ferrFreeze : Sem Unit
-ferrFreeze = do endDelayForX87; stop (Stop.waiting false)
-
-unfoldable pub raiseX87Error : Sem Unit
-raiseX87Error = do
-  whenShownIf Choice.x87ErrorEndsDelay ((← startRegs).interruptShadow != InterruptShadow.none)
-      do endDelayForX87; lift (Prog.exit Exit.resume)
-  raise Exception.x87Error
-
--- Report an x87 exception that an earlier instruction left pending. Without CR0.NE a signal from
--- outside decides whether it is ignored. SDM 1 8.7.2, APM 1 6.8.6.3.
-unfoldable pub x87Wait : Sem Unit
-x87Wait = do
-  r ← regs
-  when (X87.pending r.x87) (if r.cr0.ne then raiseX87Error else maybe ferrFreeze)

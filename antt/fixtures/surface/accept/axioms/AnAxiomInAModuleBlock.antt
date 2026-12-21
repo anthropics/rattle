@@ -10,14 +10,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-mod _ (n : ℕ) where
-  axiom inside : Id ℕ n n
-
-  abbrev uses : Id ℕ n n
-  uses = inside
-
-  abbrev beside : ℕ
-  beside = suc n
-
-abbrev out : Id ℕ zero zero
-out = inside zero

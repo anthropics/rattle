@@ -18,22 +18,3 @@ from mathlib.Algebra.Group.Monoid use
     AddZeroClass-to_add_zero, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
     MulOneClass-to_mul_one
 from mathlib.Algebra.Group.Semigroup use add_assoc, mul_assoc
-from mathlib.Prelude.Base use Coded, ℤ, ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌≡◌
-
-pub Mathlib-Tactic-Group-zsmul_trick_one {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (a b : G) (m : ℤ)
-    → a + b + m • b ≡ a + (m + # 1) • b
-Mathlib-Tactic-Group-zsmul_trick_one {G} a b m = simp (add-zsmul_self {G = G}, add_assoc {G = G})
-
-pub Mathlib-Tactic-Group-zpow_trick_one {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (a b : G) (m : ℤ) → a * b * b ^ m ≡ a * b ^ (m + # 1)
-Mathlib-Tactic-Group-zpow_trick_one {G} a b m = simp (mul_self_zpow {G = G}, mul_assoc {G = G})
-
-pub Mathlib-Tactic-Group-zsmul_trick_one' {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (a b : G) (n : ℤ)
-    → a + n • b + b ≡ a + (n + # 1) • b
-Mathlib-Tactic-Group-zsmul_trick_one' {G} a b n = simp (add_self_zsmul {G = G}, add_assoc {G = G})
-
-pub Mathlib-Tactic-Group-zpow_trick_one' {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (a b : G) (n : ℤ) → a * b ^ n * b ≡ a * b ^ (n + # 1)
-Mathlib-Tactic-Group-zpow_trick_one' {G} a b n = simp (mul-zpow_self {G = G}, mul_assoc {G = G})

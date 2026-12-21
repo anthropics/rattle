@@ -23,27 +23,3 @@ impl<T, F: FnOnce() -> T + Unconditional> LazyLock<T, F> {
     /// It deadlocks if the lock's own `init` uses it.
     #[partial]
     #[inline]
-    pub fn force(this: &LazyLock<T, F>) -> &T {
-        this.value.get_or_init(|| this.init.take().unwrap()())
-    }
-}
-
-impl<T, F: FnOnce() -> T + Unconditional> Deref for LazyLock<T, F> {
-    type Target = T;
-
-    #[partial]
-    #[inline]
-    fn deref(&self) -> &T {
-        LazyLock::force(self)
-    }
-}
-
-impl<T: Debug, F> Debug for LazyLock<T, F> {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        match self.value.get() {
-            Some(value) => f.debug_tuple("LazyLock").field(value).finish(),
-            None => f.debug_tuple("LazyLock").field(&Absent("<uninit>")).finish(),
-        }
-    }
-}

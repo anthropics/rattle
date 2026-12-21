@@ -32,36 +32,3 @@ vvA = mkF
 
 abbrev lemmaA : {r : R} → F r (rid r) → ℕ
 lemmaA x = zero
-
-abbrev testA : ℕ
-testA = lemmaA vvA
-
--- the bare equation: ?r against (zero , (?r).0)
-abbrev vvB : {w : R} → F w (zero , w.0)
-vvB = mkF
-
-abbrev lemmaB : {r : R} → F r r → ℕ
-lemmaB x = zero
-
-abbrev testB : ℕ
-testB = lemmaB vvB
-
--- nested: the self-references two records deep and crosswise — `?t ≟ ((zero , (?t).1) , suc (?t).0.0)`,
--- whose only solution is `((zero , suc zero) , suc zero)` — found by splitting twice
-abbrev S : Type 0
-S = (p : R) × ℕ
-
-data G (a b : S) : Type 0 where
-  mkG : G a b
-
-abbrev vvC : {s : S} → G s ((zero , s.1) , suc s.0.0)
-vvC = mkG
-
-abbrev lemmaC : {t : S} → G t t → ℕ
-lemmaC x = zero
-
-abbrev testC : ℕ
-testC = lemmaC vvC
-
--- (A genuine occurrence — the implicit under something other than its own projections, e.g. a
--- function of the context applied to it — stays one: reject/records/ carries the twin.)

@@ -12,17 +12,3 @@
 -- accept/core/ConstructorStatesItsType: `apply inl n` fitting exactly (s5), `apply pair true n`
 -- short of its fields (s14).)
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data Bool : Type 0 where
-  true false : Bool
-
-data Pair (A B : Type 0) : Type 0 where
-  pair : A → B → Pair A B
-
-abbrev apply : {A B : Type 0} → (A → B) → A → B
-apply f a = f a
-
-abbrev r1 : ℕ
-r1 = let x = apply (pair true zero) (suc zero) in zero

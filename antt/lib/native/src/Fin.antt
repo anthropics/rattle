@@ -19,23 +19,3 @@ abbrev pub mk : {n : ℕ} (i : ℕ) → i < n → Fin n
 mk i h = record { val = i; bound = not-le_of_lt h }
 
 pub is_lt : {n : ℕ} (i : Fin n) → i.val < n
-is_lt i = lt_of_not-le i.bound
-
-pub zero : (n : ℕ) → Fin (suc n)
-zero n = record { val = ℕ.zero; bound = no_suc-le-zero }
-
-abbrev pub succ : {n : ℕ} → Fin n → Fin (suc n)
-succ i = record { val = suc i.val; bound = λ h. i.bound (unsuc h) }
-
-pub val_path : {n : ℕ} {i j : Fin n} → i.val ≡ j.val → i ≡ j
-val_path {n} {i} {j} p = λ k. record {
-  val = p k;
-  bound = is_prop→PathP (λ l. ¬ (n ≤ p l)) (λ l. ¬_prop) i.bound j.bound k;
-}
-
-pub succ-ne-zero : {n : ℕ} (i : Fin n) → succ i ≢ zero n
-unfolding zero
-succ-ne-zero i e = suc-ne-zero i.val λ k. (e k).val
-
-pub succ_inj : {n : ℕ} {i j : Fin n} → succ i ≡ succ j → i ≡ j
-succ_inj {n} {i} {j} e = val_path (suc_inj λ k. (e k).val)

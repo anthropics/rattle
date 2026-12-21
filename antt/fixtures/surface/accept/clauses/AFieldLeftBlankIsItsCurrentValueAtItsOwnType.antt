@@ -21,25 +21,3 @@ F zero = ℕ → ℕ
 F (suc n) = ℕ
 
 abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
-
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-data P : Type 0 where
-  mk : (n : ℕ) → (F n × ℕ) → P
-
-abbrev useP : P → ℕ
-useP (mk n z) = «use» n z.0
-
-abbrev f : (p : P) → ℕ → Vec ℕ (useP p) → ℕ
-f (mk n z) zero v = zero
-f (mk zero z) (suc k) v = zero
-f (mk (suc a) (zero , y)) (suc k) v = let m : ℕ = _ in let z0 : F (sel m a) × ℕ = _ in let r : ℕ = f (mk (sel m a) z0) k v in let e : Eq ℕ m zero = rfl in let e2 : Eq (ℕ × ℕ) z0 (zero , y) = rfl in r
-f (mk (suc a) (suc x , y)) (suc k) v = zero

@@ -8,12 +8,3 @@ from std.List use List
 from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub IsZeroAt : List ℕ → ℕ → Type 0
-IsZeroAt bytes index = get_elem? bytes index ≡ some 0
-
-abbrev pub NoZeroBefore : List ℕ → ℕ → Type 0
-NoZeroBefore bytes end = (index : ℕ) → index < end → ¬ (IsZeroAt bytes index)
-
-abbrev pub IsFirstZero : List ℕ → ℕ → Type 0
-IsFirstZero bytes at =
-    at ≤ length bytes × NoZeroBefore bytes at × (at < length bytes → IsZeroAt bytes at)

@@ -14,18 +14,3 @@ from cubical.Agda.Builtin.Nat use Nat, suc, zero
 -- composes int_loop (negsuc n) with sym loop using sq0 transposed as the j = 1 tube, so its i = 0
 -- side is int_loop (negsuc n) ∙ sym loop on the nose; (pos (suc n)) is ∙'s filler as generated.
 abbrev decode_square-sq0 : (i j : 𝕀) → S¹
-decode_square-sq0 = λ i j. hcom 0 1 (loop i) [
-  | i = 0 ↦ k. hcom 0 k base [ j = 0 ↦ k'. loop k' | j = 1 ↦ _. base ]
-  | i = 1 ↦ _. base
-  | j = 0 ↦ k. join (λ k'. loop k') k i
-  | j = 1 ↦ _. loop i
-]
-
-abbrev pub decode_square :
-    (n : ℤ) → PathP {0} (λ i. ◌≡◌ {0} {A = S¹} base (loop i)) (int_loop (pred_ℤ n)) (int_loop n)
-decode_square (pos zero) = λ i j. decode_square-sq0 i j
-decode_square (pos (suc n)) =
-    λ i j. hcom 0 i (int_loop (pos n) j) [ j = 0 ↦ _. base | j = 1 ↦ k. loop k ]
-decode_square (negsuc n) = λ i j.
-    hcom 0 1 (int_loop (negsuc n) j)
-      [ i = 1 ↦ _. int_loop (negsuc n) j | j = 0 ↦ _. base | j = 1 ↦ k. decode_square-sq0 i k ]

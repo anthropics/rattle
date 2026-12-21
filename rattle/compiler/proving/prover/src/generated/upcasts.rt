@@ -33,37 +33,3 @@ pub fn prove_upcasts(
                         debts.push(Debt {
                             name: Name::new(it.function.name()),
                             goal: Name::new(it.goal.as_str()),
-                            location,
-                            advice: Vec::new(),
-                            owed: Owed::WholeProof(location, reason),
-                            is_lenient: false,
-                            lacks_bound: false,
-                            doubt: None,
-                            lemmas: Vec::new(),
-                        });
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// Gives its theorem. Only antt can tell whether a clause's `self` computes away, so such a proof gets a
-/// location of its own.
-#[never_panics]
-fn add_upcast(plan: &Plan<'_>, it: &Wanted<'_>, proof: Term, needs: &mut Module) -> Term {
-    let location = match it.location {
-        Some(start) if proof_terms::may_read_self(plan.summaries(), it.callee.function) => Some(
-            upcasts_part(start),
-        ),
-        Some(start) => Some(generators_part(start)),
-        None => None,
-    };
-    let goal = goals::in_any_setting(Library::Goals.cite(plan.krate(), &it.goal));
-    let name = format!("{}-lemma", it.goal);
-
-    needs.set_signature(plan.signature_of(it.function.id()));
-    let ty = plan.for_any(&plan.opaque_below(it.function.id()), goal);
-    needs.define_opaque(&name, ty, proof, location);
-    Library::Needs.cite(plan.krate(), &name)
-}

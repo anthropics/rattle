@@ -29,33 +29,3 @@ from RattleSpecs.Proofs.SepObtaining use obtain
 from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, have, hypothesis, remove, ◌>>=◌, ◌>>◌
 from RattleSpecs.Steps {0, 𝓁} use on_thread
 from std.List use [], ◌∷◌
-from std.Option use Option, some
-from std.Path use ap, refl, sym, ◌≡◌
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ where
-  -- The equation is `refl`.
-  pub finding_static :
-      {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ} {id : StaticId}
-      {T : Name} {m : Model} (t : Thread)
-      → HasStatic id T m
-      → (out : String)
-      → ◌≡◌ {A = Option Concrete × Assertion}
-          (local_type X.frame x, hypothesis "thread" Γ)
-          (some non_null_type, on_thread t)
-      → ((p : Pointer)
-          → After X
-              (("thread", on_thread t) ∷ (out, shared T [] m p) ∷ remove "thread" Γ)
-              ((x, (non_null_type, ptr p)) ∷ A)
-              s)
-      → At X Γ A (assign x (static_pointer id)) s
-  finding_static {id} {T} t it out e next = do
-    have [ "thread" ] [ "thread", "static" ]
-        (along (λ (z : Option Concrete × Assertion). z.1) e ⨾ the_static it t)
-    z ← obtain "static" itself
-    have [ "static" ] [ "at", "static" ] itself
-    is ← obtain "at" itself
-    p ← performing [ "at" ] "found" refl finds_static (find_static_rule id z.0 is)
-    found ← obtain "found" itself
-    receiving (λ i. (e i).0) (ap (λ q. some (ptr q)) (sym found)) z.1
-    have [ "found", "thread", "static" ] [ "thread", out ] drop_emp
-    next z.0

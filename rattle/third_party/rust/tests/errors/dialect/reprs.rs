@@ -2,7 +2,3 @@
 // See NOTICE for its origin and license.
 
 #[repr(transparent)]
-struct Two(u8, u8);
-
-#[repr(transparent, C)]
-struct Both(u8);

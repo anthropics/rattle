@@ -13,18 +13,3 @@ trait Front: Source {
 
 trait Back: Source {
     fn last(&self) -> Self::Item;
-}
-
-trait Both: Front + Back {}
-
-fn of_another_type<A: Front, B: Back>(back: &B) -> A::Item {
-    back.last()
-}
-
-fn fixed_later<'a, T: Front + Back<Item = &'a u8>>(queue: &T) -> &'static u8 {
-    queue.first()
-}
-
-fn through_dyn<'a>(queue: &dyn Both<Item = &'a u8>) -> &'static u8 {
-    queue.last()
-}

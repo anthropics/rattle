@@ -16,20 +16,3 @@ trait Signed {
 }
 
 impl Signed for u8 {
-    const SIGN: usize = nan_sign(0.0);
-}
-
-// A closure keeps these two from having a static, so each use through a bound runs the body.
-impl Signed for u16 {
-    const SIGN: usize = {
-        let _one = || 1;
-        SIGN
-    };
-}
-
-impl Signed for u32 {
-    const SIGN: usize = {
-        let _one = || 1;
-        nan_sign(0.0)
-    };
-}

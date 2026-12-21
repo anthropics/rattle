@@ -20,25 +20,3 @@ impl<T, D: DynDrop> Tail<T, T, D, (), D> {
 
 /// The bound shows that `D` is a `dyn`, and so has no size.
 impl<T, D: DynDrop> FromSizedCell<RefCell<T>> for RefCell<D> {
-    type Value = T;
-    type Bounds = D;
-    type Outer = ();
-
-    #[inline]
-    fn tail() -> Tail<RefCell<T>, T, D, Self, ()> {
-        unsafe { Tail::new() }
-    }
-}
-
-impl<'a, #[may_dangle] D, #[may_dangle] C> RefTail<'a, D, C> {
-    /// The cell that is this one's only field.
-    #[inline]
-    pub unsafe fn only_field<#[may_dangle] I>(self) -> RefTail<'a, D, I>
-        spec rows { specs.tail.Only (specs.dyn_guard.keeps_words self-source.name result-source.name) }
-    {
-        RefTail {
-            data: unsafe { intrinsics::retype(self.data) },
-            table: self.table,
-        }
-    }
-}

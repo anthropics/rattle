@@ -34,39 +34,3 @@ same_root place (Projection.Unaligned ∷ rest) = same_root (Mir.unaligned place
 same_root place (Projection.Field variant index ∷ rest) =
     same_root (Mir.field_of place variant index) rest
 same_root place (Projection.Element index ∷ rest) =
-    same_root (Mir.element_of place (operand_of index)) rest
-
-pub same_steps : (place : Mir.Place) (steps : List Projection)
-    → without_root (project place steps) ≡ project (without_root place) steps
-same_steps _ [] = refl
-same_steps place (Projection.Further count ∷ rest) =
-    same_steps (Mir.further place (operand_of count)) rest
-same_steps place (Projection.Unaligned ∷ rest) = same_steps (Mir.unaligned place) rest
-same_steps place (Projection.Field variant index ∷ rest) =
-    same_steps (Mir.field_of place variant index) rest
-same_steps place (Projection.Element index ∷ rest) =
-    same_steps (Mir.element_of place (operand_of index)) rest
-
-pub owned_more : (owned : List (ℕ × Ty)) (local : ℕ) (ty : Ty) (other : ℕ)
-    → is_some (owned_in (owned ++ [ (local, ty) ]) other)
-      ≡ is_some (owned_in owned other) || eqb local other
-owned_more [] local _ other = by_test (eqb local other) (λ here. rw here refl) λ not. rw not refl
-owned_more ((own, _) ∷ rest) local ty other =
-    by_test (eqb own other) (λ here. rw here refl) λ not. rw not (owned_more rest local ty other)
-
-pub has_root :
-    (pass : Lowering) (place : Place) (found : prelude-Option (ℕ × Spot))
-    (Has : (pointer : ℕ) → Type 0)
-    → ((pointer : ℕ) → root_pointer (place_of place) ≡ Mir.copy pointer → Has pointer)
-    → IfSome found
-        (λ (pointer, spot). IsRoot pass pointer spot × (place.pointer ≡ Operand.Copy pointer))
-    → IfSome found λ (pointer, spot). IsRoot pass pointer spot × Has pointer
-has_root _ place (Some (pointer, _)) _ has (root, is_it) =
-    (root, has pointer (same_root _ place.projections ∙ rw is_it refl))
-has_root _ _ None _ _ _ = tt
-
-pub access_is_direct :
-    (statement : Statement) → is_access statement ≡ true → is_direct statement ≡ true
-access_is_direct (Statement-variants.Assign _ _) _ = refl
-access_is_direct (Statement-variants.Store _ _) _ = refl
-access_is_direct _ never = absurd (false≢true never)

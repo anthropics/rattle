@@ -16,21 +16,3 @@ side : (a b : ℕ) → Or (a ≤ b) (b < a) → ℕ
 side a b (left p) = 0
 side a b (right p) = 1
 
-head : (a b : ℕ) → a ≤ b → ℕ
-head a b zero-le = 0
-head a b (suc-le-suc p) = 1
-
-split : (a b : ℕ) → min a b + (a - b) / 2 ≤ a
-split a b = omega
-
-by_grind : (a b : ℕ) → a < b → a ≤ b + 1
-by_grind a b h = grind
-
-answers : ℕ × ℕ × ℕ × ℕ × ℕ
-answers = (
-  side 2 3 (order 2 3),
-  side 3 2 (order 3 2),
-  head 2 3 omega,
-  head _ 4 (split 4 2),
-  head 2 _ (by_grind 2 3 omega),
-)

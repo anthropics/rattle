@@ -31,35 +31,3 @@ reference_at bytes jumps field target = record {
   field = field;
   target = target;
 }
-
--- Four bytes that wait for the distance to a symbol.
-pub record Refers (old new : Encoder) (field : Field) (symbol : Symbol) : Type 0 where
-  pub items : new.bytes ≡ old.bytes ++ [ 0, 0, 0, 0 ]
-  pub labels : new.labels ≡ old.labels
-  pub jumps : new.jumps ≡ old.jumps
-  pub references :
-      new.references ≡ old.references
-        ++ [ reference_at (length old.bytes) (length old.jumps) field symbol ]
-
--- What `Encoder::op` writes, before `rest`.
-unfoldable pub laid : (width opcode register : ℕ) → Rm → (rest : List ℕ) → List ℕ
-laid width opcode register operand rest = optionally (eqb width 2) 0x66 (
-    optionally (ltb 0 (opcode / 2 ^ 16)) (opcode / 2 ^ 16 % 256) (
-      lay_head Prefix.Bare (eqb width 1 && (leb 4 register || needs_rex operand)) (eqb width 8)
-        (rm_numbers register operand) (opcode / 256 % 2 * 0x0F00 + opcode % 256)
-        (lay_rm register operand rest)))
-
-unfoldable pub laid_in_opcode : (width opcode register : ℕ) (rest : List ℕ) → List ℕ
-laid_in_opcode width opcode register =
-    lay_head Prefix.Bare false (eqb width 8) (0, 0, register) (opcode + register % 8)
-
-abbrev pub is_register : Rm → Bool
-is_register (Rm.Reg _) = true
-is_register (Rm.Mem _) = false
-
-abbrev pub laid_extension : (to : ℕ) → Rm → (width : ℕ) (is_signed : Bool) → List ℕ
-laid_extension to from width is_signed =
-    laid (cond (is_signed || eqb width 8) 8 (cond (eqb width 1 && is_register from) 1 4))
-      (cond (ltb width 4) (width + 0x1B5 + cond is_signed 8 0)
-        (cond (eqb width 4 && is_signed) 0x63 0x8B))
-      to from []

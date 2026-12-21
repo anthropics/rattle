@@ -7,11 +7,3 @@ abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
 Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
 data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-
-abbrev fine : Path S¹ base base
-fine = λ _. base
-
-abbrev bad : Path S¹ base base
-bad = base

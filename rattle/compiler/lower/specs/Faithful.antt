@@ -26,30 +26,3 @@ mod _ (known : Known) (f : Function) where
   EachEntryHasItsTerm =
       (uses : List Ty) (spare : List Term) (ty : Ty)
       → ty.index < length f.table.entries
-      → parameter_at known f.generics f.table ty ≡ None
-      → term_at (typed_with known f uses spare).table (numbering known f uses spare ty)
-        ≡ some (term_of known f.generics f.table (listing known f uses spare) ty)
-
-  abbrev pub EntriesStayApart : Type 0
-  EntriesStayApart =
-      (uses : List Ty) (spare : List Term) (a b : Ty)
-      → a.index < length f.table.entries
-      → parameter_at known f.generics f.table a ≡ None
-      → numbering known f uses spare a ≡ numbering known f uses spare b
-      → a ≡ b
-
-  abbrev pub statements_of : (uses : List Ty) → List Node → List Statement
-  statements_of uses =
-      map λ (node : Node). statement_of (numbering known f uses []) (stored f.tables) node.statement
-
-  abbrev pub PointsNumberStatements : Type 0
-  PointsNumberStatements =
-      statements (typed known f).body
-      ≡ statements_of (function_uses f) (take f.body.field-0.end f.tables.nodes)
-
-abbrev pub CancelsInOrder : Known → Coroutine → Type 0
-CancelsInOrder known c =
-    let f = c.function in
-    statements (typed_coroutine_with known c []).on_cancel
-    ≡ statements_of known f (coroutine_uses known c)
-        (within f.tables.nodes (after (stored f.tables) f.body))

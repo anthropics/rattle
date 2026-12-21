@@ -24,28 +24,3 @@ impl<D: DynIterator> Iterator for BoxDyn<D> {
     where
         D::Item: Drop,
     {
-        Iterator::nth(&mut self.as_mut(), index)
-    }
-}
-
-impl<T, D: DynIterator<Item = T> + DynDoubleEndedIterator<Item = T>> DoubleEndedIterator for BoxDyn<D> {
-    #[partial]
-    fn next_back(&mut self) -> Option<T> {
-        D::next_back(self.as_mut())
-    }
-
-    #[partial]
-    fn nth_back(&mut self, index: usize) -> Option<T>
-    where
-        T: Drop,
-    {
-        DoubleEndedIterator::nth_back(&mut self.as_mut(), index)
-    }
-}
-
-impl<T, D: DynIterator<Item = T> + DynExactSizeIterator> ExactSizeIterator for BoxDyn<D> {
-    #[partial]
-    fn len(&self) -> usize {
-        D::len(self.as_ref())
-    }
-}

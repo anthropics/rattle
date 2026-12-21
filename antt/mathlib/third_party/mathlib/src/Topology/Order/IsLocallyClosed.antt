@@ -29,34 +29,3 @@ mod Set where
   pub mod Iic where
     pub from mathlib.Order.Interval.Set.Basic.Set.Iic use inter-Ioi
 
-pub mod IsLocallyClosed where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    pub icc :
-        ⦃oX : Preorder X⦄ ⦃octX : OrderClosedTopology X⦄ {a b : X} → IsLocallyClosed (Set.Icc a b)
-    icc = IsClosed.is_locally_closed IsClosed.icc
-
-    pub ioo : ⦃oX : LinearOrder X⦄ ⦃octX : OrderClosedTopology X⦄ {a b : X}
-        → IsLocallyClosed (Set.Ioo a b)
-    ioo = IsOpen.is_locally_closed IsOpen.ioo
-
-    pub ici : ⦃oX : Preorder X⦄ ⦃citX : ClosedIciTopology X⦄ {a : X} → IsLocallyClosed (Set.Ici a)
-    ici = search (IsClosed.ici, IsClosed.is_locally_closed)
-
-    pub iic : ⦃oX : Preorder X⦄ ⦃citX : ClosedIicTopology X⦄ {a : X} → IsLocallyClosed (Set.Iic a)
-    iic = IsClosed.is_locally_closed IsClosed.iic
-
-    pub ioi :
-        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIicTopology X⦄ {a : X} → IsLocallyClosed (Set.Ioi a)
-    ioi = IsOpen.is_locally_closed IsOpen.ioi
-
-    pub iio :
-        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIciTopology X⦄ {a : X} → IsLocallyClosed (Set.Iio a)
-    iio = IsOpen.is_locally_closed IsOpen.iio
-
-    pub ioc :
-        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIicTopology X⦄ {a b : X} → IsLocallyClosed (Set.Ioc a b)
-    ioc = rw (← Set.Iic.inter-Ioi) (inter iic ioi)
-
-    pub ico :
-        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIciTopology X⦄ {a b : X} → IsLocallyClosed (Set.Ico a b)
-    ico = rw (← Set.Iio-inter-Ici) (inter iio ici)

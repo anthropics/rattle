@@ -12,16 +12,3 @@ record Left : Type 0 where
   infixl 7 ◌∙◌
   ◌∙◌ : ℕ → ℕ → ℕ
 
-record Both : Type 0 where
-  left : Left
-  unit : ℕ
-
-abbrev Which : ℕ → Type 0
-Which zero = Left
-Which (suc n) = Both
-
-mod _ (b : Both) where
-  open b use unit as e, left.{unit}
-
-  kept : ℕ
-  kept = zero

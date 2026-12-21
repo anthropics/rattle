@@ -24,28 +24,3 @@ mod _ {ℓ κ} {R : Type ℓ} {M : Type κ} ⦃r : CommRing R⦄ ⦃g : AddCommG
   instance abbrev scalars : SMul R M
   scalars = v.to_smul
 
-  in_module :
-      (a b : R) (x y : M) → (a + b) • (x - y) + b • y ≡ a • x - a • y + (b ^ 2 - b * b + b) • x + 𝟘
-  in_module a b x y = linear (of_module g r v) (reify vectors) tt
-
-  doubled : (a : R) (x : M) → #◌ {α = R} 2 • a • x ≡ a • x - (− a) • x
-  doubled a x = linear (of_module g r v) (reify vectors) tt
-
-mod _ {ℓ κ} {R : Type ℓ} {M : Type κ} ⦃r : CommSemiring R⦄ ⦃m : AddCommMonoid M⦄
-    (v : Module R M) where
-  instance abbrev scalars' : SMul R M
-  scalars' = v.to_smul
-
-  in_semimodule : (a b : R) (x y : M) → (a + b) • (x + y) ≡ b • y + (a • (y + x) + b • x)
-  in_semimodule a b x y = linear (of_semimodule r m v) (reify vectors) tt
-
-mod _ {κ} {G : Type κ} ⦃g : AddCommGroup G⦄ where
-  in_group : (x y z : G) → x + y - (z - x) + (− y) ≡ pos 2 • x - z
-  in_group x y z = linear (of_group g) (reify vectors) tt
-
-  multiples : (a b : Z) (x : G) → Int.sub a b • x + b • x + Int.neg (pos 3) • x ≡ a • x - x - x - x
-  multiples a b x = linear (of_group g) (reify vectors) tt
-
-mod _ {κ} {M : Type κ} ⦃m : AddCommMonoid M⦄ where
-  in_monoid : (n : ℕ) (x y : M) → x + (y + x) + n • (x + y) ≡ (n + 2) • x + (n + 1) • y + 𝟘
-  in_monoid n x y = linear (of_monoid m) (reify vectors) tt

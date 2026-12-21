@@ -15,19 +15,3 @@ data Bool : Type 0 where
   true false : Bool
 
 mutual
-  data T1 : Type 0 where
-    t0 : T1
-    t1 : T2 → T1
-  data T2 : Type 0 where
-    u1 : T1 → T2
-  data S : Type 0 where
-    base : S
-    loop : (i : 𝕀) → S [ i = 0 ↦ base | i = 1 ↦ base ]
-
-abbrev mutual
-  a : T1 → Bool → ℕ
-  a t0     true  = zero
-  a (t1 x) true  = b x
-  a y      false = zero
-  b : T2 → ℕ
-  b (u1 x) = a x true

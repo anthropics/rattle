@@ -11,16 +11,3 @@ data ℕ : Type 0 where
 abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
 Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-pub record Monoid {ℓ} (A : Type ℓ) : Type ℓ where
-  infixl 7 ◌·◌
-  pub ε : A
-  pub ◌·◌ : A → A → A
-
-mod _ (M : Monoid ℕ) where
-  abbrev ε : ℕ
-  ε = zero
-
-  open M use ◌·◌ as ◌∙◌, ε
-
-  abbrev e : ℕ
-  e = M.ε

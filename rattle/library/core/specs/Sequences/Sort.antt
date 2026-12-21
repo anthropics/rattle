@@ -32,36 +32,3 @@ mod _ {A : Type 0} where
       × ((i j : ℕ) (x y : A)
           → i < j
           → HasAt items.new i x
-          → HasAt items.new j y
-          → cmp x y ≡ Equal
-          → source i < source j)
-
-  abbrev pub Sorts : (cmp : A → A → Ordering) → MutValue (List A) → Type 0
-  Sorts cmp items = IsSorted cmp items.new × IsStable cmp items
-
-  abbrev pub Parts : Type 0
-  Parts = MutValue (List A) × MutValue A × MutValue (List A)
-
-  -- The parts start as the items in some order, and the slice gets back what they end as.
-  abbrev pub SplitsAt : MutValue (List A) → (index : ℕ) → Parts → Type 0
-  SplitsAt items index parts =
-      (length parts.0.old ≡ index)
-      × Perm items.old (parts.0.old ++ parts.1.old ∷ parts.2.old)
-      × (items.new ≡ parts.0.new ++ parts.1.new ∷ parts.2.new)
-
-  abbrev pub MovesInto : MutValue (List A) → Parts → Type 0
-  MovesInto items parts = Permᴰ items.old (parts.0.old ++ parts.1.old ∷ parts.2.old)
-
-  abbrev pub Selects : (cmp : A → A → Ordering) → Parts → Type 0
-  Selects cmp parts =
-      ((i : ℕ) (x : A) → HasAt parts.0.old i x → IsAtMost cmp x parts.1.old)
-      × ((i : ℕ) (x : A) → HasAt parts.2.old i x → IsAtMost cmp parts.1.old x)
-
-abbrev pub Comparer {𝓁} : (F A : Type 0) → Type (𝓁 + 1)
-Comparer F A = F → RefValue A × RefValue A → Ordering → F → Type 𝓁
-
--- The closure gives `Less` just where a total order does.
-abbrev pub GoesBy {𝓁} : {F A : Type 0} → Comparer {𝓁} F A → F → (cmp : A → A → Ordering) → Type 𝓁
-GoesBy post closure cmp =
-    IsTotalOrder cmp
-    × EachCall post closure λ two result. (result ≡ Less) ↔ (cmp two.0.now two.1.now ≡ Less)

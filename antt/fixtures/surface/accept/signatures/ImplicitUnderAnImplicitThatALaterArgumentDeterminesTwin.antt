@@ -30,35 +30,3 @@ mod _ {C D : Cat} (F : Fun C D) where
   abbrev map'' : {X Y : C.Ob} → C.Hom X Y → D.Hom (F.obj X) (F.obj Y)
   map'' h = F.map h
 
-abbrev once : {C : Cat} (F : Fun C C) (x y : C.Ob) → C.Hom x y → C.Hom (F.obj x) (F.obj y)
-once F x y h = map'' F h
-
-abbrev idAt : {C : Cat} (F : Fun C C) {X : C.Ob} → C.Hom X X
-idAt {C = C} F = C.id
-
-abbrev useIdAt : {C : Cat} (F : Fun C C) (x : C.Ob) → C.Hom x x
-useIdAt F x = idAt F
-
-abbrev fib : {A : Type 0} {B : A → Type 0} (s : (a : A) → B a) {a : A} → B a → B a
-fib s x = x
-
-abbrev useFib : {A : Type 0} (B : A → Type 0) (s : (a : A) → B a) (a : A) → B a → B a
-useFib B s a x = fib s x
-
-data Arrow : Type 1 where
-  arrow : {C D : Cat} (F : Fun C D) {X Y : C.Ob} → C.Hom X Y → Arrow
-
-abbrev useArrow : {C : Cat} (F : Fun C C) (x : C.Ob) → C.Hom x x → Arrow
-useArrow F x h = arrow F h
-
-record Acts : Type 1 where
-  act : {C : Cat} (F : Fun C C) {X : C.Ob} → C.Hom X X → ℕ
-
-abbrev useAct : (r : Acts) {C : Cat} (F : Fun C C) (x : C.Ob) → C.Hom x x → ℕ
-useAct r F x h = r.act F h
-
-data Loop {C : Cat} (F : Fun C C) {X : C.Ob} (h : C.Hom X X) : Type 0 where
-  loop : Loop F h
-
-abbrev useLoop : {C : Cat} (F : Fun C C) (x : C.Ob) (h : C.Hom x x) → Loop F h
-useLoop F x h = loop

@@ -21,25 +21,3 @@ Gives out bytes whole word count =
 
 abbrev pub wide-put_wide : wide-put_wide-given
 wide-put_wide = record {
-  turns = λ now.
-      (most : ℕ) × ((now.i ≤ length now.tokens.now) × (length now.tokens.now ≤ most + now.i))
-      × IsCursor now.buffer.old now.cursor.old
-      × (turns now.tokens.now now.codes.now now.symbols.now most now.i now.buffer.old now.cursor.old
-          ≡ put_wide now.tokens.now now.codes.now now.symbols.now now.args.buffer.old
-              now.args.cursor.old);
-  turns-measure = λ now. length now.tokens - now.i;
-  pairs = λ now.
-      let pieces = pair now.tokens.now now.codes.now now.symbols.now now.i in
-      let out = puts (at now.cursor.old 1) (at now.cursor.old 2) pieces now.k in
-      ((now.k ≤ 8) × (now.whole ≤ 7 * now.k))
-      × (are_short now.tokens.now now.codes.now now.symbols.now now.i now.k ≡ true)
-      × (now.bytes ≡ padded out.bytes)
-      × ((now.whole ≡ length out.bytes) × (now.word ≡ out.word) × (now.count ≡ out.count));
-  pairs-measure = λ now. 8 - now.k;
-  bytes = λ now.
-      let pieces = pair now.tokens.now now.codes.now now.symbols.now now.i in
-      (now.whole + now.count / 8 ≤ 7 * now.k + 7)
-      × Gives (puts (at now.cursor.old 1) (at now.cursor.old 2) pieces (suc now.k)) now.bytes
-          now.whole now.word now.count;
-  bytes-measure = λ now. now.count;
-}

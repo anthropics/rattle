@@ -18,23 +18,3 @@ from mathlib.Algebra.GroupWithZero.Action.Prod use Prod-distrib_mul_action, Prod
 from mathlib.Algebra.GroupWithZero.Defs use
     MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class
 from mathlib.Algebra.Module.Defs use
-    Module, Module-to_distrib_mul_action, Module-to_mul_action_with_zero, add-smul
-from mathlib.Algebra.Ring.Defs use Semiring, Semiring-to_monoid, Semiring-to_monoid_with_zero
-from mathlib.Prelude.Base use Coded, in_eq, law
-pub mod Prod where
-  pub from mathlib.Algebra.GroupWithZero.Action.Prod.Prod use distrib_mul_action, smul_with_zero
-  pub from mathlib.Core.Ext.Prod use ext
-
-pub mod Prod where
-  instance abbrev pub has_module {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRM : Module R M⦄
-      ⦃modRN : Module R N⦄
-      → Module R (M × N)
-  has_module {R} {M} {N} = record {
-    to_distrib_mul_action = distrib_mul_action;
-    add_smul' = unfold law in λ x x' x''. in_eq (ext (add-smul x x' x''.0) (add-smul x x' x''.1));
-    zero_smul' = (smul_with_zero {R = R}).zero_smul';
-  }
-
-pub from Prod use has_module as Prod-has_module

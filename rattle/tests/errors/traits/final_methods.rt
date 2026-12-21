@@ -18,23 +18,3 @@ impl Shape for Square {
 
     fn is_triangle(&self) -> bool {
         true
-    }
-}
-
-impl Iterator for Square {
-    type Item = u8;
-
-    fn next(&mut self) -> Option<u8> {
-        None
-    }
-}
-
-// Every iterator has this already.
-impl IntoIterator for Square {
-    type Item = u8;
-    type IntoIter = Square;
-
-    fn into_iter(self) -> Square {
-        self
-    }
-}

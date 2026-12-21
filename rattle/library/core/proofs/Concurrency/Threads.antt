@@ -30,34 +30,3 @@ sync-keyed_once-EntryOnce-threads-by_hand D K a =
 
 pub sync-atomic-plain-Atomic-threads-by_hand : goals.sync-atomic-plain-Atomic-threads
 sync-atomic-plain-Atomic-threads-by_hand D K a =
-    let instance declarations = D in
-    (hlevel by_shape,
-      λ _ _ _. in_some _ _ λ _. in_longer_word _ _ _ no_cargo (λ _. in_true, λ _. in_true),
-      hlevel by_shape)
-
-pub sync-take_once-TakeOnce-threads-by_hand : goals.sync-take_once-TakeOnce-threads
-sync-take_once-TakeOnce-threads-by_hand D K a =
-    let instance declarations = D in
-    (hlevel by_shape,
-      λ is_send β _ p. in_some _ _ λ _.
-        in_longer_word _ _ _
-          (taking (parameter_in types.sync-take_once-TakeOnce-head a 0) β
-            (field_pointer (fixed_in a).self 0 1 p))
-          (search by_shape depth 20, search by_shape depth 20),
-      hlevel by_shape)
-
-pub slot-Slot-threads-by_hand : goals.slot-Slot-threads
-slot-Slot-threads-by_hand D K a =
-    let instance declarations = D in
-    (slot_owns, slot_lends, λ is_sync sends. slot_owns (sends.each _ is_sync))
-
-pub sync-set_once-SetOnce-threads-by_hand : goals.sync-set_once-SetOnce-threads
-sync-set_once-SetOnce-threads-by_hand D K a =
-    let instance declarations = D in
-    (hlevel by_shape,
-      λ is_send is_sync β _ p. in_some _ _ λ _.
-        in_longer_word _ _ _
-          (filling (parameter_in types.sync-set_once-SetOnce-head a 0) β
-            (field_pointer (fixed_in a).self 0 1 p))
-          (search by_shape depth 20, search by_shape depth 20),
-      hlevel by_shape)

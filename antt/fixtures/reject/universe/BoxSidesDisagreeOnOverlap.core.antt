@@ -22,26 +22,3 @@ konst = λ _. true
 
 IsEquivKonst : Type 0
 IsEquivKonst = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool konst b)
-
-konstEquiv : IsEquivKonst → Equiv {0} Bool Bool
-konstEquiv = λ c. record { 0 = konst; 1 = c }
-
-uaKonst : IsEquivKonst → Path (Type 0) Bool Bool
-uaKonst = λ c. ⟨x⟩ V x Bool Bool (konstEquiv c)
-
-T : IsEquivKonst → 𝕀 → 𝕀 → Type 0
-T = λ c (j k : 𝕀). hcom 1 0 (Type 0) [j = 0 ↦ z. uaKonst c @ z | k = 0 ↦ z. uaKonst c @ z] Bool
-
--- each side alone is a good box with cap true
-okJ : (c : IsEquivKonst) (j : 𝕀) → hcom 1 0 (Type 0) [j = 0 ↦ z. uaKonst c @ z] Bool
-okJ = λ c (j : 𝕀). box 1 0 Bool [j = 0 ↦ (z. uaKonst c @ z) true] true
-
-okK : (c : IsEquivKonst) (k : 𝕀) → hcom 1 0 (Type 0) [k = 0 ↦ z. uaKonst c @ z] Bool
-okK = λ c (k : 𝕀). box 1 0 Bool [k = 0 ↦ (z. uaKonst c @ z) false] true
-
--- both sides, agreeing on j = 0 ∧ k = 0: a good box
-okBoth : (c : IsEquivKonst) (j k : 𝕀) → T c j k
-okBoth = λ c (j k : 𝕀). box 1 0 Bool [j = 0 ↦ (z. uaKonst c @ z) true | k = 0 ↦ (z. uaKonst c @ z) true] true
-
-bad : (c : IsEquivKonst) (j k : 𝕀) → T c j k
-bad = λ c (j k : 𝕀). box 1 0 Bool [j = 0 ↦ (z. uaKonst c @ z) true | k = 0 ↦ (z. uaKonst c @ z) false] true

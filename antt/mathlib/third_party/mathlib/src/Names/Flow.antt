@@ -18,22 +18,3 @@ unfoldable pub from mathlib.Dynamics.Flow.Flow use
     restrict_nonneg, reverse, to_homeomorph
 pub from mathlib.Dynamics.OmegaLimit.Flow use
     IsInvariant-omega_limit, omega_limit-image-eq, omega_limit-image-subset, omega_limit-omega_limit
-pub mod IsFactorOf where
-  pub from mathlib.Dynamics.Flow.Flow.IsFactorOf use fold, self, trans, «unfold»
-pub mod IsSemiconjugacy where
-  pub from mathlib.Dynamics.Flow.Flow.IsSemiconjugacy use
-      comp, cont, encodes, id_iff_eq, is_factor_of, mere, mk, semiconj, surj
-
--- ── rulesets
-pub ruleset fun_prop =
-    (mathlib.Dynamics.Flow.Flow.Continuous-to_fun, mathlib.Dynamics.Flow.Flow.continuous)
-
-pub ruleset continuity =
-    (mathlib.Dynamics.Flow.Flow.Continuous-to_fun, mathlib.Dynamics.Flow.Flow.continuous)
-
-pub ruleset simps = (mathlib.Dynamics.Flow.Flow.coe-restrict_apply,
-    mathlib.Dynamics.Flow.Flow.from_iter_apply, mathlib.Dynamics.Flow.Flow.id_apply,
-    mathlib.Dynamics.Flow.Flow.map-zero, mathlib.Dynamics.Flow.Flow.reverse_apply,
-    mathlib.Dynamics.Flow.Flow.to_homeomorph_apply,
-    mathlib.Dynamics.Flow.Flow.to_homeomorph_symm_apply,
-    mathlib.Dynamics.OmegaLimit.Flow.omega_limit-image-eq)

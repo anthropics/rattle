@@ -23,28 +23,3 @@ denotation-frame-impl-Machine-Label-for-Frame-a-start-returns known = record {
           simp (way.value-is, way.value-2-is, way.value-is_full-is)
             (goes_lifted skipping known.args.self.old known.args.label known.args.self.new
                 way.search_next.result
-                (way.search_next.ensures.value known.args.self.old known.args.label
-                  known.next_statement.ensures.value
-                  λ knowledge.
-                    rw way.into_iter.ensures.value (way.resumable_bodies.ensures.value knowledge)),
-              refl))
-      | inr way_2 ↦ bridge.but (way.value-is 0) (
-          simp (way.value-is, way.value-2-is, way.value-is_full-is)
-            (goes_lifted skipping known.args.self.old known.args.label known.args.self.new
-                way.search_next.result
-                (way.search_next.ensures.value known.args.self.old known.args.label
-                  known.next_statement.ensures.value
-                  λ knowledge.
-                    rw way.into_iter.ensures.value (way.resumable_bodies.ensures.value knowledge)),
-              refl))
-    ]
-  ];
-  shrinks = elim known.after-match-next_statement.branch [
-    | inl way ↦ grind_qf
-    | inr (inl way) ↦ grind_qf
-    | inr (inr way) ↦ elim way.after-match-next_statement-2.branch [
-      | inl way_2 ↦ grind_qf
-      | inr way_2 ↦ grind_qf
-    ]
-  ];
-}

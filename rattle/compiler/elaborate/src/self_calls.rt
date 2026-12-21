@@ -28,33 +28,3 @@ pub(crate) fn refuse(cx: &mut Context<'_>, draft: &Draft)
 }
 
 fn first_self_call(cx: &Context<'_>, draft: &Draft) -> Option<Span>
-    requires { Fits cx.now.types draft.now }
-{
-    let mut position: usize = 0;
-    loop {
-        let (op, span, _) = draft.op(position)?;
-        position = position.checked_add(1)?;
-
-        let (id, terms) = match op {
-            Op::Call(_, Callee::Item(id, list), _) => (id, draft.types(list)),
-            Op::Call(_, Callee::Written(id, instance), _) => (id, cx.types.children(instance)),
-            Op::Branch(_) | Op::Switch(_) | Op::Exit(..) | Op::Return(_) | Op::Unreachable => {
-                return None;
-            }
-            _ => continue,
-        };
-
-        // The last parameter that a trait's method inherits is the trait's witness.
-        if let Some(method) = cx.types.find(id)
-            && method.name() == cx.header().name()
-            && let ItemKind::Function(signature) = method.kind()
-            && matches!(signature.owner(), Owner::Trait(..))
-            && let Some(last) = method.generics().inherited().checked_sub(1)
-            && let Some(&witness) = terms.get(last as usize)
-            && let Head::Impl(chosen) = cx.types.head(witness)
-            && chosen.child(method.name()) == cx.header().id()
-        {
-            return Some(span);
-        }
-    }
-}

@@ -13,17 +13,3 @@ trait Further {}
 impl<T: Base> Extra for T {}
 impl<T: Extra> Further for T {}
 
-impl Base for Point {}
-impl Base for Point as Name {}
-impl Other for Point as Name {}
-
-fn needs_extra<T: Extra + Other>() {}
-fn needs_further<T: Further + Other>() {}
-
-fn through_one() {
-    needs_extra::<Name>();
-}
-
-fn through_two() {
-    needs_further::<Name>();
-}

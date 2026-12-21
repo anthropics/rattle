@@ -33,38 +33,3 @@ theorem dvd_in {a b : Nat} (h : Nat.modCore b a = 0) : a ∣ b := Nat.dvd_of_mod
 theorem not_dvd_out {a b : Nat} (h : ¬ a ∣ b) : Nat.modCore b a ≠ 0 := fun e => h (dvd_in e)
 
 theorem fin_le_out {n : Nat} {a b : Fin n} (h : a ≤ b) : Le a.val b.val := le_out h
-theorem fin_le_in {n : Nat} {a b : Fin n} (h : Le a.val b.val) : a ≤ b := le_in h
-theorem fin_lt_out {n : Nat} {a b : Fin n} (h : a < b) : Le a.val.succ b.val := lt_out h
-theorem fin_lt_in {n : Nat} {a b : Fin n} (h : Le a.val.succ b.val) : a < b := lt_in h
-theorem fin_not_le_out {n : Nat} {a b : Fin n} (h : ¬ a ≤ b) : Le b.val.succ a.val := not_le_out h
-theorem fin_not_lt_out {n : Nat} {a b : Fin n} (h : ¬ a < b) : Le b.val a.val := not_lt_out h
-theorem fin_eq_out {n : Nat} {a b : Fin n} (h : a = b) : a.val = b.val := congrArg Fin.val h
-theorem fin_eq_in {n : Nat} {a b : Fin n} (h : a.val = b.val) : a = b := Fin.eq_of_val_eq h
-theorem fin_ne_out {n : Nat} {a b : Fin n} (h : a ≠ b) : a.val ≠ b.val := fun e => h (fin_eq_in e)
-
-/-! The same for codes: under id a statement stays one. -/
-theorem le_out' {a b : Nat} (h : id (a ≤ b)) : Le a b := le_out h
-theorem le_in' {a b : Nat} (h : Le a b) : id (a ≤ b) := le_in h
-theorem lt_out' {a b : Nat} (h : id (a < b)) : Le a.succ b := lt_out h
-theorem lt_in' {a b : Nat} (h : Le a.succ b) : id (a < b) := lt_in h
-theorem not_le_out' {a b : Nat} (h : id (¬ a ≤ b)) : Le b.succ a := not_le_out h
-theorem not_lt_out' {a b : Nat} (h : id (¬ a < b)) : Le b a := not_lt_out h
-theorem eq_out' {a b : Nat} (h : id (a = b)) : a = b := h
-theorem eq_in' {a b : Nat} (h : a = b) : id (a = b) := h
-theorem ne_out' {a b : Nat} (h : id (¬ a = b)) : ¬ a = b := h
-theorem ne_in' {a b : Nat} (h : ¬ a = b) : id (¬ a = b) := h
-theorem not_le_in' {a b : Nat} (h : Le b.succ a) : id (¬ a ≤ b) := Nat.not_le_of_lt (lt_in h)
-theorem not_lt_in' {a b : Nat} (h : Le b a) : id (¬ a < b) := Nat.not_lt_of_le (le_in h)
-theorem dvd_out' {a b : Nat} (h : id (a ∣ b)) : Nat.modCore b a = 0 := dvd_out h
-theorem not_dvd_out' {a b : Nat} (h : id (¬ a ∣ b)) : Nat.modCore b a ≠ 0 := not_dvd_out h
-theorem fin_le_out' {n : Nat} {a b : Fin n} (h : id (a ≤ b)) : Le a.val b.val := fin_le_out h
-theorem fin_lt_out' {n : Nat} {a b : Fin n} (h : id (a < b)) : Le a.val.succ b.val := fin_lt_out h
-theorem fin_not_le_out' {n : Nat} {a b : Fin n} (h : id (¬ a ≤ b)) : Le b.val.succ a.val := fin_not_le_out h
-theorem fin_not_lt_out' {n : Nat} {a b : Fin n} (h : id (¬ a < b)) : Le b.val a.val := fin_not_lt_out h
-theorem fin_eq_out' {n : Nat} {a b : Fin n} (h : id (a = b)) : a.val = b.val := fin_eq_out h
-theorem fin_ne_out' {n : Nat} {a b : Fin n} (h : id (¬ a = b)) : a.val ≠ b.val := fin_ne_out h
-end Arith
-
-/-- A ruleset: the translator writes its list (dec_arith.rs, RULES). -/
-theorem nat_arith : True := trivial
-theorem fin_arith : True := trivial

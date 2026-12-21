@@ -11,16 +11,3 @@ use Rattle.simplify.crate.given {𝓁} as goal
 from RattleLemmas.Widths use bits
 from std.Path use ◌≡◌
 
-abbrev pub walk-lanes-shifting-shifts-as_powers :
-    goal.walk-lanes-shifting-shifts-as_powers-given {0}
-walk-lanes-shifting-shifts-as_powers = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.i-end)
-          × (now.powers < 2 ^ (i-at * bits (width now.line.w)))
-          × ((j : ℕ)
-              → j < i-at
-              → (lane now.line.w now.k.lo j < bits (width now.line.w))
-                × (lane now.line.w now.powers j ≡ 2 ^ lane now.line.w now.k.lo j));
-}

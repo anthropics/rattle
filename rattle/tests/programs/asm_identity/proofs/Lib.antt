@@ -10,14 +10,3 @@ from RattleAssembly.Machine use performs, returns
 from std.Path use refl
 
 pub same-asm-by_hand {𝓁} : assembly.same {𝓁}
-same-asm-by_hand _ x valid _ = record {
-  result = x;
-  left = tt;
-  is_valid = (valid.0, tt);
-  is_allowed = refl;
-  is_only = λ _ _ _ allowed. (allowed, refl);
-  computes = record {
-    floats_fit = omega;
-    runs = λ _ entered. performs _ _ (refl, refl) (returns (refl, entered.passes.0, tt));
-  };
-}

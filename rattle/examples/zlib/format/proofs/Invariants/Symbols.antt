@@ -12,16 +12,3 @@ from std.Path use ◌≡◌
 
 abbrev pub deflate-symbols : given.deflate-symbols-given
 deflate-symbols = record {
-  loop-s = λ now.
-      Looping (next_symbol now.literals.now now.distances.now) now.out now.input.old
-        (symbols now.literals.now now.distances.now now.args.out now.args.input.old);
-  loop-s-measure = λ now. length now.input;
-}
-
-abbrev pub deflate-copy_back : given.deflate-copy_back-given
-deflate-copy_back = record {
-  loop-out = λ now.
-      (now.distance ≤ length now.out.old)
-      × (copy_back (now.len - now.for-counter) now.distance now.out.old
-          ≡ copy_back now.len now.distance now.args.out.old);
-}

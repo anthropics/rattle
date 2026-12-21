@@ -26,30 +26,3 @@ path : W → {n : ℕ} → Vec ℕ n → ℕ
 path leaf     {n} v = n
 path (node f) {n} v = path (f n) (cons n v)
 
--- a later argument whose TYPE depends on the matched variable
-data Tag (w : W) : Set where
-  tag : Tag w
-
-walk : (w : W) → Tag w → ℕ → ℕ
-walk leaf     t n = n
-walk (node f) t n = walk (f zero) tag (suc n)
-
--- the later argument stays the clause's own: the motive stays as it was
-same : W → ℕ → ℕ
-same leaf     acc = acc
-same (node f) acc = suc (same (f acc) acc)
-
-two : W
-two = node (λ _ → node (λ _ → leaf))
-
-depth-is : depth two zero ≡ suc (suc zero)
-depth-is = refl
-
-path-is : path two nil ≡ suc (suc zero)
-path-is = refl
-
-same-is : same two zero ≡ suc (suc zero)
-same-is = refl
-
-walk-is : walk two tag zero ≡ suc (suc zero)
-walk-is = refl

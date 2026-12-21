@@ -5,10 +5,3 @@
 How to read them: `README.md`.
 
 ## `Writes`
-
-How many explicit patterns a clause writes.
-
-| Field | Type | What it is |
-|---|---|---|
-| `clause` | `Clause` | the clause |
-| `patterns` | `u32` | how many explicit patterns it writes |

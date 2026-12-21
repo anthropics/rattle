@@ -17,22 +17,3 @@ from mathlib.Algebra.GroupWithZero.Defs use
 use mathlib.Data.Set.Function.Injective
 from mathlib.Prelude.Base use Coded, El-coded, Zero, Σ_coded, 𝟘, ↥◌, ◌•◌, ◌≡◌
 from mathlib.Prelude.Basic use Set, Set-Elem-sort
-from mathlib.SetTheory.Cardinal.Defs use ♯ᶜ◌
-use mathlib.SetTheory.Cardinal.Finite.Nat
-from std.Logic use ◌≢◌
-pub mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use mk-image-eq_of_InjOn
-
-pub mod Cardinal where
-  pub mk-smul-Set₀ {ℓ κ} :
-      {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ {M₀ : Type κ} ⦃cM₀ : Coded M₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
-      ⦃zeroM₀ : Zero M₀⦄ ⦃actG₀M₀ : MulActionWithZero G₀ M₀⦄ {a : G₀} (ha : a ≢ 𝟘) (s : Set M₀)
-      → ♯ᶜ ↥ (a • s) ≡ ♯ᶜ ↥ s
-  mk-smul-Set₀ ha s = grind (mk-image-eq_of_InjOn, MulAction.injective₀, Injective.inj_on)
-
-pub mod Set where
-  pub nat_card-smul-Set₀ {ℓ κ} :
-      {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ {M₀ : Type κ} ⦃cM₀ : Coded M₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
-      ⦃zeroM₀ : Zero M₀⦄ ⦃actG₀M₀ : MulActionWithZero G₀ M₀⦄ {a : G₀} (ha : a ≢ 𝟘) (s : Set M₀)
-      → Nat.card (↥ (a • s)) ≡ Nat.card (↥ s)
-  nat_card-smul-Set₀ ha s = grind (Nat.card-image_of_Injective, MulAction.injective₀)

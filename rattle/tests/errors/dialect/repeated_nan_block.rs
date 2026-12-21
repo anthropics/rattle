@@ -11,15 +11,3 @@ const fn nan_sign(zero: f64) -> usize {
 const fn named_sign(zero: f64) -> (String, usize) {
     (String::new(), nan_sign(zero))
 }
-
-fn fixed() -> usize {
-    const { nan_sign(0.0) }
-}
-
-fn fixed_part() -> (String, usize) {
-    const { (String::new(), nan_sign(0.0)) }
-}
-
-fn varies() -> (String, usize) {
-    const { named_sign(0.0) }
-}

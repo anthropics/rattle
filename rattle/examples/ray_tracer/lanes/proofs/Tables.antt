@@ -19,23 +19,3 @@ pub read_row :
 read_row [] _ _ found = cc
 read_row (_ ∷ _) zero _ found = cc
 read_row (_ ∷ rest) (suc n) it found = read_row rest n it found
-
-turned : (old new : List Floats)
-    → Weaves old new
-    → (j i : ℕ) → j < 8
-    → row new j i ≡ row old (i % 2 * 4 + j / 2) (j % 2 * 4 + i % 8 / 2)
-unfolding Weaves
-turned old new weaves j i inside = rw (weaves j inside) grind_qf
-
-pub transposed : (table : List Floats) (places : Lanes ℕ) {a b c d : List Floats}
-    → Weaves a b
-    → Weaves b c
-    → Weaves c d
-    → ((k : ℕ) → k < 8 → (i : ℕ) → i % 8 ≡ k → row a k ≡ row table (places i))
-    → Gathers table places d
-transposed _ _ {a} {b} {c} {d} first second third read j inside = fun_ext λ i.
-    rw (← read (i % 8) omega i refl) (
-      turned c d third j i inside
-      ∙ turned b c second _ _ omega
-      ∙ turned a b first _ _ omega
-      ∙ ap₂ (row a) omega omega)

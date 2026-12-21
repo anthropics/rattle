@@ -13,17 +13,3 @@ data ℕ : Type 0 where
 data S¹ : Type 0 where
   base : S¹
   loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-data C : Type 0 where
-  pt : ℕ → C
-  node : C → C
-  seg : (n : ℕ) (j : 𝕀) → C [ j = 0 ↦ pt n | j = 1 ↦ pt n ]
-abbrev id : ℕ → ℕ
-id x = x
-
-abbrev w : S¹ → C → ℕ
-w base (pt n) = suc {! !}
-w base (node c) = w base c
-w base (seg n j) = suc {! !}
-w (loop i) (pt n) = zero
-w (loop i) (node c) = w (loop i) c
-w (loop i) (seg n j) = zero

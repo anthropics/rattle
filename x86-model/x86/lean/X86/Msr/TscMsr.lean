@@ -20,24 +20,3 @@ def index : TscMsr → Bits 32
   | tsc => 0x10#32
   | tscAdjust => 0x3B#32
 
-def ofIndex (x : Bits 32) : Option TscMsr := [tsc, tscAdjust].find? (·.index == x)
-
-def implemented (c : CpuModel) : TscMsr → Bool
-  | tsc => true
-  | tscAdjust => c.has .tscAdjust
-
-def read : TscMsr → Sem (Bits 64)
-  | tsc => do return (← regs).timeStamp (← askPlatform .clock)
-  | tscAdjust => do return (← regs).tscAdjust
-
-/-- Changing the counter while a timer deadline is set is not modelled. -/
-def write (reg : TscMsr) (v : Bits 64) : Sem Unit := do
-  let change := v - (← reg.read)
-  stuckUnless (change == 0#64 || !(← ask .readApic).timer.countdown.hasDeadline)
-  modifyRegs fun r => { r with tscAdjust := r.tscAdjust + change }
-
-def spec (reg : TscMsr) : MsrSpec :=
-  .serializing (reg.implemented ·) (fun _ => reg.read) reg.write
-
-end TscMsr
-end X86.Insn

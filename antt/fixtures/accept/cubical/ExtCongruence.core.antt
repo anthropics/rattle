@@ -30,35 +30,3 @@ same13 : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (b : (z : 𝕀) → A z)
 same13 = λ A a b. ⟨_⟩ ⟨z⟩ T1 A a b z
 same14 : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (b : (z : 𝕀) → A z) → Path (Ext (z. Type 0) []) (⟨z⟩ T1 A a b z) (⟨z⟩ T4 A a b z)
 same14 = λ A a b. ⟨_⟩ ⟨z⟩ T1 A a b z
-
--- a term of one is a term of the others
-across : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (b : (z : 𝕀) → A z) → T1 A a b 0 → T4 A a b 0
-across = λ A a b e. e
-
--- equal types coerce alike (congruence of ≡ under coe) …
-coe12 : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (b : (z : 𝕀) → A z) (e : T1 A a b 0)
-      → Path (T1 A a b 1) (coe 0 1 (z. T1 A a b z) e) (coe 0 1 (z. T2 A a b z) e)
-coe12 = λ A a b e. ⟨_⟩ coe 0 1 (z. T1 A a b z) e
-coe13 : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (b : (z : 𝕀) → A z) (e : T1 A a b 0)
-      → Path (T1 A a b 1) (coe 0 1 (z. T1 A a b z) e) (coe 0 1 (z. T3 A a b z) e)
-coe13 = λ A a b e. ⟨_⟩ coe 0 1 (z. T1 A a b z) e
-coe14 : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (b : (z : 𝕀) → A z) (e : T1 A a b 0)
-      → Path (T1 A a b 1) (coe 0 1 (z. T1 A a b z) e) (coe 0 1 (z. T4 A a b z) e)
-coe14 = λ A a b e. ⟨_⟩ coe 0 1 (z. T1 A a b z) e
-
--- … and compose alike
-hcom14 : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (b : (z : 𝕀) → A z) (k : 𝕀) (t : 𝕀 → T1 A a b 0)
-       → Path (T1 A a b 0) (hcom 0 1 (T1 A a b 0) [k = 0 ↦ w. t w] (t 0)) (hcom 0 1 (T4 A a b 0) [k = 0 ↦ w. t w] (t 0))
-hcom14 = λ A a b (k : 𝕀) t. ⟨_⟩ hcom 0 1 (T1 A a b 0) [k = 0 ↦ w. t w] (t 0)
-
--- a type LINE that is one spelling at an open dimension and another at its end (through the
--- ends of an applied path's type) coerces coherently: evaluate-then-restrict agrees
-L : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (b : (z : 𝕀) → A z) (w : 𝕀) → 𝕀 → Type 0
-L = λ A a b (w : 𝕀) (y : 𝕀). ((same14 A a b) @ w) @ y
-
-open : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (b : (z : 𝕀) → A z) (w : 𝕀) (e : T1 A a b 0) (j : 𝕀) → A 1
-open = λ A a b (w : 𝕀) e (j : 𝕀). (coe 0 1 (z. L A a b w z) e) @ j
-
-atOne : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (b : (z : 𝕀) → A z) (e : T1 A a b 0) (j : 𝕀)
-      → Path (A 1) (open A a b 1 e j) (open A a b 0 e j)
-atOne = λ A a b e (j : 𝕀). ⟨_⟩ open A a b 0 e j

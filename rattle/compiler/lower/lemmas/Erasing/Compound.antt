@@ -33,38 +33,3 @@ mod _ (known : Known) (generics : Generics) (table : Table) (ty : Ty) where
       → IsCompound known generics table ty
       → head table ty ≡ Head.BuiltIn trait
       → reads known generics table ty ≡ children table ty ++ children table (child table ty 0)
-  unfolding reads
-  built_in_reads trait compound is = rw (compound.0, is)
-
-  pub other_reads :
-      IsCompound known generics table ty
-      → ((trait : ℕ) → head table ty ≡ Head.BuiltIn trait → ⊥)
-      → reads known generics table ty ≡ children table ty
-  unfolding reads
-  other_reads (is_not, compound) other = by_head (head table ty) refl
-    where
-      by_head :
-          (its : Head) → head table ty ≡ its → reads known generics table ty ≡ children table ty
-      by_head (Head.BuiltIn trait) is = absurd (other trait is)
-      by_head (Head.Named id) is = let has_parts = rw is at compound in rw (is_not, is, has_parts)
-      by_head (Head.Parameter _) is = absurd (rw is at compound)
-      by_head (Head.Scalar _) is = absurd (rw is at compound)
-      by_head (Head.Reference _) is = absurd (rw is at compound)
-      by_head (Head.Pointer _) is = absurd (rw is at compound)
-      by_head (Head.Function _ _) is = absurd (rw is at compound)
-      by_head (Head.Bound _ _ _) is = absurd (rw is at compound)
-      by_head (Head.Binding _) is = absurd (rw is at compound)
-      by_head Head.Dyn is = absurd (rw is at compound)
-      by_head _ is = rw (is_not, is)
-
-  pub compound_reads :
-      IsCompound known generics table ty
-      → reads known generics table ty ≡ children table ty ++ contents table ty
-  compound_reads compound = by_head (head table ty) refl
-    where
-      by_head : (its : Head)
-          → head table ty ≡ its
-          → reads known generics table ty ≡ children table ty ++ contents table ty
-      by_head (Head.BuiltIn trait) is = built_in_reads trait compound is ∙ rw is
-      by_head _ is =
-          other_reads compound (λ trait also. cc only (is, also)) ∙ rw is (sym (append-nil _))

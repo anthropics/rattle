@@ -11,16 +11,3 @@ from std.Option use some
 from std.Path use ◌≡◌
 
 -- The first entry has the number `start`.
-abbrev pub passes_from : {A : Type 0} (test : ℕ → A → Bool) (start : ℕ) → List A → Bool
-passes_from _ _ [] = true
-passes_from test start (first ∷ rest) = test start first && passes_from test (suc start) rest
-
-pub passes_at : {A : Type 0} (test : ℕ → A → Bool) (table : List A) (start index : ℕ) (entry : A)
-    → passes_from test start table ≡ true
-    → get_elem? table index ≡ some entry
-    → test (start + index) entry ≡ true
-passes_at _ [] _ _ _ _ never = absurd (cc only never)
-passes_at _ (_ ∷ _) _ zero _ passes found = grind_qf only (passes, found)
-passes_at test (_ ∷ rest) start (suc index) entry passes found =
-    let next : suc start + index ≡ start + suc index = omega only in
-    rw next at (passes_at test rest (suc start) index entry (grind_qf only passes) found)

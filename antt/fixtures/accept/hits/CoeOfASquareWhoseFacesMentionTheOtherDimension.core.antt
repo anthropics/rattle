@@ -8,12 +8,3 @@
 data Sq (A : Type 0) : Type 0 where
   pt : A → Sq A
   ln : (a : A) (i : 𝕀) → Sq A [i = 0 ↦ pt a | i = 1 ↦ pt a]
-  sq : (a : A) (i j : 𝕀) → Sq A [i = 0 ↦ ln A a j | j = 0 ↦ ln A a i]
-
-row : (A : 𝕀 → Type 0) (r s : 𝕀) (a : A r) (i j : 𝕀) → Path (Sq (A s))
-  (coe r s (z. Sq (A z)) (sq (A r) a i j))
-  (hcom s r (Sq (A s))
-    [i = 0 ↦ v. coe v s (z. Sq (A z)) (ln (A v) (coe r v (z. A z) a) j)
-      | j = 0 ↦ v. coe v s (z. Sq (A z)) (ln (A v) (coe r v (z. A z) a) i)]
-    (sq (A s) (coe r s (z. A z) a) i j))
-row = λ A (r s : 𝕀) a (i j : 𝕀). ⟨_⟩ coe r s (z. Sq (A z)) (sq (A r) a i j)

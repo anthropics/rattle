@@ -14,18 +14,3 @@ pub record Pick : Type 0 where
   pub then : 𝔹
 
 abbrev p : Pick
-p = record { then = ff }
-
-infixl 20 if◌then◌else◌
-abbrev if◌then◌else◌ : 𝔹 → 𝔹 → 𝔹 → 𝔹
-if tt then a else b = a
-if ff then a else b = b
-
-mod _ (r : Pick) where
-  open r use then
-
-  abbrev chosen : 𝔹
-  chosen = if tt then (then) else tt
-
-abbrev picked : 𝔹
-picked = chosen p

@@ -22,27 +22,3 @@ from std.Path use ◌≡◌
 
 pub record AreMadePlainAndOptimized (limits : CompilationConfig) (first plain last : List CrateCode)
     (main : FunctionId) : Type 0 where
-  pub plain_rest :
-      program_of limits plain
-      ≡ with_functions (program_of limits first) (program_of limits plain).functions
-  pub is_plain : IsMadePlain (program_of limits first) (program_of limits plain).functions
-  pub last_rest :
-      program_of limits last
-      ≡ with_functions (program_of limits plain) (program_of limits last).functions
-  pub passes : AreDerived (program_of limits plain) (program_of limits last).functions
-  pub names : (id : FunctionId) (f : Function)
-      → IsIn id passes.changed ⊎ IsIn id passes.shared
-      → (program_of limits last).functions id ≡ some f
-      → NamesExist (with_functions (program_of limits plain) (program_of limits last).functions) f
-  pub has_signature : (f : Function)
-      → (program_of limits first).functions main ≡ some f
-      → (f.generics.parameter_count ≡ 0) × (f.parameters ≡ []) × (f.result ≡ Ty.int u8)
-
-abbrev pub WholeChain : Type 1
-WholeChain =
-    (limits : CompilationConfig) (config : RuntimeConfig)
-    (source pruned plain optimized : List CrateCode) (main : FunctionId) (bytes : List ℕ)
-    → ArePruned limits source pruned main
-    → AreMadePlainAndOptimized limits pruned plain optimized main
-    → IsBuiltFrom limits config optimized main bytes
-    → IsBuiltFrom limits config source main bytes

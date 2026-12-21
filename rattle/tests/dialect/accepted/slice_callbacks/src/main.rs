@@ -12,17 +12,3 @@ impl Scored for [u8] {
         let mut total = 0;
         for &die in self {
             total += points(die);
-        }
-        total
-    }
-}
-
-fn sixes(die: u8) -> u32 {
-    if die == 6 { 10 } else { 0 }
-}
-
-fn main() {
-    let dice: &[u8] = &[6, 2, 6, 3];
-    assert!(dice.score(sixes) == 20);
-    assert!(dice.score(|die| die as u32) == 17);
-}

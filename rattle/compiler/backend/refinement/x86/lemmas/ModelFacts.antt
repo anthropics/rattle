@@ -31,35 +31,3 @@ pub control_covers_privileged : (before after : Regs)
 unfolding control_state
 control_covers_privileged before after same ordinary settled = record {
   system = λ i. (same i).system;
-  hidden =
-      (settled, equal_restore_kept before.xrstorInfo after.xrstorInfo λ i. (same i).xrstorInfo);
-  segments = (λ i. (same i).cs, λ i. (same i).ss, ordinary.is_flat);
-  flags =
-      (λ i. (same i).systemFlags.vm, λ i. (same i).systemFlags.ie, λ i. (same i).systemFlags.iopl);
-  bases = λ _. (λ i. (same i).fs.base, λ i. (same i).gs.base);
-}
-
-abbrev pub NoneShorter : (before after : Memory Nat) → Type 0
-NoneShorter before after =
-    (agent : Agent Nat)
-    → L.length (Table.get before.buffer agent) ≤ L.length (Table.get after.buffer agent)
-
-pub enqueue_lengthens : (real : Memory Nat) (own : Agent Nat) (entry : BufferEntry)
-    → NoneShorter real (enqueue real own entry)
-unfolding enqueue setBuffer
-enqueue_lengthens real own entry agent =
-    let queue = Table.get real.buffer own in
-    grind_qf (Table.get_set real.buffer own agent (queue ++ [ entry ]), eqAgent.eq_of_beq agent own,
-      length_lt_split queue entry [])
-
-pub serving_lengthens :
-    {profile : Profile} {real : Memory Nat} {own : Agent Nat} {event : MemEvent}
-    {after : Memory Nat}
-    → Serve profile real own event after
-    → NoneShorter real after
-unfolding addPrefetched land noteWrites overwrite setPrefetched
-serving_lengthens {real} {own} (Serve.store kind bytes) =
-    enqueue_lengthens real own (BufferEntry.write kind bytes)
-serving_lengthens {real} {own} (Serve.buffered kind) =
-    enqueue_lengthens real own (BufferEntry.fence kind)
-serving_lengthens _ = λ agent. omega

@@ -15,19 +15,3 @@ fn many_sessions_are_open_at_once() {
     for kernel in &open {
         answer.clear();
         assert!(kernel.connect().exchange(&FRAME, 0, &mut answer));
-        assert_eq!(answer[0], 0);
-    }
-}
-
-#[test]
-fn sessions_and_doors_in_turn_use_nothing_up() {
-    let mut answer = Vec::new();
-    for _ in 0..1000 {
-        let kernel = Kernel::open();
-        for _ in 0..20 {
-            answer.clear();
-            assert!(kernel.connect().exchange(&FRAME, 0, &mut answer));
-            assert_eq!(answer[0], 0);
-        }
-    }
-}

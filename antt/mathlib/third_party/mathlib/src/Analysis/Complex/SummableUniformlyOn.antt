@@ -31,35 +31,3 @@ from mathlib.Prelude.Base use
     Coded, El-coded, El-mere, dec, obtain, out_ex, Π_encodes, ≡_encodes, ◌∈ᵖ◌, ◌∈◌
 from mathlib.Prelude.Basic use
     EqOnᵖ, Finset-coded, Finset-inhabited_finset, Finset-partial_order, PartialOrder-to_preorder,
-    Set, Set-has_membership, nonempty_of_inhabited
-from mathlib.Prelude.Topology use
-    CompleteSpace, EMetricSpace-metrizable_space, Eventuallyᵖ, Filter-at_top_ne_bot, IsOpen,
-    MetricSpace-to_emetric_space, PseudoMetricSpace-to_uniform_space,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space
-from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
-from mathlib.Topology.Algebra.InfiniteSum.UniformOn use
-    SummableLocallyUniformlyOn, SummableLocallyUniformlyOnᵖ
-use mathlib.Topology.Algebra.InfiniteSum.UniformOn.HasSumLocallyUniformlyOn
-mod DifferentiableOn where
-  pub from mathlib.Analysis.Calculus.FDeriv.Congr.DifferentiableOn use congr
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
-
-pub mod SummableLocallyUniformlyOn where
-  pub differentiable_on {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃nE : NormedSpace ℂ E⦄ ⦃cplE : CompleteSpace E⦄ {f : ι → ℂ → E} {s : Set ℂ} (hs : IsOpen s)
-      (h : SummableLocallyUniformlyOn f s)
-      (hf2 : (n : ι) (r : ℂ) → r ∈ s → DifferentiableAt ℂ (f n) r)
-      → DifferentiableOn ℂ (λ z. ∑' λ (n : ι). f n z) s
-  unfolding EqOnᵖ Eventuallyᵖ SummableLocallyUniformlyOnᵖ
-  differentiable_on hs h hf2 = obtain (out_ex h) λ _ hg.
-      let hc =
-        TendstoLocallyUniformlyOn.differentiable_on
-          (HasSumLocallyUniformlyOn.iff_TendstoLocallyUniformlyOn.0 hg)
-          (Filter.univ-mem' λ _.
-            unfold Set ◌∈ᵖ◌ in
-            DifferentiableOn.fold λ r hr.
-              DifferentiableWithinAt.fun-sum
-                λ a _. DifferentiableAt.differentiable_within_at (hf2 a r hr))
-          hs in
-      DifferentiableOn.congr hc (dec (HasSumLocallyUniformlyOn.tsum-EqOn hg))

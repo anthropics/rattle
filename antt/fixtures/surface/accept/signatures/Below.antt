@@ -22,27 +22,3 @@ add (suc m) n = suc (add m n)
 
 abbrev double : ℕ → ℕ
 double = ℕ.rec_below {0} (λ _. ℕ) (elim [ zero ↦ λ _. zero | suc k ↦ λ b. suc (suc b.0) ])
-
-abbrev fib : ℕ → ℕ
-fib = ℕ.rec_below {0} (λ _. ℕ) (elim
-  [ zero  ↦ λ _. zero
-  | suc k ↦ elim k as (λ k'. ℕ.Below {0} (λ _. ℕ) (suc k') → ℕ)
-      [ zero  ↦ λ _. suc zero
-      | suc j ↦ λ b. add b.1.0 b.0 ] ])
-
--- the memo type unfolds by computation: at `suc (suc zero)` it is `P one` beside the memo at `one`
-abbrev memoAtTwo : (P : ℕ → Type 0) → P (suc zero) → P zero → ℕ.Below {0} P (suc (suc zero))
-memoAtTwo P p1 p0 = (p1 , (p0 , tt))
-
--- `ℕ.below` is what `ℕ.rec_below` consults: its head component at `suc n` IS the recursion at `n`
-abbrev belowHead : (n : ℕ) → Id {0} ℕ (ℕ.below {0} (λ _. ℕ) (λ m _. m) (suc n)).0 n
-belowHead n = refl
-
-abbrev seven : ℕ
-seven = suc (suc (suc (suc (suc (suc (suc zero))))))
-
-abbrev fibSeven : ℕ
-fibSeven = fib seven
-
-abbrev doubledTwo : Id {0} ℕ (double (suc (suc zero))) (suc (suc (suc (suc zero))))
-doubledTwo = refl

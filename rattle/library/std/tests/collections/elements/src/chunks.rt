@@ -27,31 +27,3 @@ fn short_chunk() -> (usize, usize)
 
 fn last_pair(items: &[u8]) -> &[u8]
     requires { 2 ≤ length items.now }
-    ensures { result.now ≡ drop (length items.now - 2) items.now }
-{
-    items.rchunks(2).next().unwrap()
-}
-
-fn clear_remainder(items: &mut [u8; 3])
-    requires { items.old ≡ [ 1, 2, 3 ] }
-    ensures { items.new ≡ [ 1, 2, 0 ] }
-{
-    items.chunks_exact_mut(2).into_remainder()[0] = 0;
-}
-
-fn clear_front(items: &mut [u8; 3])
-    requires { items.old ≡ [ 1, 2, 3 ] }
-    ensures { items.new ≡ [ 0, 2, 3 ] }
-{
-    items.rchunks_exact_mut(2).into_remainder()[0] = 0;
-}
-
-fn joined(parts: &[Vec<u8>], pairs: &[[u8; 2]]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
-    (parts.join(&[0, 0][..]), parts.join(&0), pairs.concat())
-}
-
-fn trimmed(bytes: &[u8]) -> usize
-    ensures { result ≤ length bytes.now }
-{
-    bytes.trim_ascii().to_ascii_lowercase().len()
-}

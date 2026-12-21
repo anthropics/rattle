@@ -25,29 +25,3 @@ mod _ (old new : Builder) where
   abbrev pub AppendsRow : Instruction → (result : ℕ) → Type 1
   AppendsRow row result =
       Appends (state_of old) (state_of new) (some (instruction_of row)) [] [ result ]
-
-  abbrev pub AppendsFound : Instruction → Maybe ℕ → Type 1
-  AppendsFound row found =
-      Appends (state_of old) (state_of new) (some (instruction_of row)) [] (listed_in found)
-
-  abbrev pub EndsNoBlock : Type 0
-  EndsNoBlock = Rearranges (state_of old).out (state_of new).out none × (new.stored ≡ old.stored)
-
-  abbrev pub MovesExits : (target : ℕ) → Type 0
-  MovesExits target =
-      (declarations : Declarations) → IsSound declarations old → IsOpenAt old target → EndsNoBlock
-
-  abbrev pub DropsOrEnds : (position : ℕ) → Type 0
-  DropsOrEnds position =
-      (declarations : Declarations)
-      → IsSound declarations old
-      → IsBlockAt old position
-      → (EndsNoBlock × KeepsKnowledge old new)
-        ⊎ (Rearranges (state_of old).out (state_of new).out (some position)
-            × Forgets old new (mark_at old position)
-            × (new.stored ≡ nothing_stored))
-
-  abbrev pub HoldsJoined : Arms → Type 0
-  HoldsJoined arms =
-      held_of new.stored
-      ≡ elim (joined (held_after arms.after) (state_of old)) [ some it ↦ it | none ↦ unknown ]

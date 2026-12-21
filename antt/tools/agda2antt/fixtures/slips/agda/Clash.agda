@@ -23,27 +23,3 @@ held : Holder → Shelf → ℕ
 held (hold s) (item n) = n
 held (hold s) empty    = zero
 
--- no clause names item: the converter prints the catch-all clause once for each constructor
-catch : Tagged → Shelf → ℕ
-catch (mk b) empty = zero
-catch (mk b) s     = suc zero
-
--- variables called like constructors of antt's built-in module
-pick : ℕ → ℕ → Bool → ℕ
-pick yes no true  = yes
-pick yes no false = no
-
-weigh-it : weigh (mk {suc zero} true) (item zero) ≡ zero
-weigh-it = refl
-
-hidden-it : hidden (mk {suc zero} true) (item zero) ≡ suc zero
-hidden-it = refl
-
-held-it : held (hold (same (suc zero))) (item zero) ≡ zero
-held-it = refl
-
-catch-it : catch (mk {zero} true) (item zero) ≡ suc zero
-catch-it = refl
-
-pick-it : pick zero (suc zero) false ≡ suc zero
-pick-it = refl

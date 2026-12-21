@@ -28,32 +28,3 @@ indent_code = generic_fn (over 2 []) [] bool [ bool ] λ result.
     ⨾ result ≔ unary not bool (copy result)
     ⨾ return (copy result)
     ⨾ skip
-
--- 0 = W, 1 = W: Sink, 2 = Indent<W>, 3 = Indent<W>: Sink
-abbrev pub show_dyn_code : Function
-show_dyn_code =
-    generic_fn (over 2 [ named_term 322 [ 0 ], impl_term 321 [ 0, 1 ] ]) [ non_null ] bool
-      [ named 321, non_null, non_null, bool ]
-      λ this object target table result.
-        object ≔ load (at this (named 321))
-        ⨾ target ≔ extract (copy object) 0 0
-        ⨾ table ≔ extract (copy object) 0 1
-        ⨾ call result (method (from_table (copy table)) 23 0 [ known 2, known 3 ]) [ copy target ]
-        ⨾ return (copy result)
-        ⨾ skip
-
--- 0 = T, 1 = T: Any
-abbrev pub downcast_code : Function
-downcast_code =
-    generic_fn (over 2 []) [ named 321, non_null ] non_null [ non_null, non_null, bool ]
-      λ object default target table is_it.
-        target ≔ extract (copy object) 0 0
-        ⨾ table ≔ extract (copy object) 0 1
-        ⨾ is_it ≔ is_same (from_table (copy table)) (known 1)
-        ⨾ Statement.cond (copy is_it) (return (copy target) ⨾ skip) (return (copy default) ⨾ skip)
-        ⨾ skip
-
-abbrev pub deref_code : Function
-deref_code =
-    generic_fn (over 1 []) [ non_null ] (generic 0) [ generic 0 ]
-      λ p x. x ≔ load (at p (generic 0)) ⨾ return (copy x) ⨾ skip

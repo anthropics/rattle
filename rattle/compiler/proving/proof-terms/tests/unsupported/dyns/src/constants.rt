@@ -12,16 +12,3 @@ pub mod starred {
     }
 
     pub trait Vacant<T> {
-        const NONE: Option<T>;
-    }
-
-    impl Vacant<&'static dyn Job> for u8 {
-        const NONE: Option<&'static dyn Job> = None;
-    }
-
-    fn takes_vacant<V: Vacant<&'static dyn Job>>() {}
-
-    pub fn case() {
-        takes_vacant::<u8>();
-    }
-}

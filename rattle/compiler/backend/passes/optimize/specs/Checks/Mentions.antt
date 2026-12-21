@@ -25,29 +25,3 @@ of_statement it = record { names = statement_names it }
 
 abbrev pub of_arms : Arms → Summary
 of_arms it = record { names = arms_names it }
-
-abbrev pub of_both : Summary → Summary → Summary
-of_both first second = record { names = first.names ++ second.names }
-
-abbrev pub of_mention : Mention → Summary
-of_mention (Mention.Call name) = of_statement (call 0 (function_ref_of name) [])
-of_mention (Mention.Pointer name) =
-    of_statement (assign 0 (function_pointer (function_ref_of name)))
-
-abbrev pub of_any : Option Mention → Summary
-of_any None = of_body skip
-of_any (Some it) = of_mention it
-
-abbrev pub of_mentions : List Mention → Summary
-of_mentions [] = of_body skip
-of_mentions (first ∷ rest) = of_both (of_mention first) (of_mentions rest)
-
-pub record AddsMentions (old new : List Mention) (more : Summary) : Type 0 where
-  pub adds : of_mentions new ≡ of_both (of_mentions old) more
-
-abbrev pub id_in : FunctionRef → List ℕ
-id_in (FunctionRef.function id _) = [ id ]
-id_in _ = []
-
-abbrev pub ids_in : Summary → List ℕ
-ids_in it = gather id_in it.names

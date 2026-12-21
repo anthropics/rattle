@@ -22,27 +22,3 @@ shared-room-room_for-returns known = elim known.after-match-result_address.branc
             (rw way.word.ensures.value at (
               (simp (way.end-pass, way.end-shared, way.value-is) at
                 (bridge.beside known.args.pass.new way.at.ensures.anywhere)).0))
-            known.args.local
-            ((simp (way.end-pass, way.end-shared, way.value-is) at
-              (bridge.beside known.args.pass.new way.in-Some.is)).0)
-            ((rw way.if-may_be_result.is at (
-                (simp (way.end-pass, way.end-shared, way.value-is) at
-                  (bridge.beside known.args.pass.new way.may_be_result.ensures.value)).0))
-              refl)
-            ((simp (way.end-pass, way.end-shared, way.value-is) at
-              (bridge.beside known.args.pass.new way.at.ensures.there)).0)
-            ((simp (way.end-pass, way.end-shared, way.value-is) at
-              (bridge.beside known.args.pass.new way.at.ensures.based)).0),
-          refl))
-  | inr way ↦ elim way.not-in-Some.branch [
-    | inl way_2 ↦
-        bridge.but (way.value-is 0)
-          (simp way.value-is (room_in_buffer known.args.local way.buffer.ensures.value, refl))
-    | inr (inl way_2) ↦
-        bridge.but (way.value-is 0)
-          (simp way.value-is (room_in_buffer known.args.local way.buffer.ensures.value, refl))
-    | inr (inr way_2) ↦
-        bridge.but (way.value-is 0)
-          (simp way.value-is (room_in_buffer known.args.local way.buffer.ensures.value, refl))
-  ]
-]

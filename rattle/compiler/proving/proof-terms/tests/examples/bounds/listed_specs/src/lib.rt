@@ -14,18 +14,3 @@ pub struct One;
 
 impl Source for One {
     fn first() -> u8 {
-        1
-    }
-
-    fn loud() -> u8 {
-        2
-    }
-}
-
-pub fn through_bound<S: Source>() -> u8 {
-    S::first()
-}
-
-pub fn at_impl() -> u8 {
-    through_bound::<One>()
-}

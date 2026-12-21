@@ -18,22 +18,3 @@ mod early {
     use std::assert as check;
 
     pub fn run() {
-        check!(!flag::default());
-    }
-}
-
-macro_rules! check {
-    () => {
-        fn checked() -> Hash {
-            Hash(byte::MAX)
-        }
-    };
-}
-
-fn main() {
-    check! /* It writes an item. */
-    ();
-
-    early::run();
-    assert!(checked().0 == 255);
-}

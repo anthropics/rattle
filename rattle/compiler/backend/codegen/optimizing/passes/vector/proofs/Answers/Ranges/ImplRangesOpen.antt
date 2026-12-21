@@ -23,27 +23,3 @@ ranges-impl-Ranges-open-returns known =
     let r₀ = known.args.self.old in
     let dn = known.requires.4 in
     let along = known.mul-along.ensures.value in
-    bridge.but known.args.self.new (
-      simp known.end-self
-        (let stride =
-              stride_is (known).after-if-lax.against known.if-against.stride known.mul-along.result
-                (omega along)
-                (λ yes. elim known.if-against.branch [
-                  | inl w ↦ rw (w.stride-is, w.neg-stride.ensures.value) refl
-                  | inr w ↦ absurd (true-false false (sym w.if-against.is ∙ yes) refl)
-                ])
-                λ no. elim known.if-against.branch [
-                  | inl w ↦ absurd (true-false false (sym no ∙ w.if-against.is) refl)
-                  | inr w ↦ w.stride-is
-                ] in
-            let stride = rw along at stride in
-            let done =
-              open_done known.args.f.now known.args.t.now known.args.r.now _ _ known.args.addr
-                known.in-Reg.reg known.in-Step.by known.args.way r₀
-                (record { lax = r₀.lax; all = _; len = _; of = _ }) _ aiming refl refl refl
-                known.requires.2 (search (comparisons, rules)) refl refl stride
-                (search (comparisons, rules)) dn (search (signed_integers, rules))
-                (search (signed_integers, rules)) grind_qf
-                λ whole. rw known.in-Reg.is at (e.2 whole) in
-            (e.0, done.0, done.1),
-          refl))

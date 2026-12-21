@@ -19,24 +19,3 @@ pub record Copied (old : List ℕ) (end d : ℕ) (w : List ℕ) (to : ℕ) : Typ
 abbrev pub output-copy : output-copy-given
 output-copy = record {
   far = λ now.
-      Copied now.args.window.old now.args.end now.distance now.window.old now.to
-      × now.to ≤ now.stop;
-  far-measure = λ now. now.stop - now.to;
-}
-
-abbrev pub output-copy_exact : output-copy_exact-given
-output-copy_exact = record {
-  bytes = λ now.
-      Copied now.args.window.old now.end now.distance now.window.old now.to × now.to ≤ now.stop;
-  bytes-measure = λ now. now.stop - now.to;
-}
-
-abbrev pub output-repeat : output-repeat-given
-output-repeat = record {
-  near = λ now.
-      Copied now.args.window.old now.end now.distance now.window.old now.to
-      × ((m : ℕ) × (now.to ≡ now.end + m * now.distance))
-      × ((m : ℕ) × (now.step ≡ m * now.distance))
-      × (1 ≤ now.step × now.step ≤ 32 × now.end + now.step ≤ now.to + now.distance);
-  near-measure = λ now. now.stop - now.to;
-}

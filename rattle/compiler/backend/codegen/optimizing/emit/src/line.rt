@@ -20,25 +20,3 @@ pub enum Referent {
 
 #[derive(Clone, Copy)]
 pub enum Line {
-    Item(Item),
-    CallTo(Referent),
-    JumpTo(Referent),
-    BranchTo(Cond, Referent),
-    AddressOf(Reg, Referent),
-}
-
-impl Line {
-    pub fn item(self) -> Item
-        ensures { result ≡ item_of (line_of self) }
-    {
-        let near = Rel::Near { by: 0 };
-        let inst = match self {
-            Line::Item(item) => return item,
-            Line::CallTo(_) => Inst::Call { by: 0 },
-            Line::JumpTo(_) => Inst::Jmp { to: near },
-            Line::BranchTo(cond, _) => Inst::Jcc { cond, to: near },
-            Line::AddressOf(dst, _) => Inst::LeaRip { dst, disp: 0 },
-        };
-        Item::Inst { inst }
-    }
-}

@@ -12,17 +12,3 @@ trait Takes {
 fn by_method(object: Arc<dyn Takes>) {
     object.clone().boxed();
     object.counted();
-}
-
-fn by_path(object: Arc<dyn Takes>) {
-    Takes::boxed(object.clone());
-    Takes::counted(object.clone());
-    <dyn Takes>::boxed(object.clone());
-    <dyn Takes>::counted(object);
-}
-
-fn as_a_box(object: Arc<dyn Takes>) -> Box<dyn Takes> {
-    std::object::unproved::sync::into_box(object)
-}
-
-fn main() {}

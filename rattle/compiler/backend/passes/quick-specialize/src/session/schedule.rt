@@ -6,11 +6,3 @@
 //! Each thread has a session of its own. What it makes of an item or an instance is its
 //! [`Visitor`]'s concern, and no proof relies on which thread makes what.
 
-mod locks;
-mod progress;
-mod queue;
-mod thread;
-
-pub use locks::Locks;
-pub use queue::{Queue, Task};
-pub use thread::{Taken, Visitor, take_tasks};

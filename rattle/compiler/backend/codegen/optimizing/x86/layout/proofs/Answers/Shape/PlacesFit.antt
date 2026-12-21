@@ -10,14 +10,3 @@ from Rattle.x64_layout.specs.Lemmas.Top use Bounded-of
 from RattleLemmas.Tests use Passes
 from std.Path use refl, subst, sym, ◌∙◌
 
--- `shape::places_fit` meets its contract.
-
-pub shape-places_fit-stack_words-requires : goal.shape-places_fit-stack_words-requires-goal
-shape-places_fit-stack_words-requires known =
-    let S = known.args.sigs.now in
-    let run = known.args.signature.results in
-    let t₁ = known.if-registers_fit-then-registers_fit.is in
-    (known.requires.1.1,
-      Bounded-of (rows S.ats run) (
-        known.registers_fit-then-registers_fit.ensures.value
-          (subst Passes (sym (sym refl ∙ t₁)) tt)))

@@ -5,9 +5,3 @@
 
 fn reader<'a>(byte: &'a u8) -> impl Fn() -> u8 + Drop + use<'a> {
     move || *byte
-}
-
-pub fn read_later(byte: &u8) -> Option<u8> {
-    let read = reader(byte);
-    Some(1u8).map(move |_| read())
-}

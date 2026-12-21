@@ -29,33 +29,3 @@ fn split_token(text: &[u8]) -> (&[u8], &[u8])
         tokens text.now
         ≡ (if length result.0.now == 0 then [] else result.0.now ∷ tokens result.1.now)
     }
-{
-    let mut rest = text;
-    while !rest.is_empty() {
-        if !is_layout(rest[0]) {
-            return rest.split_at(token_len(rest));
-        }
-        rest = rest.split_at(1).1;
-    }
-    (rest, rest)
-}
-
-fn is_layout(byte: u8) -> bool
-    ensures { result ≡ is_layout byte }
-{
-    byte.is_ascii_whitespace() || byte == b','
-}
-
-fn token_len(text: &[u8]) -> usize
-    requires { 0 < length text.now }
-    ensures len { result ≡ token_len text.now }
-    ensures in_bounds { (0 < result) × (result ≤ length text.now) }
-{
-    if syntax::starts_raw(text) {
-        syntax::raw_string(text).1
-    } else if syntax::is_word(text[0]) {
-        syntax::word_end(text, 0)
-    } else {
-        syntax::unit_len(text)
-    }
-}

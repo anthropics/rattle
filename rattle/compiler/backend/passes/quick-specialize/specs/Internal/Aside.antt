@@ -13,18 +13,3 @@ from Rattle.specializer.types use
     session-run-Entry as Entry
 from RattleDenotation.Program use Program
 from RattleLanguage.Target use x86_64
-from std.List use List
-from std.Option use Option, some as Some
-from std.Path use ◌≡◌
-
--- Each is found by its id, and may wait again.
-abbrev pub AreAside : Core → (ℕ → Option Exposed) → Type 0
-AreAside it found =
-    (id : ℕ) (copy : Exposed) → found id ≡ Some copy → (copy.id ≡ id) × IsBought it copy
-
-abbrev pub AreKept : Lender → Core → List (Entry × Code) → Type 1
-AreKept lender it kept =
-    (program : Program)
-    → program.declarations.target ≡ x86_64
-    → HasLent lender program.declarations
-    → AreVersions it program kept

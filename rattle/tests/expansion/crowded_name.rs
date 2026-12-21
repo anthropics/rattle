@@ -28,33 +28,3 @@ impl T3 for Small { fn get(self) -> u64 { 3 } }
 impl T4 for &Small { fn get(self) -> u64 { 4 } }
 
 fn by_bound<T: T3 + Copy>(it: &T) -> u64 { it.get() }
-fn by_reference<T>(it: T) -> u64 where for<'a> &'a T: T4 { it.get() }
-
-struct Borrowed;
-
-impl T1 for &Borrowed { fn get(self) -> u64 { 5 } }
-
-struct Text(String);
-
-trait Lent<'a> { fn get(self) -> &'a str; }
-impl<'a> Lent<'a> for &'a Text { fn get(self) -> &'a str { &self.0 } }
-
-trait Bumps { fn get(self) -> u8; }
-impl Bumps for &mut u8 { fn get(self) -> u8 { *self += 1; *self } }
-
-trait Above: T5 + Sized { fn above(self) -> u64 { self.get() + 6 } }
-impl Above for S5 {}
-
-trait Marked {}
-impl Marked for char {}
-trait Blanket { fn get(self) -> u64; }
-impl<T: Marked> Blanket for T { fn get(self) -> u64 { 7 } }
-
-fn main() {
-    println!("{} {}", by_bound(&Small), by_reference(Small));
-    let all: Vec<u64> = vec![Borrowed, Borrowed].iter().map(|it| it.get()).collect();
-    println!("{all:?} {}", Box::new(Borrowed).get());
-    let (text, mut count) = (Text(String::from("x")), 1u8);
-    println!("{} {} {}", text.get(), count.get(), count.get());
-    println!("{} {}", S5.above(), 'a'.get());
-}

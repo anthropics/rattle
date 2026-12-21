@@ -28,33 +28,3 @@ walk-lanes-folded-each_lane = record {
               → lane now.w now.out j
                 ≡ truncate (width now.w) (
                     bin (cond now.sum BinOp.Add BinOp.Sub) (width now.w) (lane now.w now.a j)
-                      (lane now.w now.b j)));
-}
-
-abbrev pub walk-lanes-folded-equal_lanes : goal.walk-lanes-folded-equal_lanes-given {0}
-walk-lanes-folded-equal_lanes = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.i-end)
-          × (now.out < 2 ^ (i-at * bits (width now.w)))
-          × ((j : ℕ)
-              → j < i-at
-              → lane now.w now.out j
-                ≡ ones_if (width now.w)
-                    (compare Cond.Eq (width now.w) (lane now.w now.a j) (lane now.w now.b j)));
-}
-
-abbrev pub walk-lanes-folded-products : goal.walk-lanes-folded-products-given {0}
-walk-lanes-folded-products = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.i-end)
-          × (now.out < 2 ^ (i-at * bits (width now.w)))
-          × ((j : ℕ)
-              → j < i-at
-              → lane now.w now.out j
-                ≡ truncate (width now.w)
-                    (bin BinOp.Mul (width now.w) (lane now.w now.a j) (lane now.w now.b j)));
-}

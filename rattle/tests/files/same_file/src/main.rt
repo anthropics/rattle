@@ -21,25 +21,3 @@ fn is_same_file(one: &Metadata, other: &Metadata) -> bool
 
 fn empty_target() -> io::Result<u8>
     requires io { length io.old ≡ 0 }
-    always io { specs.Kept specs.AllExpected io.log }
-{
-    let from = File::metadata_of("in")?;
-    let to = File::metadata_of("out")?;
-    let same = is_same_file(&from, &to);
-    if same {
-        return Ok(2);
-    }
-
-    let _file = File::create("out")?;
-    Ok(0)
-}
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Kept specs.AllExpected io.log }
-{
-    match empty_target() {
-        Ok(status) => status,
-        Err(_) => 1,
-    }
-}

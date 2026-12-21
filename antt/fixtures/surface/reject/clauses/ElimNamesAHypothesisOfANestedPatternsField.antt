@@ -8,12 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data T : Type 0 where
-  leaf : T
-  node : T → T → T
-abbrev t' : T → ℕ
-t' leaf = zero
-t' (node leaf b) = zero
-t' (node (node a c) b) = t' a
-abbrev t : T → ℕ
-t x = elim x [ leaf ↦ zero | node leaf b ↦ zero | node (node (a → ha) c) b ↦ ha ]

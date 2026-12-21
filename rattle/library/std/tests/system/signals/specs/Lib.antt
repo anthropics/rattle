@@ -11,16 +11,3 @@ from RattleGuarantees.Calls use is_named
 from std.Bool use false
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
-
--- The last call wasn't an `openat`.
-abbrev pub OpensNothing : List Exchange → Type 0
-OpensNothing calls =
-    (earlier : List Exchange) × (last : Exchange) × (earlier ++ [ last ] ≡ calls)
-    × (is_named "openat" last.request.name ≡ false)
-
--- It read `SIGTERM` from a descriptor, and then closed that.
-abbrev pub WasStopped : List Exchange → Type 0
-WasStopped calls =
-    (file : ℕ) × (before : List Exchange) × (middle : List Exchange) × Appends (closing file) middle
-      calls
-    × (it : IsWaiting file before middle) × Tells it.last.call Signal.Terminate

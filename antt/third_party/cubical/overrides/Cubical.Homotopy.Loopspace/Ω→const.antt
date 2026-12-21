@@ -29,33 +29,3 @@ abbrev Ω→const-unit {ℓ} :
     let K1 : ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} P0 P1 =
       λ m i. hcom 0 1 (p i) [ i = 0 ↦ k. R m k | i = 1 ↦ _. y ] in
     let K2 : ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} P1 P2 =
-      λ m i. hcom 0 1 (p i) [ i = 0 ↦ k. rev {A = A} (λ k'. R m k') k | i = 1 ↦ _. y ] in
-    ◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} {x = p} {y = P0} {z = P2}
-      (r_unit {ℓ} {A = A} {x = x} {y = y} p)
-      (◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} {x = P0} {y = P1} {z = P2} K1 K2)
-
-abbrev pub Ω→const {ℓ ℓ'} :
-    (A' : Pointed {ℓ})
-    → (B : Pointed {ℓ'})
-    → ◌≡◌ {ℓ ⊔ ℓ'}
-        {A = (f : (Ω {ℓ} A').0 → (Ω {ℓ'} B).0) × ◌≡◌ {ℓ'} {A = (Ω {ℓ'} B).0}
-            (f (Ω {ℓ} A').1)
-            (Ω {ℓ'} B).1}
-        (Ω→ {ℓ, ℓ'} A' B (λ x. pt {ℓ'} B, refl {ℓ'} {A = B.0} {x = pt {ℓ'} B}))
-        (
-          λ x. refl {ℓ'} {A = B.0} {x = B.1},
-          refl {ℓ'} {A = (Ω {ℓ'} B).0} {x = refl {ℓ'} {A = B.0} {x = B.1}},
-        )
-Ω→const A' B =
-    →∙_homogeneous≡ {ℓ, ℓ'} (◌≡◌ {ℓ} {A = A'.0} A'.1 A'.1, (Ω {ℓ} A').1)
-      (◌≡◌ {ℓ'} {A = B.0} B.1 B.1, (Ω {ℓ'} B).1)
-      {f∙ = Ω→ {ℓ, ℓ'} A' B (λ x. pt {ℓ'} B, refl {ℓ'} {A = B.0} {x = pt {ℓ'} B})}
-      {g∙ = (λ x i. B.1, refl {ℓ'} {A = (Ω {ℓ'} B).0} {x = refl {ℓ'} {A = B.0} {x = B.1}})}
-      (IsHomogeneous-Path {ℓ'} B.0 {x = B.1} {y = B.1} (Ω {ℓ'} B).1)
-      (fun_ext {ℓ, ℓ'} {A = ◌≡◌ {ℓ} {A = A'.0} A'.1 A'.1} {B = λ x i. ◌≡◌ {ℓ'} {A = B.0} B.1 B.1}
-        {f = (Ω→ {ℓ, ℓ'} A' B (λ x. pt {ℓ'} B, refl {ℓ'} {A = B.0} {x = pt {ℓ'} B})).0}
-        {g = λ x i. B.1}
-        (λ x i.
-          rev {A = ◌≡◌ {ℓ'} {A = B.0} B.1 B.1}
-            (λ k. Ω→const-unit {ℓ'} {A = B.0} {x = B.1} {y = B.1} (refl {ℓ'} {A = B.0} {x = B.1}) k)
-            i))

@@ -30,34 +30,3 @@ check_marks() {
     edit $source 'Lift (0 < number)' 'Lift (0 ≤ number)'
     fails triples/marks 'a condition that lets it run forever' wait_for-ends
 
-    edit $source 'let _inside = &self.0;' 'wait_for(&Stone(0));'
-    fails triples/marks 'a partial call in a total drop' wait_for-ends
-
-    edit $source '        weigh(it)' '        wait_for(it); 0'
-    fails triples/marks 'a partial call in a total impl of a generic method' wait_for-ends
-
-    edit $source 'partial (λ _. any_effects)' 'total_if (λ c. bounds-end c) (λ c. panics_only_if (bounds-panic c))'
-    fails triples/marks 'a partial call in a total main' anything-ends
-
-    local conditions=triples/marks/conditions
-
-    edit $conditions/src/main.rt '#![total]' '#![never_panics]'
-    proves $conditions 'specs in a crate that never panics'
-
-    edit $conditions/src/main.rt '    One.size();' '    positive(0);'
-    fails $conditions "a total caller that meets a spec's cause of panic" positive-allowed
-
-    edit $conditions/src/main.rt '(0 < least)' '(0 ≤ least)'
-    fails $conditions 'a ghost that lets it run forever' spin-ends
-
-    edit $conditions/src/main.rt '    One.size();' '    let _endless = Endless;'
-    fails $conditions 'a total function that reaches a partial drop' drop-_endless-ends
-
-    local listed=allowing/listed answer='pub fn answer() -> u8'
-
-    edit $listed/src/main.rt "$answer" "$answer spec { λ run. partial (λ _. any_effects) requires run ensures }"
-    proves $listed 'a spec that leaves its allowance alone'
-
-    edit $listed/src/main.rt "$answer" "$answer spec { λ run. partial (λ _. all_but spawns) requires run ensures }"
-    fails $listed 'a spec that would replace its allowance' 'can limit only its panics'
-}

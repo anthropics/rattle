@@ -33,38 +33,3 @@ fn divisor(w: &Walk, s: Size, whole: Operand, product: Operand) -> Option<u64>
     } = def(w.out, &w.t.values, product)
     else {
         return None;
-    };
-    if size != s || bits == 0 {
-        return None;
-    }
-    let key = Key::Divided {
-        op: DivOp::Div,
-        s,
-        lhs: whole,
-        rhs: imm(bits),
-    };
-    let quotient = w.t.table.find(&w.analyses.dom, &key, w.block)?;
-    if same(quotient, lhs) {
-        Some(bits)
-    } else {
-        None
-    }
-}
-
-/// The operation, which stays below the divisor where it takes such a product away.
-pub fn bounded(w: &mut Walk, dest: Dest, op: BinOp, s: Size, a: Operand, b: Operand) -> Operand
-    requires {
-        WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) a × Live (out_of w.old) b
-    }
-    ensures { Valued w.old w.new dest (Both_ a b) (word_of (On s op a b)) result }
-{
-    if op != BinOp::Sub {
-        return matches::of_tests(w, dest, op, s, a, b);
-    }
-    let Some(by) = divisor(w, s, a, b) else {
-        return matches::of_tests(w, dest, op, s, a, b);
-    };
-    let rest = matches::of_tests(w, dest, op, s, a, b);
-    w.narrow(rest, known::range(0, by - 1));
-    rest
-}

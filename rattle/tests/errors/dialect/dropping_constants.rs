@@ -6,11 +6,3 @@
 use std::ops::RangeInclusive;
 
 const DIGITS: RangeInclusive<u8> = 0..=9;
-const BASE: u8 = 200;
-
-const OVERFLOWS: (u8, u8) = {
-    {
-        let _digits = DIGITS;
-    }
-    (BASE + 100, 0)
-};

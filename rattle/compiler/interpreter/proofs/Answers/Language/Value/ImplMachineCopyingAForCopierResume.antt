@@ -11,16 +11,3 @@ from Rattle.stack.specs.Lemmas.Contracts use lift
 from std.Path use refl
 
 pub language-value-impl-Machine-Copying-a-for-Copier-resume-returns :
-    goal.language-value-impl-Machine-Copying-a-for-Copier-resume-returns-goal
-language-value-impl-Machine-Copying-a-for-Copier-resume-returns known = record {
-  goes = bridge.but known.args.self.new (
-      simp known.end-self
-        (λ how.
-            let (same, so_far, inside) = how.awaits.lower in
-            (lift (
-                copies_next known.args.whole known.borrow-push.new _ known.args.copy so_far
-                  known.push.ensures.value inside how.returned.lower),
-              λ _ _ done. rw same done),
-          refl));
-  shrinks = grind_qf;
-}

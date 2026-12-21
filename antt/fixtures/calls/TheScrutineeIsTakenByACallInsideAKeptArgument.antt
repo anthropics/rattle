@@ -8,13 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data W1 (c : ℕ) : Type 0 where
-  w0 : W1 c
-  w1 : W1 c → W1 c
-
-abbrev K1 : ℕ → ℕ → ℕ
-K1 a b = a
-
-abbrev n3 : (c : ℕ) → W1 c → ℕ → ℕ
-n3 c w0 a = a
-n3 c (w1 r) a = elim a [ zero ↦ n3 (K1 c (n3 c r a)) r zero | suc j ↦ zero ]

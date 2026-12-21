@@ -11,16 +11,3 @@ data E : Type 0 where
 data Bool : Type 0 where
   true false : Bool
 data Maybe (A : Type 0) : Type 0 where
-  nothing : Maybe A
-  just : A → Maybe A
-data T2 : Type 0 where
-  pt : T2
-  lp : (i : 𝕀) → T2 [ i = 0 ↦ pt | i = 1 ↦ pt ]
-data J : Type 0 where
-  ja jb : J
-
-abbrev k : E → T2 → Maybe Bool → J
-k e pt nothing = ja
-k e pt (just b) = jb
-k e (lp i) nothing = elim e [ ]
-k e (lp i) (just b) = elim b [ ]

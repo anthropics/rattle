@@ -17,21 +17,3 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/mir",
         "//compiler/pool",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "static_loads_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":static_loads_tests.tests",
-)
-
-rattle_test(
-    name = "static_loads_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":static_loads_tests",
-    proved = False,
-)

@@ -6,11 +6,3 @@
 #![never_panics]
 
 use std::io;
-
-pub fn print(text: &[u8]) -> io::Result<()>
-    requires io { specs.Transfers 0 1 io.old [] [] }
-    always io { specs.Own (specs.Printing text.now) io.log }
-    ensures io { result ≡ Ok tt → specs.Transfers 0 1 io.new [] text.now }
-{
-    io::write_all(1, text)
-}

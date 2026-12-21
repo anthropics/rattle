@@ -20,25 +20,3 @@ mod _ {A : Type 0} where
   abbrev pub IsFullAt : List (Option A) → (index : ℕ) → Type 0
   IsFullAt slots index = index < length slots × (get_elem? slots index ≡ some none → ⊥)
 
-  abbrev pub AreFull : List (Option A) → Type 0
-  AreFull slots = (index : ℕ) → get_elem? slots index ≡ some none → ⊥
-
-  abbrev pub AreFullIn : List (Option A) → (start end : ℕ) → Type 0
-  AreFullIn slots start end =
-      (index : ℕ) → start ≤ index → index < end → get_elem? slots index ≡ some none → ⊥
-
-  abbrev pub filled : List A → List (Option A)
-  filled values = map some values
-
-  abbrev pub vacant : (count : ℕ) → List (Option A)
-  vacant count = replicate count none
-
-  abbrev pub contents : List (Option A) → List A
-  contents [] = []
-  contents (some value ∷ rest) = value ∷ contents rest
-  contents (none ∷ rest) = contents rest
-
-  -- `count` slots of `new`, at `to`, are those that `old` had at `from`.
-  abbrev pub Gains : (old new : List (Option A)) (from to count : ℕ) → Type 0
-  Gains old new from to count =
-      (i : ℕ) → to ≤ i → i < to + count → get_elem? new i ≡ get_elem? old (i - to + from)

@@ -14,19 +14,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 data S¹ : Type 0 where
   base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-data Wrap : Type 0 where
-  w : S¹ → ℕ → Wrap
-abbrev one : ℕ
-one = suc zero
-abbrev two : ℕ
-two = suc one
-
-abbrev ga : ℕ → Wrap → ℕ → ℕ
-ga zero p c = c
-ga (suc k) (w base zero) c = ga k (w base zero) (suc c)
-ga (suc k) (w base (suc n)) c = ga (suc k) (w base n) (suc c)
-ga (suc k) (w (loop i) zero) c = ga k (w base zero) (suc c)
-ga (suc k) (w (loop i) (suc n)) c = ga (suc k) (w (loop i) n) (suc c)
-abbrev probe : (i : 𝕀) → ℕ
-probe i = ga one (w (loop i) two) zero

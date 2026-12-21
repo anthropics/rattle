@@ -15,20 +15,3 @@ rattle_library(
         "//compiler/encoding",
         "//compiler/lemmas/goals:goal_lemmas",
         "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "encoding_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":encoding_tests.tests",
-)
-
-rattle_test(
-    name = "encoding_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":encoding_tests",
-    proved = False,
-)

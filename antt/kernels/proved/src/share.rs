@@ -12,17 +12,3 @@ pub struct Share {
 
 impl Share {
     /// The more heaps the process has, the less the next one gets.
-    pub fn take() -> Share {
-        Share {
-            bytes: ((1 << 45) / (8 + 4 * HEAPS.fetch_add(1, Relaxed))).clamp(1 << 20, 1 << 37)
-                >> 20
-                << 20,
-        }
-    }
-}
-
-impl Drop for Share {
-    fn drop(&mut self) {
-        HEAPS.fetch_sub(1, Relaxed);
-    }
-}

@@ -14,18 +14,3 @@ from RattleLemmas.Quantifiers use All
 from native.List use take
 from std.Path use ◌≡◌
 
-abbrev pub erasure-reaching-impl-Erasure-add_terms :
-    goal.erasure-reaching-impl-Erasure-add_terms-given {0}
-erasure-reaching-impl-Erasure-add_terms = record {
-  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index. record {
-    stays : StaysOn now.cx.now now.table.now now.self-initial.old now.self.old;
-    terms :
-        All (IsTerm now.self-initial.old) now.terms-initial.old
-        → All (IsTerm now.self.old) now.terms.old;
-    runs :
-        (item : Header)
-        → item.table ≡ now.table.now
-        → AddsTerms (known_by now.cx.now) item (take ty-index now.types.now) now.self-initial.old
-            now.self.old now.terms-initial.old now.terms.old;
-  };
-}

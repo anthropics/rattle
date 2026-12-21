@@ -26,30 +26,3 @@ error: a lifetime may not live long enough
 18 | fn bad_chain<'a, 'b, 'c, 'd, 'e, 'f, 'g, 'h, 'i>(x: &'a &'b &'c &'d &'e &'f &'g &'h u8, _: &'i u8) -> &'i u8 { *******same(x) }
    |                                                                                                                       ^^^^^^^
 
-error: a lifetime may not live long enough
-  --> nested.rt:19:137
-   |
-19 | fn bad_reversed<'a, 'b, 'c, 'd, 'e, 'f, 'g, 'h, 'i>(x: &'a &'b &'c &'d &'e &'f &'g &'h &'i u8) -> &'c &'c &'d &'e &'f &'g &'h &'i u8 { *same(x) }
-   |                                                                                                                                         ^^^^^^^
-
-error: this is assigned while it is borrowed
-  --> nested.rt:23:443
-   |
-23 | fn bad_write_before_call(mut a: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); a = 1; g() }
-   |                                                                                                                                                                                                                                                                                                                                                                                                                                                           ^^^^^
-note: the borrow is at nested.rt:23:53
-   |
-23 | fn bad_write_before_call(mut a: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); a = 1; g() }
-   |                                                     ^^^^
-
-error: this is assigned while it is borrowed
-  --> nested.rt:24:466
-   |
-24 | fn bad_write_to_last(a: u8, mut b: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g() + b; b = 1; g() }
-   |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  ^^^^^
-note: the borrow is at nested.rt:24:454
-   |
-24 | fn bad_write_to_last(a: u8, mut b: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g() + b; b = 1; g() }
-   |                                                                                                                                                                                                                                                                                                                                                                                                                                                                      ^^^^^^^^^^
-
-found 7 errors

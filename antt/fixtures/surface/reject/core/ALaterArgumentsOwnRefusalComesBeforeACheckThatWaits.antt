@@ -9,14 +9,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev Pred : Type 0 → Type 1
-Pred A = A → Type 0
-
-abbrev mem : {α : Type 0} → α → Pred α → ℕ → Type 0
-mem a s n = s a
-
-abbrev ok : Pred (ℕ × ℕ) → Type 0
-ok s = mem (zero, zero) s zero
-
-abbrev t : Pred (ℕ × ℕ) → Type 0
-t s = mem (zero, zero) s s

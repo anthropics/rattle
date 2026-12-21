@@ -21,26 +21,3 @@ trait Source<T> {
     }
 }
 
-impl<T, F: Fn() -> T> Source<T> for F {
-    fn get(&self) -> T {
-        self()
-    }
-}
-
-fn number() -> impl Source<u32> {
-    || 2
-}
-
-fn twice<T>(source: impl Source<T>) -> impl Source<Vec<T>> {
-    move || vec![source.get(), source.get()]
-}
-
-fn count(all: &[u32]) -> usize {
-    all.len()
-}
-
-fn main() {
-    let total = number().then(twice(number())).map(|(first, rest)| first + rest.iter().sum::<u32>());
-    println!("{}", total.get());
-    println!("{}", count(&twice(number()).map(|all| all).get()));
-}

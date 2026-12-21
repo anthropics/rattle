@@ -20,25 +20,3 @@ leb (suc m) zero = false
 leb (suc m) (suc n) = leb m n
 
 -- the first number from `j` on that `n` does not exceed, looked for with fuel
-abbrev climb : ℕ → ℕ → ℕ → ℕ
-climb zero j n = j
-climb (suc d) j n = let r = climb d (suc j) n in ite (leb n j) j r
-
--- (the fuel by name, so that a fact does not pay for writing it out)
-abbrev f64 : ℕ
-f64 = 64
-
-abbrev f256 : ℕ
-f256 = 256
-
-abbrev f1024 : ℕ
-f1024 = 1024
-
-c64 : Id ℕ (climb f64 zero 3) 3
-c64 = refl
-
-c256 : Id ℕ (climb f256 zero 3) 3
-c256 = refl
-
-c1024 : Id ℕ (climb f1024 zero 3) 3
-c1024 = refl

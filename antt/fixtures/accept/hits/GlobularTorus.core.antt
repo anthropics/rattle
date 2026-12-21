@@ -33,37 +33,3 @@ face-y0 : (x : 𝕀) → Path T (surf x 0) (Fa x 1)
 face-y0 = λ (x : 𝕀). ⟨_⟩ Fa x 1
 corner : Path T (surf 1 0) b
 corner = ⟨_⟩ b
-
--- the y-endpoints of the method, read dependently: com along the filler, as hcom after coe
-Ea : (P : T → Type 0) (mb : P b) (mla : PathP (x. P (loopa x)) mb mb) (mlb : PathP (x. P (loopb x)) mb mb) (x : 𝕀) → P (Fa x 1)
-Ea = λ P mb mla mlb (x : 𝕀).
-  hcom 0 1 (P (Fa x 1))
-    [ x = 0 ↦ z. coe z 1 (z. P (Fa x z)) mb
-    | x = 1 ↦ z. coe z 1 (z. P (Fa x z)) (mlb @ z) ]
-    (coe 0 1 (z. P (Fa x z)) (mla @ x))
-Eb : (P : T → Type 0) (mb : P b) (mla : PathP (x. P (loopa x)) mb mb) (mlb : PathP (x. P (loopb x)) mb mb) (x : 𝕀) → P (Fb x 1)
-Eb = λ P mb mla mlb (x : 𝕀).
-  hcom 0 1 (P (Fb x 1))
-    [ x = 0 ↦ z. coe z 1 (z. P (Fb x z)) mb
-    | x = 1 ↦ z. coe z 1 (z. P (Fb x z)) (mla @ z) ]
-    (coe 0 1 (z. P (Fb x z)) (mlb @ x))
-
-ind : (P : T → Type 0) (mb : P b)
-    → (mla : PathP (x. P (loopa x)) mb mb) (mlb : PathP (x. P (loopb x)) mb mb)
-    → (ms : Ext (x y. P (surf x y)) [x = 0 ↦ mb | x = 1 ↦ mb | y = 0 ↦ Ea P mb mla mlb x | y = 1 ↦ Eb P mb mla mlb x])
-    → (t : T) → P t
-ind = λ P mb mla mlb ms t. elim T {0} P mb mla mlb ms t
-
-ind-surf : (P : T → Type 0) (mb : P b)
-    → (mla : PathP (x. P (loopa x)) mb mb) (mlb : PathP (x. P (loopb x)) mb mb)
-    → (ms : Ext (x y. P (surf x y)) [x = 0 ↦ mb | x = 1 ↦ mb | y = 0 ↦ Ea P mb mla mlb x | y = 1 ↦ Eb P mb mla mlb x])
-    → (x y : 𝕀) → Path (P (surf x y)) (ind P mb mla mlb ms (surf x y)) (ms @ x y)
-ind-surf = λ P mb mla mlb ms (x y : 𝕀). ⟨_⟩ ms @ x y
-
--- and under y = 0 at a variable x the elimination IS the com (the boundary of the type of ms, value route)
-cached : (P : T → Type 0) (mb : P b)
-    → (mla : PathP (x. P (loopa x)) mb mb) (mlb : PathP (x. P (loopb x)) mb mb)
-    → (ms : Ext (x y. P (surf x y)) [x = 0 ↦ mb | x = 1 ↦ mb | y = 0 ↦ Ea P mb mla mlb x | y = 1 ↦ Eb P mb mla mlb x])
-    → (x y : 𝕀) (u : P (surf x y)) → Path (P (surf x y)) (elim T {0} P mb mla mlb ms (surf x y)) u
-    → [y = 0] → Path (P (Fa x 1)) (Ea P mb mla mlb x) u
-cached = λ P mb mla mlb ms (x y : 𝕀) u α. λ [y = 0]. α

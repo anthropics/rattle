@@ -12,16 +12,3 @@ from std.Option use Option
 
 -- The program has only the statics that the build lists, so these may include unused ones.
 pub record Source : Type 0 where
-  pub declarations : Declarations
-  pub functions : FunctionId → Option Function
-  pub statics : StaticId → Option Static
-  pub main : FunctionId
-
-abbrev pub program_with : Source → List Static → Program
-program_with source statics = record {
-  declarations = source.declarations;
-  functions = source.functions;
-  statics = statics;
-  system_calls = linux_calls;
-  foreign = no_foreign_code;
-}

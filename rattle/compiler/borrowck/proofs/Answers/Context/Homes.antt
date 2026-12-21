@@ -15,19 +15,3 @@ context-homes-lifetimes-returns-clause-covers known =
       (lifetimes_are_covered known.args.instance.now known.args.home _ known.requires.fits)
 
 pub context-homes-parts-returns-clause-witnesses :
-    goal.context-homes-parts-returns-clause-witnesses-goal
-context-homes-parts-returns-clause-witnesses known =
-    let found = known.children_at.ensures in
-    rw found.value (all_name_fewer _ _ _ (rw found.value at found.earlier))
-
-pub context-homes-parts-returns-clause-each : goal.context-homes-parts-returns-clause-each-goal
-context-homes-parts-returns-clause-each known =
-    let found = known.children_at.ensures in
-    rw found.value (each_names_fewer _ _ _ (rw found.value at found.earlier))
-
-pub context-homes-parts-returns-clause-fits : goal.context-homes-parts-returns-clause-fits-goal
-context-homes-parts-returns-clause-fits known =
-    let found = known.children_at.ensures in
-    rw found.value (
-      children_fit known.args.instance.now known.args.home _ known.requires.fits
-        (rw found.value at found.earlier))

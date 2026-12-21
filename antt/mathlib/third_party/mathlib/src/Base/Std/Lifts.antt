@@ -4,9 +4,3 @@
 
 -- Lean's `ULift` and `PLift` are std's `Lift`.
 from std.Logic use Lift
-
-abbrev pub ULift {r s} : (α : Type s) → Type (r ⊔ s)
-ULift α = Lift {s, r} α
-
-abbrev pub PLift {ℓ} : (α : Type ℓ) → Type (ℓ + 1)
-PLift α = Lift {ℓ, ℓ + 1} α

@@ -9,14 +9,3 @@ extern "system" fn other() {}
 
 async extern "C" fn later() {}
 
-#[unsafe(no_mangle)]
-fn plain() {}
-
-#[unsafe(export_name = "two words")]
-extern "C" fn misnamed() {}
-
-trait Handler {
-    extern "C" fn handle();
-}
-
-extern "C" fn main() {}

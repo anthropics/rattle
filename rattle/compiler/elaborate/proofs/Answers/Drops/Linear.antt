@@ -13,18 +13,3 @@ pub drops-linear-add_pieces-loop-next-preserved :
 drops-linear-add_pieces-loop-next-preserved known = grind bounds
 
 pub drops-linear-refuse_lost_structs-add_pieces-requires :
-    goal.drops-linear-refuse_lost_structs-add_pieces-requires-goal
-drops-linear-refuse_lost_structs-add_pieces-requires known =
-    let holds = known.loop-whole.invariant.holds in
-    let same = sym (
-      bridge.element_is known.deref-2.result.now known.loop-whole.whole known.element-value.value
-        (record { field-0 = 0 }) known.element-value.is) in
-    bridge.but known.len.result (simp (known.len.ensures.value, same) (grind bounds, refl))
-
-pub drops-linear-split_linear_structs-loop-index-init :
-    goal.drops-linear-split_linear_structs-loop-index-init-goal
-drops-linear-split_linear_structs-loop-index-init known = grind bounds
-
-pub drops-linear-split_linear_structs-loop-index-preserved :
-    goal.drops-linear-split_linear_structs-loop-index-preserved-goal
-drops-linear-split_linear_structs-loop-index-preserved known = grind bounds

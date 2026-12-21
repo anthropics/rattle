@@ -24,29 +24,3 @@ IsEquivNot = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool not b)
 notEquiv : IsEquivNot → Equiv {0} Bool Bool
 notEquiv = λ c. record { 0 = not; 1 = c }
 
-uaNot : IsEquivNot → Path (Type 0) Bool Bool
-uaNot = λ c. ⟨x⟩ V x Bool Bool (notEquiv c)
-
-data List (A : Type 0) : Type 0 where
-  nil  : List A
-  cons : A → List A → List A
-
-l : List Bool
-l = cons true (cons false nil)
-
-moved : IsEquivNot → List Bool
-moved = λ c. coe 0 1 (x. List (uaNot c @ x)) l
-
-check : (c : IsEquivNot) → Path (List Bool) (moved c) (cons false (cons true nil))
-check = λ c. ⟨_⟩ moved c
-
--- and a declared record over the line
-record P (A : Type 0) : Type 0 where
-  fst : A
-  snd : A
-
-movedP : IsEquivNot → P Bool
-movedP = λ c. coe 0 1 (x. P (uaNot c @ x)) (the (P Bool) (record {fst = true; snd = true}))
-
-checkP : (c : IsEquivNot) → Path (P Bool) (movedP c) (record {fst = false; snd = false})
-checkP = λ c. ⟨_⟩ movedP c

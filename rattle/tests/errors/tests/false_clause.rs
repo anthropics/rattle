@@ -4,8 +4,3 @@
 trait spec {}
 
 // Here it takes `spec {}` for a clause, and the next block for the body.
-fn main() {
-    #[cfg(test)]
-    fn helper<T>() where T: Copy + spec {}
-    { unreachable!(); }
-}

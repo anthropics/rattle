@@ -12,17 +12,3 @@ data S : Type 0 where
   l : Loop S b
 
 abbrev end0 : Id S (l 0) b
-end0 = refl
-
-abbrev end1 : Id S (l 1) b
-end1 = refl
-
-abbrev as-written : Loop S b
-as-written = λ i. l i
-
-data B : Type 0 where
-  t : B
-  f : B
-
-abbrev good : S → B
-good = elim [ b ↦ t | l i ↦ t ]

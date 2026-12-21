@@ -15,20 +15,3 @@ record St : Type 0 where
 data Le : ℕ → ℕ → Type 0 where
   le-refl : (n : ℕ) → Le n n
 
--- an identity by a lemma and not by computation: it is no `abbrev`, so it does not unfold
-back : St → St
-back s = s
-
-back-is : (s : St) → Path St (back s) s
-unfolding back
-back-is s = λ _. s
-
-data Ok : St → Type 0 where
-  ok : (s : St) → Ok s
-
-back-if : (s : St) → Ok s → Path St (back s) s
-unfolding back
-back-if s o = λ _. s
-
-claim : (s : St) → Path ℕ (back s).x s.x
-claim s = search back-if

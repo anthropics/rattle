@@ -26,30 +26,3 @@ fn reads_lock_limit(callee: Callable<'_>) -> bool {
             return true;
         }
     }
-    false
-}
-
-impl<'a> Builder<'a> {
-    /// For the goal that this callee ends.
-    pub(crate) fn lock_limit_text(&self, callee: Callable<'a>) -> String {
-        if !reads_lock_limit(callee) {
-            return String::new();
-        }
-
-        let (held, acquires) = (self.held_text(), callee.summary().acquires);
-        if !held.is_empty() {
-            let rule = if acquires {
-                "what this takes needs a known level,"
-            } else {
-                "this call may take only locks with a level"
-            };
-            format!("{ORDER}  -- so {rule} below that of any lock that is still held: {held}\n")
-        } else if acquires {
-            format!("{ORDER}{FIRST_LOCK}")
-        } else if self.infers_pre() {
-            String::from(IN_CLOSURE)
-        } else {
-            String::new()
-        }
-    }
-}

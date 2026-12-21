@@ -3,8 +3,3 @@
 
 -- (see Dir.User)
 module Own.Other where
-
-open import Base
-
-get : ℕ → ℕ
-get n = suc n

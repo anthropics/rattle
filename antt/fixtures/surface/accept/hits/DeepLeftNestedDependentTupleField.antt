@@ -17,21 +17,3 @@ abbrev add : ℕ → ℕ → ℕ
 add zero m = m
 add (suc n) m = suc (add n m)
 abbrev cond : Bool → ℕ → ℕ
-cond true n = n
-cond false n = suc n
-
-data LT : Type 0 where
-  pt : (((((((((((((Bool × ℕ) × Bool) × ℕ) × ℕ) × ((n : ℕ) × ((i : 𝕀) → ℕ [ i = 0 ↦ n | i = 1 ↦ n ]))) × ℕ) × ℕ) × Bool) × ℕ) × ℕ) × Bool) × ℕ) × ℕ) → LT
-  ln : (p : (((((((((((((Bool × ℕ) × Bool) × ℕ) × ℕ) × ((n : ℕ) × ((i : 𝕀) → ℕ [ i = 0 ↦ n | i = 1 ↦ n ]))) × ℕ) × ℕ) × Bool) × ℕ) × ℕ) × Bool) × ℕ) × ℕ)) (i : 𝕀) → LT [ i = 0 ↦ pt p | i = 1 ↦ pt p ]
-
-abbrev f : LT → ℕ → ℕ
-f (pt (((((((((((((c0 , c1) , c2) , c3) , c4) , (zero , p)) , c6) , c7) , c8) , c9) , c10) , c11) , c12) , c13)) b = add b (cond c2 c6)
-f (pt (((((((((((((c0 , c1) , c2) , c3) , c4) , (suc a , p)) , c6) , c7) , c8) , c9) , c10) , c11) , c12) , c13)) b = f (pt (((((((((((((c0 , c1) , c2) , c3) , c4) , (a , (λ _. a))) , c6) , c7) , c8) , c9) , c10) , c11) , c12) , c13)) (suc b)
-f (ln (((((((((((((c0 , c1) , c2) , c3) , c4) , (zero , p)) , c6) , c7) , c8) , c9) , c10) , c11) , c12) , c13) i) b = add b (cond c2 c6)
-f (ln (((((((((((((c0 , c1) , c2) , c3) , c4) , (suc a , p)) , c6) , c7) , c8) , c9) , c10) , c11) , c12) , c13) i) b = f (ln (((((((((((((c0 , c1) , c2) , c3) , c4) , (a , (λ _. a))) , c6) , c7) , c8) , c9) , c10) , c11) , c12) , c13) i) (suc b)
-
-abbrev t : ℕ
-t = f (pt (((((((((((((true , zero) , true) , zero) , zero) , ((suc (suc zero)) , (λ _. (suc (suc zero))))) , (suc zero)) , (suc (suc zero))) , false) , (suc (suc zero))) , (suc (suc zero))) , false) , (suc zero)) , (suc (suc zero)))) (suc (suc zero))
-
-abbrev tl : (j : 𝕀) → ℕ
-tl j = f (ln (((((((((((((true , zero) , true) , zero) , zero) , ((suc (suc zero)) , (λ _. (suc (suc zero))))) , (suc zero)) , (suc (suc zero))) , false) , (suc (suc zero))) , (suc (suc zero))) , false) , (suc zero)) , (suc (suc zero))) j) (suc (suc zero))

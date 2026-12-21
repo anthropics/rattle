@@ -22,27 +22,3 @@ value-read_words-loop-index-init known = record {
   holds = record {
     main =
         rw known.new-words.ensures.value (reads_no_words known.args.out.old known.args.value, refl);
-    exists = grind usual;
-  };
-}
-
-pub value-read_words-loop-index-preserved : goal.value-read_words-loop-index-preserved-goal
-value-read_words-loop-index-preserved known =
-    let holds = known.loop-index.invariant.holds in
-    let words = known.loop-index.words in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = record {
-        main =
-            rw known.push.ensures.value
-              (reads_one_more known.args.value words known.read.result holds.main.0 (
-                  rw (holds.main.1, ← known.min-start.ensures.value, ← known.min.ensures.value)
-                    (rw (is_sliced known.args.value _ _ _ known.slice-part.ensures.value grind_qf)
-                      at known.read.ensures.value)),
-                length-append words [ known.read.result ] ∙ omega only holds.main.1);
-        exists =
-            rw known.push.ensures.value
-              (grind (usual, greatest-append needed_by words [ known.read.result ]));
-      };
-    })

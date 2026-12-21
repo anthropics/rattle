@@ -29,33 +29,3 @@ fn last_before(g: &Graph, b: Label, row: usize) -> u32
         if last < rank && (rank as usize) < row {
             last = rank;
         }
-    }
-    last
-}
-
-impl Spans {
-    /// The row after this one and those that it leads to. A block outside a loop leads to none of
-    /// the loop's but by its head.
-    pub fn past(&self, row: usize) -> usize
-        requires { row < BLOCKS }
-        ensures { row < result }
-    {
-        row + 1 + self.led[row] as usize
-    }
-
-    /// Each row is passed once, by the nearest that leads to it.
-    pub fn fill(&mut self, g: &Graph)
-        requires { Linked g.now }
-    {
-        let mut row = g.norder;
-        while row > 0 {
-            row -= 1;
-            self.from[row] = last_before(g, g.order[row], row);
-            let mut next = row + 1;
-            while next < g.norder && self.from[next] as usize >= row {
-                next = self.past(next).min(g.norder);
-            }
-            self.led[row] = (next - row - 1) as u32;
-        }
-    }
-}

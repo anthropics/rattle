@@ -14,19 +14,3 @@ mutual
   data XA : Type 0 where
     a0 : ℕ → XA
     ap : (k : ℕ) (i : 𝕀) → XA [ i = 0 ↦ a0 k | i = 1 ↦ a0 k ]
-  data XB : Type 0 where
-    b0 : XA → XB
-    bq : (k : ℕ) (i j : 𝕀) → XB [ i = 0 ↦ b0 (ap k j) | i = 1 ↦ b0 (ap k j) | j = 0 ↦ b0 (a0 k) | j = 1 ↦ b0 (a0 k) ]
-  data XC : Type 0 where
-    c0 : XB → XC
-    cp : (k : ℕ) (i : 𝕀) → XC [ i = 0 ↦ c0 (bq k i i) | i = 1 ↦ c0 (b0 (a0 k)) ]
-abbrev mutual
-  hb : XB → ℕ
-  hb (b0 x) = ha x
-  hb (bq k i j) = k
-  hc : XC → ℕ
-  hc (c0 y) = hb y
-  hc (cp k i) = suc k
-  ha : XA → ℕ
-  ha (a0 k) = k
-  ha (ap k i) = k

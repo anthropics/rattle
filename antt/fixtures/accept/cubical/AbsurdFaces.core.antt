@@ -17,21 +17,3 @@ underFalseProof = λ A. λ [0 = 1]. (λ x. x) zero zero
 
 -- an ill-typed tube body on the false face of an hcom
 falseTube : (A : Type 0) (a : A) → A
-falseTube = λ A a. hcom 0 1 A [ 0 = 1 ↦ z. a a a ] a
-
--- a system component on the face i = 1, under the hypothesis i = 0
-deadComponent : (A : Type 0) (a : A) (i : 𝕀) → [i = 0] → A
-deadComponent = λ A a (i : 𝕀). λ [i = 0]. [ i = 0 ↦ a | i = 1 ↦ (⟨j⟩ a) a zero ]
-
--- out_s, coe, hcom and path application at nonsense, under i = 0 ∧ i = 1
-deadOutS : (A : Type 0) (a : A) (i : 𝕀) → [i = 0 ∧ i = 1] → A
-deadOutS = λ A a (i : 𝕀). λ [i = 0 ∧ i = 1]. out_s a
-
-deadCoe : (A : Type 0) (a : A) (i : 𝕀) → [i = 0 ∧ i = 1] → A
-deadCoe = λ A a (i : 𝕀). λ [i = 0 ∧ i = 1]. coe 0 1 (z. a) a
-
-deadHcom : (A : Type 0) (a : A) (i : 𝕀) → [i = 0 ∧ i = 1] → A
-deadHcom = λ A a (i : 𝕀). λ [i = 0 ∧ i = 1]. hcom 0 1 a [] a
-
-deadPathApp : (A : Type 0) (a : A) (i : 𝕀) → [i = 0 ∧ i = 1] → A
-deadPathApp = λ A a (i : 𝕀). λ [i = 0 ∧ i = 1]. a @ 0

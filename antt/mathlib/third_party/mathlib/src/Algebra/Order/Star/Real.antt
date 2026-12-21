@@ -30,34 +30,3 @@ from mathlib.Prelude.Base use
 from mathlib.Prelude.Basic use Lattice, OrderIso-fun_like-coe, SemilatticeInf-to_partial_order
 pub mod NnReal where
   pub from mathlib.Analysis.Real.Sqrt.NnReal use mul_self_sqrt, sqrt
-pub mod Real where
-  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt
-
-pub mod Real where
-  -- We include this instance of `StarOrderedRing ℝ` separately from `RcLike.to_star_ordered_ring`.
-  -- Providing this instance here makes it available earlier in the import hierarchy; otherwise in
-  -- order to access it we would need to import `mathlib.Analysis.RcLike.Basic`.
-  instance pub star_ordered_ring : StarOrderedRing ℝ
-  star_ordered_ring =
-      StarOrderedRing.of_nonneg_iff' (λ _ _. add-le-add_right)
-        λ r. (λ hr. ∣ (√ r, sym (mul_self_sqrt hr)) ∣₁,
-          λ a. obtain a λ s h. subst⁻¹ (𝟘 ≤◌) h (mul_self_nonneg s))
-
-pub from Real use star_ordered_ring as Real-star_ordered_ring
-
-pub mod NnReal where
-  instance pub star_ordered_ring : StarOrderedRing ℝ≥0
-  star_ordered_ring = StarOrderedRing.of_le_iff λ x _.
-      (λ h. obtain (exists_add_of_le h) λ d h.
-          subst⁻¹ (λ y. ∃ λ (s : ℝ≥0). y ≡ x + star s * s) h
-            (∣ (⟦ sqrt ⟧ d, simp mul_self_sqrt) ∣₁),
-        λ a. obtain a λ p h. subst⁻¹ (x ≤◌) h le_self_add)
-
-pub from NnReal use star_ordered_ring as NnReal-star_ordered_ring
-
-instance pub self_adjoint_decompose_of_add_left_mono {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddGroup R⦄ ⦃lR : Lattice R⦄ ⦃almR : AddLeftMono R⦄
-    ⦃starR : Star R⦄
-    → SelfAdjointDecompose R
-self_adjoint_decompose_of_add_left_mono = SelfAdjointDecompose.intro λ a _.
-    ∣ (a ⁺, ∣ (a ⁻, (pos_part_nonneg a, (neg_part_nonneg a, sym (pos_part-sub-neg_part a)))) ∣₁) ∣₁

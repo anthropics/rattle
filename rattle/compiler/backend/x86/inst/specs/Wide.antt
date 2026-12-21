@@ -21,26 +21,3 @@ mod _ (sign : Sign) (n : ℕ) where
   low_half a b = toNat (slice (product a b) 0 n)
 
   unfoldable pub high_half : ℕ → ℕ → ℕ
-  high_half a b = toNat (slice (product a b) n n)
-
-  -- the product does not fit its low half
-  unfoldable pub spills : ℕ → ℕ → Bool
-  spills a b = Sign-overflows sign n (product a b)
-
-  abbrev pub quotient : Bits (n + n) → Bits n → Bits (2 * n + 1)
-  quotient a b =
-      negateIf (Sign-negative a sign != Sign-negative b sign)
-        (udiv (Sign-magnitude sign (2 * n + 1) a) (Sign-magnitude sign (2 * n + 1) b))
-
-  abbrev pub remainder : Bits (n + n) → Bits n → Bits (2 * n + 1)
-  remainder a b =
-      negateIf (Sign-negative a sign)
-        (umod (Sign-magnitude sign (2 * n + 1) a) (Sign-magnitude sign (2 * n + 1) b))
-
-  -- Quotient and remainder of hi:lo by d. There is none where the division faults.
-  unfoldable pub divided : (hi lo d : ℕ) → Option (ℕ × ℕ)
-  divided hi lo d =
-      let a = append (ofNat n hi) (ofNat n lo) in
-      let b = ofNat n d in
-      only_if (not (eqb (toNat b) 0 || Sign-overflows sign n (quotient a b)))
-        (toNat (zext n (quotient a b)), toNat (zext n (remainder a b)))

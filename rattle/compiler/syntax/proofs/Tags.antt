@@ -20,24 +20,3 @@ same_test x y = grind_qf
 rank_of_kind :
     (it : TokenKind) → contracts.token-TokenKind-impl-PartialEq-eq-steps.rank_of it ≡ tag_of_kind it
 rank_of_kind TokenKind.Identifier = refl
-rank_of_kind _ = refl
-
-pub same_kinds : (x y : TokenKind)
-    → contracts.token-TokenKind-impl-PartialEq-members.eq x y ≡ eqb (tag_of_kind x) (tag_of_kind y)
-same_kinds x y =
-    sym (contracts.token-TokenKind-impl-PartialEq-eq-steps.is_member x y)
-    ∙ bool_ends _
-    ∙ (λ i. is_eq (nat_cmp (rank_of_kind x i) (rank_of_kind y i)))
-    ∙ same_test _ _
-
-rank_of_form : (it : Form) → contracts.form-Form-impl-PartialEq-eq-steps.rank_of it ≡ tag_of_form it
-rank_of_form Form.Absent = refl
-rank_of_form _ = refl
-
-pub same_forms : (x y : Form)
-    → contracts.form-Form-impl-PartialEq-members.eq x y ≡ eqb (tag_of_form x) (tag_of_form y)
-same_forms x y =
-    sym (contracts.form-Form-impl-PartialEq-eq-steps.is_member x y)
-    ∙ bool_ends _
-    ∙ (λ i. is_eq (nat_cmp (rank_of_form x i) (rank_of_form y i)))
-    ∙ same_test _ _

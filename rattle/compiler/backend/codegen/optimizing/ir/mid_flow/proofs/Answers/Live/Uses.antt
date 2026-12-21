@@ -34,39 +34,3 @@ live-uses-note_lists-note_number-requires known =
     bridge.but known.element-live-lists-read.value (
       simp same_0 ((I.0, (P.0, P.1, I.3 P.0 P.1 P.2 P.3, P.3),
           rw (I.1.7, I.1.3)
-            (P.2.lists.numbers known.loop-k.k
-              (omega (known.loop-k-test.is, known.end_of-to.ensures.value.0)))),
-        refl))
-
-pub live-uses-note_lists-note_register-requires :
-    goal.live-uses-note_lists-note_register-requires-goal
-live-uses-note_lists-note_register-requires known =
-    let k-2-loop = known.loop-k-2.invariant in
-    let k-2-holds = k-2-loop.holds in
-    let same_0 = sym (
-      bridge.element_is known.loop-k-2.live.lists.written known.loop-k-2.k
-        known.element-live-lists-written.value (record { id = 0 })
-        known.element-live-lists-written.is) in
-    let P = known.requires.1 in
-    let I = (simp same_0 at (bridge.beside known.element-live-lists-written.value k-2-holds)).0 in
-    bridge.but known.element-live-lists-written.value (
-      simp same_0 ((I.0, (P.0, P.1, I.3 P.0 P.1 P.2 P.3, P.3,
-          rw I.1.7 (
-            P.2.lists.regs known.loop-k-2.k
-              (omega (known.loop-k-2-test.is, known.end_of-to.ensures.value.1))))),
-        refl))
-
-pub live-uses-note_number-returns : goal.live-uses-note_number-returns-goal
-live-uses-note_number-returns known = bridge.but known.args.live.new (
-    simp known.end-live ((known.requires.0, (refl, refl, refl, refl, refl, refl, refl, refl),
-        (simp known.end-live at (bridge.beside known.args.live.new known.note.ensures.value.0)).0,
-        λ f nb it low. record {
-          numbers = it.numbers;
-          lists = it.lists;
-          regs = it.regs;
-          uses =
-              ((simp known.end-live at
-                  (bridge.beside known.args.live.new known.note.ensures.value.1)).0)
-                nb _ it.uses low (omega (known.requires.2, it.numbers.1));
-        }),
-      refl))

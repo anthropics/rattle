@@ -23,28 +23,3 @@ impl Hypotheses {
     }
 
     /// The level at which the function in hand has its variable. Where none was bound for it, another binder stands there.
-    pub(crate) fn function(&self) -> Lvl {
-        self.told.0
-    }
-
-    /// Each hypothesis at any arguments, the longest application first, at a place of `depth` variables.
-    pub(crate) fn as_calls(&self, ts: &Terms, depth: u32) -> Vec<AsACall> {
-        let (_, over, pairs) = &self.told;
-        let here = |&(both, more): &AsACall| {
-            (
-                both.map(|t| crate::elab::termmap::shifted(ts, t, more, depth - over)),
-                more,
-            )
-        };
-        pairs.iter().map(here).collect()
-    }
-}
-
-/// `t` moved out of its `innermost` variables, if it names none of them.
-pub(crate) fn outside(ts: &Terms, t: TmId, innermost: u32) -> Option<TmId> {
-    let moved = ts.rebuild_free_vars(t, &mut |ts, _, i, bound| {
-        let i = i.checked_sub(innermost).ok_or(())?;
-        Ok::<_, ()>(ts.add(K::Var(Ix(i + bound))))
-    });
-    moved.ok()
-}

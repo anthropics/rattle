@@ -28,32 +28,3 @@ Fiber-cong-to_dc {A = A} {B = B} f {a₀ = a₀} {a₁ = a₁} q =
         | i = 0 ↦ k. rev {A = B} (λ k'. q k') k
         | i = 1 ↦ k. hcom 0 m (f a₁) [ k = 0 ↦ _. f a₁ | k = 1 ↦ _. f a₁ ]
       ])
-
-abbrev pub Fiber-cong {ℓ ℓ'} :
-    {A : Type ℓ}
-    → {B : Type ℓ'} → (f : A → B) → {a₀ : A} → {a₁ : A} → (q : ◌≡◌ {ℓ'} {A = B} (f a₀) (f a₁))
-    → ◌≡◌ {(ℓ + 1) ⊔ (ℓ' + 1)} {A = Type (ℓ ⊔ ℓ')}
-        (Fiber {ℓ, ℓ'} {A = ◌≡◌ {ℓ} {A = A} a₀ a₁} {B = ◌≡◌ {ℓ'} {A = B} (f a₀) (f a₁)}
-          (cong {ℓ, ℓ'} {A = A} {B = λ x. B} {x = a₀} {y = a₁} f)
-          q)
-        (◌≡◌ {ℓ ⊔ ℓ'} {A = Fiber {ℓ, ℓ'} {A = A} {B = B} f (f a₁)}
-          (a₀, q)
-          (a₁, refl {ℓ'} {A = B} {x = f a₁}))
-Fiber-cong {A = A} {B = B} f {a₀ = a₀} {a₁ = a₁} q =
-    ◌∙◌ {(ℓ + 1) ⊔ (ℓ' + 1)} {A = Type (ℓ ⊔ ℓ')}
-      {x = Fiber {ℓ, ℓ'} {A = ◌≡◌ {ℓ} {A = A} a₀ a₁} {B = ◌≡◌ {ℓ'} {A = B} (f a₀) (f a₁)}
-        (λ p i. f (p i)) (λ i. q i)}
-      {y = Fiber {ℓ, ℓ'} {A = ◌≡◌ {ℓ} {A = A} a₀ a₁} {B = ◌≡◌ {ℓ'} {A = B} (f a₀) (f a₁)}
-        (λ p i. f (p i))
-        (◌∙∙◌∙∙◌ {ℓ'} {A = B} {x = f a₀} {y = f a₁} {z = f a₁} {w = f a₁} (λ i. q i)
-          (refl {ℓ'} {A = B} {x = f a₁}) (sym {ℓ'} {A = B} {x = f a₁} {y = f a₁} (λ i'. f a₁)))}
-      {z = ◌≡◌ {ℓ ⊔ ℓ'} {A = (x : A) × ◌≡◌ {ℓ'} {A = B} (f x) (f a₁)} (a₀, λ i. q i)
-        (a₁, λ i. f a₁)}
-      (λ i.
-        Fiber {ℓ, ℓ'} {A = ◌≡◌ {ℓ} {A = A} a₀ a₁} {B = ◌≡◌ {ℓ'} {A = B} (f a₀) (f a₁)}
-          (λ p i. f (p i)) (Fiber-cong-to_dc {ℓ, ℓ'} {A = A} {B = B} f {a₀ = a₀} {a₁ = a₁} q i))
-      (λ i.
-        rev {A = Type (ℓ ⊔ ℓ')}
-          (λ k.
-            Fiber≡ {ℓ, ℓ'} {A = A} {B = B} {f = f} {b = f a₁} (a₀, λ i'. q i') (a₁, λ i'. f a₁) k)
-          i)

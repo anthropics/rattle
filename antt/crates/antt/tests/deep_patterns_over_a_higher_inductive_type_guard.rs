@@ -30,35 +30,3 @@ fn patterns_nested_deep_over_a_higher_inductive_type_take_little_memory() {
     let nest = |k: usize, bottom: &str| {
         let fields: String = (0..k).map(|i| format!(" a{i})")).collect();
         format!("{}{bottom}{fields}", "(s ".repeat(k))
-    };
-    let mut src = String::from(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata D : Type 0 where\n  d0 : D\n  d1 : D → D\n\ndata W : Type 0 where\n  wr : ℕ → W\n\ndata Z : Type 0 where\n  z : Z\n  s : Z → ℕ → Z\n  l : (i : 𝕀) → Z [ i = 0 ↦ z | i = 1 ↦ z ]\n\nabbrev u : Z → W → D → ℕ\n",
-    );
-    for bottom in ["z", "(l i)"] {
-        src += &format!("u {bottom} (wr m) d0 = zero\nu {bottom} (wr m) (d1 e) = zero\n");
-    }
-    for k in 1..DEPTH {
-        for bottom in ["z", "(l i)"] {
-            src += &format!("u {} w d = zero\n", nest(k, bottom));
-        }
-    }
-    src += &format!("u {} w d = zero\n", nest(DEPTH, "x"));
-    antt_terms::with_large_stack(move |stack| {
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_file_with(&src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let u = checked.decls.iter().find(|d| d.name == "u").expect("u");
-        assert!(u.errors.is_empty(), "{:?}", u.errors);
-    });
-    let Some(peak) = peak_memory() else {
-        println!("no /proc/self/status here: nothing measured");
-        return;
-    };
-    println!(
-        "patterns {DEPTH} deep over a higher inductive type: the process peaked at {peak} bytes"
-    );
-    assert!(
-        peak < 400 << 20,
-        "patterns {DEPTH} deep over a higher inductive type took the process to {peak} bytes, over the ceiling of 400 MiB: are records of sibling uniformity written out that the verdict does not read?"
-    );
-}

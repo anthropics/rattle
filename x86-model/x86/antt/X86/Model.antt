@@ -9,13 +9,3 @@ use X86.Cycle.{InstrSet}
 use X86.Init.{Nat}
 use X86.Isa.{isaWithin, x86Isa}
 use X86.Machine.Label.{Label}
-use X86.Machine.Machine.{X86Machine}
-use X86.Machine.Step.{machine}
-
--- The machine that runs every modelled instruction.
-abbrev pub x86 : {n : Nat} (cfg : Config n) → Lts (Label n) (X86Machine n)
-x86 cfg = machine x86Isa cfg
-
--- The machine that is stuck on encodings outside `subset`.
-abbrev pub x86Within : {n : Nat} (subset : InstrSet) (cfg : Config n) → Lts (Label n) (X86Machine n)
-x86Within subset cfg = machine (isaWithin subset) cfg

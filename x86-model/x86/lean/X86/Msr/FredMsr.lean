@@ -27,32 +27,3 @@ def ofIndex (index : Bits 32) : Option FredMsr :=
 def read (f : Fred) : FredMsr → Bits 64
   | config => f.config.toBits
   | stklvls => f.stklvls
-  | rsp level => f.rsp.get level
-  | ssp1 => f.ssp1
-  | ssp2 => f.ssp2
-  | ssp3 => f.ssp3
-
-def valid (c : CpuModel) (v : Bits 64) : FredMsr → Bool
-  | config => c.canonical v && (FredConfig.ofBits v).toBits == v
-  | stklvls => true
-  | rsp _ => c.canonical v && v.slice 0 6 == 0#6
-  | ssp1 | ssp2 | ssp3 => c.canonical v && v.slice 0 3 == 0#3
-
-def assign (v : Bits 64) (f : Fred) : FredMsr → Fred
-  | config => { f with config := .ofBits v }
-  | stklvls => { f with stklvls := v }
-  | rsp level => { f with rsp := f.rsp.set level v }
-  | ssp1 => { f with ssp1 := v }
-  | ssp2 => { f with ssp2 := v }
-  | ssp3 => { f with ssp3 := v }
-
-def write (reg : FredMsr) (v : Bits 64) : Sem Unit := do
-  stuckUnless (← quirk .fredDocumented)
-  gpIf (!reg.valid (← cpu) v)
-  modifyRegs (setFred fun f => reg.assign v f)
-
-def spec (reg : FredMsr) : MsrSpec :=
-  .serializing (·.has .fred) (fun r => pure (reg.read r.fred)) reg.write
-
-end FredMsr
-end X86.Insn

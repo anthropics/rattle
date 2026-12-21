@@ -15,19 +15,3 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
-
-double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
-
-quad : ℕ → ℕ
-unfolding double
-quad n = double (double n)
-
-abbrev both : (n : ℕ) → quad zero ≡ double zero
-unfolding double quad
-both zero = helper
-  where
-    helper : quad zero ≡ zero
-    helper = refl
-both (suc n) = let p : double zero ≡ zero = refl in p

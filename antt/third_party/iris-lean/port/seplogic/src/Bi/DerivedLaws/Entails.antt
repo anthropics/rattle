@@ -14,19 +14,3 @@ mod _ {u ℓ} {PROP : Type u} (𝔅 : BiClass {u, ℓ} PROP) where
 
   infix 20 ◌⊢◌
   from seplogic.Bi.Class.Laws 𝔅 use entails_trans as ◌⨾◌
-
-  infixl 15 ◌⨾◌
-  rfl' : {P : PROP} → P ⊢ P
-  rfl' {P} = entails_refl 𝔅 P
-
-  pub rfl : {P : PROP} → P ⊢ P
-  rfl = rfl'
-
-  pub refl : {P : PROP} → P ⊢ P
-  refl = rfl'
-
-  pub trans : {P Q R : PROP} → P ⊢ Q → Q ⊢ R → P ⊢ R
-  trans h1 h2 = h1 ⨾ h2
-
-  pub of_eq : {P Q : PROP} → P ≡ Q → P ⊢ Q
-  of_eq {P} {Q} h = subst (λ (X : PROP). P ⊢ X) h rfl'

@@ -14,19 +14,3 @@ record R : Set where
 
 -- like the binder of a record pattern
 r : R
-r = mk zero zero
-
-plus : ℕ → ℕ → ℕ
-plus zero m = m
-plus (suc n) m = suc (plus n m)
-
--- like the named hypothesis of f's where-helper, and of size's recursive field
-f′ : ℕ
-f′ = suc (suc (suc zero))
-
-hᴰ : ℕ → ℕ
-hᴰ n = suc (suc (suc n))
-
--- like the name of the 'let' that an applied pattern λ writes
-e : ℕ
-e = suc zero

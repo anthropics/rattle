@@ -25,29 +25,3 @@ data T : Type 0 where
   n2 : T → T
   sq : (t : T) (i : 𝕀) → T [ i = 0 ↦ n2 (n1 t) | i = 1 ↦ n2 (n1 t) ]
 
-abbrev add : ℕ → ℕ → ℕ
-add = λ x. λ y. suc x
-
-abbrev twice : (ℕ → ℕ) → ℕ → ℕ
-twice = λ f. λ x. f (f x)
-
-abbrev f : Seg → ℕ → ℕ
-f (pt n) = add n
-f (seg n i) = λ y. ?
-
-abbrev f' : Seg → ℕ → ℕ
-f' (pt n) = add n
-f' (seg n i) = λ y. {! zero !}
-
-abbrev Fam : S¹ → Type 0
-Fam = λ _. ℕ
-
-abbrev r : (x : S¹) → Fam x → ℕ → ℕ
-r base p = add p
-r (loop i) p = λ y. ?
-
-abbrev g : T → ℕ → ℕ
-g leaf = λ y. y
-g (n1 t) = twice (g t)
-g (n2 t) = λ y. g t y
-g (sq t i) = ?

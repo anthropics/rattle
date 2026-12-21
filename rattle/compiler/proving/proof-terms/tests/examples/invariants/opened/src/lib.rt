@@ -27,32 +27,3 @@ impl Counts {
         self.items[0]
     }
 }
-
-/// Nothing reads `stop`, but each sum needs its range.
-#[derive(Drop)]
-pub struct Span {
-    start: usize,
-    stop: usize,
-    ghost has_one: { start < stop },
-}
-
-impl Model for Span {
-    ghost Value = { ℕ };
-    ghost Span = { λ start _. start };
-}
-
-pub fn behind_a_mut(span: &mut Span) -> usize {
-    span.start + 1
-}
-
-pub fn in_an_element(spans: &mut [Span; 2]) -> usize {
-    spans[1].start + 1
-}
-
-pub fn in_a_local(both: (u8, Span)) -> usize {
-    both.1.start + 1
-}
-
-pub fn shared(all: &(Span, (Span, u8))) -> usize {
-    (all.0.start + 1) ^ (all.1.0.start + 1)
-}

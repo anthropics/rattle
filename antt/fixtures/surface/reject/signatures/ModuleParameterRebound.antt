@@ -10,15 +10,3 @@
 -- admitted.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-mod _ (A : Type 0) (op : A → A → A) where
-  abbrev twice : A → A
-  twice x = op x x
-
-  mod _ (op : A → A) where
-    abbrev thrice : A → A
-    thrice x = op (op (op x))
-
-  abbrev again : A → A
-  again x = twice (twice x)

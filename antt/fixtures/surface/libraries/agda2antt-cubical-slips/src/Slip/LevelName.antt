@@ -19,23 +19,3 @@ f j' A a = a
 abbrev pub f5 {j} : (A : (j' : Nat) → Fin j' → Type 0) → (B : Type j) → (x : B) → B
 f5 A B b = b
 
--- @generated g
-abbrev pub g {j} : (j' : Nat) → (A : Type j) → (x : A) → Nat
-g n A a = n
-
--- @generated g2
-abbrev pub g2 {j} : (n : Nat) → (A : Type j) → (x : A) → Nat
-g2 j' A a = j'
-
--- @generated use'
-abbrev pub use' : Nat
-use' = f {0} zero Nat (suc zero)
-
--- @generated use-g2
-abbrev pub use-g2 : ◌≡◌ {0} {A = Nat} (g2 {0} (suc zero) Nat zero) (suc zero)
-use-g2 = λ x. g2 {0} (suc zero) Nat zero
-
--- @generated use-it
-abbrev pub use-it : ◌≡◌ {0} {A = Nat} use' (suc zero)
-use-it = λ x. use'
-

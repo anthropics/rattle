@@ -32,36 +32,3 @@ macro_rules! follows_repetition {
     };
     ($($each:pat),+ | $last:pat) => {
         [$(stringify!($each)),+].len() + 1
-    };
-}
-
-// Each of these two says whether one `pat` took everything. They differ only in a rule that no call uses.
-macro_rules! bar_after_pattern {
-    ($whole:pat) => {
-        true
-    };
-    (; $unused:pat |) => {};
-    ($($token:tt)*) => {
-        false
-    };
-}
-
-macro_rules! bar_before_pattern {
-    ($whole:pat) => {
-        true
-    };
-    (; | $unused:pat) => {};
-    ($($token:tt)*) => {
-        false
-    };
-}
-
-fn main() {
-    assert!(separated!(2 | 3 | 5..=7) == 3);
-    assert!(separated!(Some(2 | 3) | None) == 2);
-    assert!(plain!(2 | 3) == 2);
-    assert!(opens_repetition!(2 | 3 | 5) == 3);
-    assert!(follows_repetition!(2 | 3) == 2);
-    assert!(!bar_after_pattern!(2 | 3));
-    assert!(bar_before_pattern!(2 | 3));
-}

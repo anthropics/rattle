@@ -29,33 +29,3 @@ impl Shape for A {
 }
 
 impl<'a, T: Shape> Shape for &'a T {
-    fn side(&self) -> u8 {
-        T::side(*self)
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct R<'a, 'b>(pub &'a &'b u8);
-
-impl<'a, 'b: 'a> Shape for R<'a, 'b> {
-    fn side(&self) -> u8 {
-        **self.0
-    }
-}
-
-#[derive(Drop)]
-pub struct M<'a>(pub &'a mut u8);
-
-impl Shape for M<'_> {
-    fn side(&self) -> u8 {
-        *self.0
-    }
-}
-
-pub fn run() -> u8 {
-    let mut x = 3;
-    let y = 3;
-    let r = &y;
-    let m = M(&mut x);
-    any(&&A) & any(&R(&r)) & any(&m) & m.area()
-}

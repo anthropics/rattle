@@ -31,35 +31,3 @@ def restore (write : Bits 32 → Bits 64 → Sem Unit) : Transfer := fun i => do
 
 def named (index : Bits 64) : Sem (Bits 32) := do
   gpIf (index &&& high32 != 0#64)
-  pure (Bits.zext 32 index)
-
-def prepare (t : Transfer) (i : Nat) : Sem (Sem Unit) := do
-  let index ← load 64 (← entry .rsi .read i)
-  maybe (void (named index))
-  let finish ← t i
-  pure do
-    finish (← named index)
-    setGpr .rcx ((← gpr .rcx).setBit i false)
-    commitProgress
-
-/-- The tables may be read ahead of the registers. -/
-def runAhead (t : Transfer) (ready : List (Sem Unit)) : List Nat → Sem Unit
-  | [] => Sem.forM id ready
-  | i :: rest => do
-    let waiting ← anyUpTo ready.length
-    Sem.forM id (ready.take (ready.length - waiting))
-    let next ← prepare t i
-    runAhead t (ready.drop (ready.length - waiting) ++ [next]) rest
-
-/-- An interrupt or trap may come after any entry. -/
-def run (t : Transfer) : Sem Unit := do
-  gpIf (((← gpr .rsi) ||| (← gpr .rdi)).slice 0 3 != 0#3)
-  let todo := (List.range 64).filter (← gpr .rcx).bit
-  let left ← anyUpTo (todo.length - 1)
-  runAhead t [] (todo.take (todo.length - left))
-  when (left != 0 || (!todo.isEmpty && (← anyBool))) do
-    maybe setResumeFlag
-    restart
-
-end MsrList
-end X86.Insn

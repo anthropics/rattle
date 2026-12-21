@@ -27,31 +27,3 @@ counts_from_zero limit old _ _ is_before is_next =
 
 pub starts_at_natural : (start end : ℕ) → (start ≤ start) × (start < start → start ≤ end)
 starts_at_natural _ _ = (omega, λ is_past. omega only is_past)
-
-pub counts_from_natural : (limit start old end new : ℕ)
-    → start ≤ old
-    → end < limit
-    → old < end
-    → new ≡ (old + 1) % limit
-    → (start ≤ new) × (start < new → new ≤ end)
-counts_from_natural limit _ old _ _ has_started fits is_before is_next =
-    let next_fits : old + 1 < limit = omega only (fits, is_before) in
-    let is_exact = is_next ∙ mod-eq_of_lt next_fits in
-    (omega only (is_exact, has_started), λ _. omega only (is_exact, is_before))
-
--- ---- From an integer
-
-pub starts_at_integer : (start end : ℤ) → (start ≤ℤ start) × (start <ℤ start → start ≤ℤ end)
-starts_at_integer _ _ = (grind integers, λ is_past. grind only (is_past, integers))
-
-pub counts_from_integer : (t : IntTy) (start old end new : ℤ)
-    → FitsIn t old
-    → start ≤ℤ old
-    → FitsIn t end
-    → old <ℤ end
-    → new ≡ wrap t (old +ℤ pos 1)
-    → (start ≤ℤ new) × (start <ℤ new → new ≤ℤ end)
-counts_from_integer t _ old _ _ (is_above, _) has_started (_, is_below) is_before is_next =
-    let fits : FitsIn t (old +ℤ pos 1) = (grind integers, grind integers) in
-    let is_exact = is_next ∙ from_bits-to_bits t _ (fits_if t _ fits) in
-    (grind only (is_exact, has_started, integers), λ _. grind only (is_exact, is_before, integers))

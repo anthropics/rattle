@@ -11,16 +11,3 @@ macro_rules! five {
 
 macro_rules! set {
     ($place:ident, $value:expr) => {
-        $place = $value;
-    };
-}
-
-#[allow(semicolon_in_expressions_from_macros)]
-fn main() {
-    let found;
-    match five!() {
-        5 => set!(found, true),
-        _ => set!(found, false),
-    }
-    assert!(found);
-}

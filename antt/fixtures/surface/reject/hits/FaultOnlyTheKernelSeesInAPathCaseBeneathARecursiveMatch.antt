@@ -22,26 +22,3 @@ abbrev Contr : (C : Type 0) → Type 0
 Contr C = (c : C) × ((x : C) → Path C x c)
 abbrev Eqv : (A B : Type 0) → Type 0
 Eqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))
-abbrev ign : ((A B : Type 0) (e : Eqv A B) (j : 𝕀) → A → B → V j A B e) → ℕ → ℕ
-ign p b = b
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-abbrev g : S¹ → ℕ → ℕ → ℕ
-g base zero zero = zero
-g base zero (suc m) = zero
-g base (suc n) zero = g base n zero
-g base (suc n) (suc m) = g base n (suc m)
-g (loop i) zero zero = ign (λ A B e j a b. vin j a (e.0 a)) zero
-g (loop i) zero (suc m) = zero
-g (loop i) (suc n) zero = g (loop i) n zero
-g (loop i) (suc n) (suc m) = g (loop i) n (suc m)
-abbrev f : S¹ → ℕ → ℕ → ℕ
-f base zero zero = zero
-f base zero (suc m) = zero
-f base (suc n) zero = f base n zero
-f base (suc n) (suc m) = f base n (suc m)
-f (loop i) zero zero = ign (λ A B e j a b. vin j a b) zero
-f (loop i) zero (suc m) = zero
-f (loop i) (suc n) zero = f (loop i) n zero
-f (loop i) (suc n) (suc m) = f (loop i) n (suc m)

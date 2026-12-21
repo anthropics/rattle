@@ -12,17 +12,3 @@ from agda2antt-slips.SelfImportedDep use self-a
 pub record R : Type 0 where
   pub a : ℕ
   pub b : ℕ
-
--- @generated g
-abbrev pub g : (x : ℕ) → R
-g y = record { a = self'-a ; b = self'-b }
-  where
-  self'-a : ℕ
-  self'-a = zero
-  self'-b : ℕ
-  self'-b = self-a
-
--- @generated g-it
-abbrev pub g-it : Base⋅.◌≡◌ {A = ℕ} (g zero).b (suc (suc zero))
-g-it = refl
-

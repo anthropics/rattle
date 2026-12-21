@@ -26,31 +26,3 @@ ledger_static = types.alloc-LEDGER-id
 abbrev pub heap_id : Id
 heap_id = of_static ledger_static
 
--- The members of `Global`.
-abbrev pub the_heap : HeapModel
-the_heap = static_heap ledger_static
-
-abbrev pub Rest {𝓁} : Name {𝓁}
-Rest = types.alloc-Ledger-name
-
-abbrev pub backing {𝓁} : Backing {𝓁}
-backing p size align = feither (ftruth (size ≡ 0)) (held p size align)
-
-abbrev pub ledger {𝓁} : Definition {𝓁}
-ledger = ledger_type ledger_static backing
-
--- What has to be alive to allocate or free.
-abbrev pub allocator_stage {𝓁} : ℕ
-allocator_stage = extern-Held-stage {𝓁}
-
-mod _ {𝓁} ⦃D : Declarations⦄ where
-  abbrev pub taken : (bytes : Pointer → ℕ → Formula {𝓁}) (size align : ℕ) → Pointer → List (Formula {𝓁})
-  taken bytes size align p = [ ftruth (IsSpan p size align), bytes p size, backing p size align ]
-
-  -- The right to give a block back to `Global`.
-  unfoldable pub block : Pointer → (size align : ℕ) → Formula {𝓁}
-  block p size align =
-      fgiven (0 < align × IsSpan p size align) (may_free Rest the_heap p size align)
-
-  unfoldable pub allocation : Name {𝓁} → Pointer → (count : ℕ) → Formula {𝓁}
-  allocation T p count = block p (count * size_of T) (align_of T)

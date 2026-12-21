@@ -16,21 +16,3 @@ const BYTES_A_CELL: usize = 5_120;
 fn a_cell_of_a_list_takes_under_five_kibibytes_of_stack() {
     let cells = STACK / BYTES_A_CELL;
     let list = "cons zero (".repeat(cells) + "nil" + &")".repeat(cells);
-    let src = format!(
-        "data ℕ : Type 0 where\n  zero : ℕ\n\ndata List (A : Type 0) : Type 0 where\n  nil : List A\n  cons : A → List A → List A\n\n\
-         w : List ℕ\nw = {list}\n"
-    );
-    let refused = std::thread::Builder::new()
-        .stack_size(STACK)
-        .spawn(move || {
-            let stack = antt_terms::StackBudget::at_thread_entry(STACK);
-            let checked = check_file_with(&src, CheckOptions::on(stack));
-            assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-            let w = (checked.decls.iter().find(|d| d.name == "w")).expect("the declaration");
-            w.errors.first().map(|e| e.kind.name())
-        })
-        .expect("a thread")
-        .join()
-        .expect("the check answers");
-    assert_eq!(refused, None, "one of the frames of a cell has grown");
-}

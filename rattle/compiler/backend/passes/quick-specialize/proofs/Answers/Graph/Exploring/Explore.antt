@@ -22,27 +22,3 @@ graph-exploring-explore-find_calls-requires-clause-unusable known = λ own liste
       same_found listed
         (found known.args.s.old.graph.records known.args.id known.item.ensures.value) in
     by_test own.is_usable
-      (λ usable. absurd (
-        grind_qf only ((held.records known.args.id own listed).was_explored usable, same,
-          known.if-not-is_explored.is)))
-      λ unusable. unusable
-
-pub graph-exploring-explore-returns-clause-goes :
-    goal.graph-exploring-explore-returns-clause-goes-goal
-graph-exploring-explore-returns-clause-goes known = elim known.if-not-is_explored.branch [
-  | inl way ↦ grind_qf
-  | inr way ↦
-      rw (ended_at known.args.s way.end-s, ended_at known.args.lender way.end-lender)
-        (record { at = λ _ held (is_open, _). (held, follows_itself _, (is_open, tt)) })
-]
-
-pub graph-exploring-explore-returns-clause-lends :
-    goal.graph-exploring-explore-returns-clause-lends-goal
-graph-exploring-explore-returns-clause-lends known = elim known.if-not-is_explored.branch [
-  | inl way ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr way ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-]

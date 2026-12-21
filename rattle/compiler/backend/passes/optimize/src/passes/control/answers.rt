@@ -25,29 +25,3 @@ fn ends_in_call(mut body: Body<'_>, local: Local) -> bool {
             Statement::Exit(_) => found,
             _ => false,
         };
-    }
-    found
-}
-
-/// Whether `rest` is such a return, for an arm of the first statement of `from`.
-pub fn is_answer(from: &Body<'_>, own: Shape, rest: &Body<'_>) -> bool {
-    if own.edges > MAX_EDGES || own.is_pinned {
-        return false;
-    }
-    let Some(Statement::Return(Operand::Copy(local))) = rest.clone().next() else {
-        return false;
-    };
-    match from.clone().next() {
-        Some(Statement::Cond(_, on_true, on_false)) => {
-            ends_in_call(on_true, local) || ends_in_call(on_false, local)
-        }
-        Some(Statement::Switch(_, mut arms, otherwise)) => {
-            let mut found = ends_in_call(otherwise, local);
-            while let Some(arm) = arms.next() {
-                found |= ends_in_call(arm.body, local);
-            }
-            found
-        }
-        _ => false,
-    }
-}

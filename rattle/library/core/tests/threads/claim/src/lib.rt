@@ -11,15 +11,3 @@ pub struct Contest(AtomicBool);
 unsafe impl Owns for Contest {
     ghost Value = { Unit };
     ghost decode = { λ _ _. tt };
-    ghost definition = { specs.definition Self-mir };
-}
-
-#[total]
-pub fn claim(contest: &Contest) -> bool
-    ensures* { specs.prize_if result-mir }
-{
-    match contest.0.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire) {
-        Ok(_) => true,
-        _ => false,
-    }
-}

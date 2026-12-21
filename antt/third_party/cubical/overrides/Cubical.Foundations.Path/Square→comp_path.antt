@@ -10,14 +10,3 @@ from cubical.Cubical.Foundations.Prelude use Square, ◌∙◌, comp_path_filler
 abbrev pub Square→comp_path {ℓ} :
     {A : Type ℓ}
     → {a : A} → (b : A) → (c : A) → {d : A} → (p : ◌≡◌ {ℓ} {A = A} a c) → (q : ◌≡◌ {ℓ} {A = A} b d)
-    → (r : ◌≡◌ {ℓ} {A = A} a b) → (s : ◌≡◌ {ℓ} {A = A} c d)
-    → (x : Square {ℓ} {A = A} {a₀₀ = a} {a₀₁ = b} r {a₁₀ = c} {a₁₁ = d} s p q)
-    → ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} a d}
-        (◌∙◌ {ℓ} {A = A} {x = a} {y = c} {z = d} p s)
-        (◌∙◌ {ℓ} {A = A} {x = a} {y = b} {z = d} r q)
-Square→comp_path {A = A} {a = a} b c {d = d} p q r s sq i j = hcom 0 1 (sq j i) [
-  | j = 0 ↦ k. hcom 0 i a [ k = 0 ↦ n. r n | k = 1 ↦ _. a ]
-  | j = 1 ↦ k. join {A = A} (λ n. s n) i k
-  | i = 0 ↦ k. comp_path_filler {ℓ} {A = A} {x = a} {y = c} {z = d} p s k j
-  | i = 1 ↦ k. comp_path_filler' {ℓ} {A = A} {x = a} {y = b} {z = d} r q k j
-]

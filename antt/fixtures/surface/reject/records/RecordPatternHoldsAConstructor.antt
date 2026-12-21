@@ -4,9 +4,3 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- docs/surface-syntax.md §2.2 "A record type with no name" (its pattern): after a `λ` nothing is matched that can fail, as in a tuple pattern.
 -- twin: accept/records/RecordPattern.antt; its `height`; broken: a constructor as a part
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-f : record { x : ℕ } → ℕ
-f = λ record { x = suc a }. a

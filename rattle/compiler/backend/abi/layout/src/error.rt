@@ -19,23 +19,3 @@ pub enum Error {
     /// It holds more than `max_held_types` types, or is made from more parts of witnesses than that.
     TooComplex,
     /// It depends on a generic parameter.
-    Open,
-    /// This type or impl wasn't found.
-    Missing(ItemId),
-}
-
-/// A type or impl that was needed and wasn't found.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Missing(pub ItemId);
-
-/// Forgets every reason but a missing item.
-#[inline]
-pub(crate) fn unless_missing<T: Copy>(outcome: Result<T, Error>) -> Result<Option<T>, Missing>
-    ensures { IfOk result (λ found. found ≡ result_ok outcome) }
-{
-    match outcome {
-        Ok(value) => Ok(Some(value)),
-        Err(Error::Missing(id)) => Err(Missing(id)),
-        Err(_) => Ok(None),
-    }
-}

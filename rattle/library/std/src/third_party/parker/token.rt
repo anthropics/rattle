@@ -24,29 +24,3 @@ impl Token {
 
     #[inline]
     pub(crate) fn unpark(&self) {
-        if self.0.swap(NOTIFIED, AcqRel) == PARKED {
-            futex::wake_all(&self.0);
-        }
-    }
-
-    #[inline]
-    #[partial]
-    pub(crate) fn park(&self)
-        panics_only_if { ⊥ }
-    {
-        if self.0.fetch_sub(1, AcqRel) == NOTIFIED {
-            return;
-        }
-        while self.0.compare_exchange(NOTIFIED, EMPTY, AcqRel, Acquire).is_err() {
-            futex::wait(&self.0, PARKED);
-        }
-    }
-
-    #[inline]
-    pub(crate) fn park_timeout(&self, timeout: Duration) {
-        if self.0.fetch_sub(1, AcqRel) != NOTIFIED {
-            futex::wait_at_most(&self.0, PARKED, timeout);
-            self.0.swap(EMPTY, AcqRel);
-        }
-    }
-}

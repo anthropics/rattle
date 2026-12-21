@@ -34,39 +34,3 @@ def Prog.mapClock {α : Type} (f : Nat → Nat) : Prog α → Prog α
   | t => t
 
 namespace Virt
-
-/-- Run `m` with the time-stamp counter seen through `f`. -/
-def withTsc (f : Bits 64 → Bits 64) (m : Sem Unit) : Sem Unit := fun c r =>
-  (m c r).mapClock fun time => (f (r.timeStamp time) - r.tscAdjust).toNat
-
-def faultsOf (passes : Req → Bool) (m : Sem Unit) : Sem Unit := do
-  lift ((← detach (scratch m)).faultsWhile passes)
-
-/-- The faults of an instruction that has no memory operand. -/
-def checksOf (i : Instr) : Sem Unit := faultsOf Req.isCheck i.dispatch
-
-structure PortUse where
-  port : Port
-  (input string repeated immediate : Bool)
-
-def Times.repeats : Times → Bool
-  | .once => false
-  | .counted => true
-
-def portUse : PortInstr → Sem PortUse
-  | .inPort size n => do pure ⟨⟨← Port.numbered n, size⟩, true, false, false, n.isSome⟩
-  | .outPort size n => do pure ⟨⟨← Port.numbered n, size⟩, false, false, false, n.isSome⟩
-  | .ins size _ times => do
-    pure ⟨⟨← Port.numbered none, size⟩, true, true, Times.repeats times, false⟩
-  | .outs size _ _ times => do
-    pure ⟨⟨← Port.numbered none, size⟩, false, true, Times.repeats times, false⟩
-
-def PortUse.numbers (u : PortUse) : List Nat := List.range' u.port.number.toNat u.port.bytes
-
-/-- The position of an MSR among ranges of 2000H numbers. -/
-def msrPlace (ranges : List Nat) (index : Bits 32) : Option Nat :=
-  (ranges.zipIdx.find? (·.1 / 0x2000 == index.toNat / 0x2000)).map
-    (0x2000 * ·.2 + index.toNat % 0x2000)
-
-end Virt
-end X86

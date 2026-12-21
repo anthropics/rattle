@@ -28,32 +28,3 @@ fn build(crates: &[&Bodies], fuel: u32, pool: &Pool) -> Built {
     let (mut units, mut hints) = (Vec::new(), Vec::new());
     for bodies in crates {
         units.push(unit_of(bodies));
-        for function in bodies.functions() {
-            hints.push((function.id, backend::hint_of(function)));
-        }
-    }
-    specializing::build(
-        &units,
-        &hints,
-        &[],
-        ItemId::root("app").child("main"),
-        objects::Policy::with_exposed(fuel),
-        CompilationConfig::default(),
-        codegen::runtime_config(),
-        pool,
-    )
-    .expect("an executable")
-}
-
-fn unit_of(bodies: &Bodies) -> Unit {
-    let (mut functions, mut declarations) = (Vec::new(), Vec::new());
-    for it in bodies.functions() {
-        if let Some(source) = &it.source {
-            functions.push(Named::new(it.id, it.name.clone(), source.function.clone()));
-        }
-    }
-    for it in bodies.declarations() {
-        declarations.push(Named::new(it.id, it.name.clone(), it.declaration.clone()));
-    }
-    Unit::new(functions, declarations)
-}

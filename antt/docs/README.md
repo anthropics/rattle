@@ -24,29 +24,3 @@ Everything longer is here, one topic per file.
 | `kernel/kan-data.md` | values and Kan operations of data types (CH Figs. 3–8), `fcoe`/`tcoe`/`fcom`, the unadopted deviations, why `fcoe` cannot reduce |
 | `kernel/indexed-families.md` | the indexed-families decision and its argument |
 | `kernel/hits.md` | higher inductive types per CH; set quotients and truncation by W-quotient and hub-and-spokes |
-| `kernel/lowering-contract.md` | what the kernel does not have; what the elaborator gets and must derive |
-| `kernel/interface.md` | of the old kernel: its crate's API, the error kinds, the shape of the textual core format |
-| `kernel/judge.md` | `antt-judge`, a kernel for finished terms: what it trusts, what each of its devices for cost promises, and which of them the plain build turns off |
-| `kernel/proved.md` | `antt-proved`, a kernel with a proof in Lean: what is proved, what is not, what it trusts, and how its Rust must be written |
-| `kernel/judge-rules.md` | from each id of the theory to the file and function of `antt-judge` that states it |
-| `kernel/wire.md` | the calls of `antt-judge`, and the bytes of a frame and of an answer |
-| `layout.md` | the folders, the gate and each command |
-| `what-accepted-says.md` | what a verdict says, and what the cache adds to the trusted base |
-| `soundness-record.md` | every wrong yes found, by layer, with dates; the nets that look for them; what is argued and not proved; the public record of Lean, Agda and Verus |
-| `soundness-ledger.md` | of the old kernel: invariants I1–I18, the areas in which checkers of this kind go wrong, what is outside published theorems |
-| `debug-only-checks.md` | every `debug_assert!` and `debug_assertions` in the crates, by file and item, and why it may stay; the rule; the gate compares the table with the code |
-| `elaborator/` | the elaborator's specification, one file per chapter (`README.md` indexes them): pipeline, lexing/layout/mixfix, scope checking, the bidirectional rules, metavariables, the compiler of matches (`matches/`, with its own numbering) and the derived definitions, the report and the formatter; these files are kept one sentence per line |
-| `elaborator/crates.md` | the crates of the elaborator: what each is and what it links |
-| `packaging.md` | libraries, imports and the build: the grammar of record of a file's header (`from a.b use c, d as e`, `mod B`, `pub`; built), who may name what, the tree of modules under `src/Lib.antt`, libraries under `<root>/src/`, the always-required project file, the per-file interface artifact the Bazel rules will need — what is built (one sentence per line, see `elaborator/`'s row) |
-| `listing.md` | the grammar of what `antt print X.oantt` writes: a checked module's items, the heads of the s-expression notation and the order of their parts, what has no listing; and how a name is spelled, in a listing and in core text alike ("Names") |
-| `core-checker.md` | `antt-core`, a checker with no elaborator: what it reads, what its exit status says and does not say, what it trusts |
-| `export-format.md` | what `crates/antt-export` writes for checkers outside AnTT: a session's stored items as bytes, with their digests |
-| `parallelism.md` | the parallelism and incrementality design (per-definition tasks; content-addressed traces) — direction, with what is built described as it is: the session arena, the steps toward elaborating out of file order, modules side by side on threads (`-j`) |
-| `tooling.md` | the editor tooling — what exists (`antt lsp` and `antt info` over the surface and core front ends: diagnostics, semantic tokens, go-to-definition, hover with types, formatting) and the requirements; reports as JSON; `antt interface`; and the formatter (one canonical output, ragged; built as `antt fmt`, specified in `elaborator/s7-report-and-formatter.md` §7.5) |
-| `native-extensions.md` | for whoever reads or writes a native extension (`nat`, `char`, `string`, or a new one): the contract as eleven numbered duties, what a breach of each costs, what AnTT checks, warns of and trusts; then a whole toy extension, the steps to write and register one, how ours are held to the contract, what is not shown; a test that is not published holds the toy to the page |
-| `printing-what-was-built.md` | the print of a module that a host built (`session::print_modules`, `antt_elab::print`): the call and what it leaves alone, what is promised of the bytes and what is not, where it reads back and where not yet, places, names, an author's bytes, what the tests hold |
-| `surface-syntax.md` | the surface language: examples, the rules that need words, and what is absent on purpose; its lexer, layout rule, parser, formatter, scope checker and editor front end are `crates/antt-elab` |
-| `../tools/sketch-sweep/README.md` | for whoever changes the elaborator, the compiler of matches or the unifier: a tool that makes each clause of the accept fixtures a hole in turn and compares the build before the change with the build with it, on verdicts, statuses, goals, obligations, internal errors and steps; a reminder, not a gate |
-| `../tools/long-mismatches/README.md` | for whoever changes how a refusal is worded, printed or cut: a tool that plants one small slip at a time in admitted texts, gets the refusal's two sides written out whole from a build whose caps are raised, and says whether the refusal shows the place where they differ; `again` and `compare` hold two builds to the same slips; what a first run gave; a measure, not a gate |
-| `../tools/limit-ladder/README.md` | for whoever changes what AnTT does at a limit, or what it tells of a declaration that rests on one that was not admitted: a tool that runs right texts under ladders of small limits and fails if one is called refused; its three controls; a standing check, not a gate |
-| `sources.md` | abbreviations, sources read and held |

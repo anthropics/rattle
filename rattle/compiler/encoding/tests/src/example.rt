@@ -31,36 +31,3 @@ impl Encode for Shape {
     }
 
     #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        match u8::decode(input)? {
-            0 => Ok(Shape::Point),
-            1 => Ok(Shape::Circle(u32::decode(input)?)),
-            // A range tells the proof that the tag is too large, where `_` wouldn't.
-            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
-        }
-    }
-}
-
-// It holds a `Name` and an `IdVec` because `String` and `Vec` don't implement `Encode`.
-#[derive(Drop)]
-pub struct Drawing {
-    pub title: Name,
-    pub shapes: IdVec<(), Shape>,
-}
-
-impl Encode for Drawing {
-    ghost format = { format_of_Drawing };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        self.title.encode(out);
-        self.shapes.encode(out);
-    }
-
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let title = Name::decode(input)?;
-        let shapes = IdVec::decode(input)?;
-        Ok(Drawing { title, shapes })
-    }
-}

@@ -34,39 +34,3 @@ def checkEndbranch : Sem Unit := do
     let admitted ← if r.cetControl.legIwEn then onLegacyPage else pure false
     raiseIf (!admitted) (.controlProtection .endbranch)
     persist (·.withTracker (if r.cetControl.suppressDis then .idle else .suppressed))
-    Sem.forM (fun rip => maybe (checkFetch rip)) [r.rip, r.addressWidth.wrap ((← regs).rip - 1#64)]
-
-/-- CR4.LASS reads the AC flag, which a transfer may change before or after this access. -/
-def locateShadow (la : Bits 64) (size : Nat) (kind : AccessKind) : Sem Loc := do
-  let r ← regs
-  let everSet := r.systemFlags.ac || (← startRegs).systemFlags.ac
-  let ac ← anyBoolIf (r.cr4.lass && everSet)
-  let privilege := if r.inUserMode then Privilege.user else .supervisor ac
-  whenShownIf .shadowAlignmentChecked (checksAlignment r && la.toNat % size != 0) do
-    whenShownIf .endBeforeAlignment (!Segmentation.canonicalRange r la size) (maybe gp)
-    alignmentFault
-  locateLinear r (r.addressWidth.wrap la) size ⟨kind, privilege, r.addressWidth⟩ gp
-
-def loadShadow (n : Nat) (la : Bits 64) : Sem (Bits n) := do
-  load n (← locateShadow la (n / 8) .shadowRead)
-
-def storeShadow {n : Nat} (la : Bits 64) (v : Bits n) : Sem Unit := do
-  store (← locateShadow la (n / 8) .shadowWrite) v
-
-def setSsp (ssp : Bits 64) : Sem Unit := modifyRegs fun r => { r with ssp := ssp }
-
-/-- Where no check catches a pointer that is too high, its upper half stays or is cleared. -/
-def mayNarrow (ssp : Bits 64) : Sem (Bits 64) := do
-  let low := (← regs).addressWidth.wrap ssp
-  if low == ssp then pure ssp else anyOf ssp [low]
-
-def narrowSsp : Sem Unit := do
-  let r ← regs
-  when r.shadowActive do setSsp (← mayNarrow r.ssp)
-
-def addSsp (delta : Bits 64) : Sem Unit := do
-  modifyRegs fun r =>
-    { r with ssp := r.ssp.splice 0 (Bits.zext r.addressWidth.size.bits (r.ssp + delta)) }
-  narrowSsp
-
-end X86.Sem

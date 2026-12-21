@@ -32,37 +32,3 @@ crowd-impl-Crowd-cast = record {
   loop-j = λ now.
       Updating (Settles now.guide) now.packets now.j-iterator
         (marked (λ _. false) now.args.rays.old) (marked now.stuck now.rays.old);
-}
-
-abbrev pub crowd-impl-Crowd-enter {𝓁} : given.crowd-impl-Crowd-enter-given {𝓁, _}
-crowd-impl-Crowd-enter = record {
-  loop-lane = λ now.
-      ((i : ℕ) → now.lane-iterator i ≡ true → i < 8)
-      × Enters now.guide now.k now.rays.now now.lane-iterator now.args.self.old now.self.old;
-}
-
-abbrev pub crowd-impl-Crowd-walk {𝓁} : given.crowd-impl-Crowd-walk-given {𝓁, _}
-crowd-impl-Crowd-walk = record {
-  loop-round = λ now. AllKeep now.guide now.args.self.old now.self.old;
-  loop-i = λ now. AllKeep now.guide now.args.self.old now.self.old;
-}
-
-pub record Reported (guide : Guide) (rays : Rays) (left : Set) (is_done : Bool) (t : Floats)
-    (things : List ℕ) (i : ℕ) : Type 1 where
-  pub known : get_or things i 0 ≤ length guide.things.now
-  pub idle : lt (rays.t i) far ≡ true → (t i ≡ rays.t i) × (left i ≡ false)
-  pub ends :
-      (rays.t i ≡ far) × (left i ≡ false) × (is_done ≡ true)
-      → EndsAt guide (course rays i) (t i) (get_or things i 0)
-
-abbrev pub crowd-impl-Crowd-leave {𝓁} : given.crowd-impl-Crowd-leave-given {𝓁, _}
-crowd-impl-Crowd-leave = record {
-  loop-lane = λ now.
-      ((i : ℕ) → now.lane-iterator i ≡ true → i < 8)
-      × ((i : ℕ)
-          → i < 8
-          → Reported now.guide now.rays.old now.lane-iterator now.is_done now.t now.things i);
-}
-
-abbrev pub crowd-impl-Turns-line_up {𝓁} : given.crowd-impl-Turns-line_up-given {𝓁, _}
-crowd-impl-Turns-line_up = record { loop-back = λ now. now.count ≤ 256; loop-i = λ _. Unit }

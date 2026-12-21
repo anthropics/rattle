@@ -22,26 +22,3 @@ fn t() {
     let mut k = || {
         n += 1;
         n
-    };
-    k();
-    say(k());
-    let mut l = L(6);
-    let mut m = move || {
-        l = L(7);
-    };
-    m();
-    let d: &dyn Fn(u32) -> u32 = &|x| x + n;
-    say(d(1));
-    let e = E::A(L(11), L(12));
-    let z = || {
-        if let E::A(_, q) = e {
-            end();
-        }
-    };
-    z();
-    end();
-}
-fn main() -> u8 {
-    t();
-    0
-}

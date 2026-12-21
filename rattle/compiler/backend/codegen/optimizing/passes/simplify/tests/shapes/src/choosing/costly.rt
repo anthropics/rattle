@@ -29,33 +29,3 @@ fn chosen(f: &mut Func, steps: u32, divides: bool) {
             let (op, s, lhs, rhs) = (DivOp::Div, Size::S64, reg(long), reg(by));
             build::push(
                 f,
-                Inst::Div {
-                    op,
-                    s,
-                    dst,
-                    lhs,
-                    rhs,
-                },
-            );
-        } else {
-            bin(f, BinOp::MulHigh, dst, reg(long), reg(by));
-        }
-        bin(f, BinOp::Xor, next, reg(dst), reg(key));
-        long = next;
-    }
-    let (dst, test) = (local(f), words(Cond::Eq, key, imm(0)));
-    let (yes, no) = (reg(short), reg(long));
-    build::push(f, Inst::Select { test, dst, yes, no });
-    give(f, entry, reg(dst));
-}
-
-pub fn cases(r: &mut Run) {
-    chosen(&mut r.f, 3, true);
-    let f = r.simplified(false);
-    assert!(branches(f) == 1 && selects(f) == 0);
-    for (steps, divides) in [(2, true), (12, false)] {
-        chosen(&mut r.f, steps, divides);
-        let f = r.simplified(false);
-        assert!(branches(f) == 0 && selects(f) == 1);
-    }
-}

@@ -14,18 +14,3 @@ impl Kernel for Judge<antt_judge::Kernel> {
         Box::new(Judge(self.0.connect()))
     }
 }
-
-impl Door for Judge<antt_judge::Door> {
-    fn exchange(&mut self, frame: &[u8], floor: usize, answer: &mut Vec<u8>) -> bool {
-        self.0.exchange(frame, floor, answer)
-    }
-}
-
-/// What a trust report names as having decided.
-pub type Decides = Client<Judge<antt_judge::Kernel>>;
-
-/// `fresh`, which holds the prelude alone, with the judge behind it.
-pub fn judged(fresh: Globals) -> Globals {
-    let client = Decides::of(Box::new(Judge(antt_judge::Kernel::open())));
-    fresh.before(TrustedAdmission::granted_by_the_user(), client)
-}

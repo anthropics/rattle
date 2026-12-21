@@ -11,15 +11,3 @@ from std.Bool use false
 from std.Option use none, some
 from std.Path use refl, ◌≡◌
 
-abbrev claim : Claim {0, 0}
-claim = record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 0;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
-}
-
-its_claim : (inputs : Inputs) → main-guarantee inputs ≡ claim
-its_claim _ = refl

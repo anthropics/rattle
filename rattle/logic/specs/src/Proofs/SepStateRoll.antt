@@ -23,28 +23,3 @@ mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
   if_counted counted q = cond counted (variable M.running 0 q tt) emp
 
   pub running_objective : (q : Share) → Objective (running q)
-  unfolding running
-  running_objective q = elim M.joins_all as (λ b. Objective (if_counted b q)) [
-    | true ↦ variable_objective _ _ _ _
-    | false ↦ emp_objective
-  ]
-
-  pub enrolled_objective : (t : ThreadId) → Objective (enrolled t)
-  unfolding enrolled
-  enrolled_objective t = variable_objective _ _ _ _
-
-  slot_objective : (t : ThreadId) (s : Stake) → Objective (slot t s)
-  slot_objective t vacant = enrolled_objective t
-  slot_objective t (held p) = running_objective p
-  slot_objective t released = reached_objective (is_leaving t)
-
-  pub roll_objective : Objective roll
-  unfolding roll supply
-  roll_objective =
-      both_objective
-        (exists_objective λ stakes. both_objective (M.stakes.objective _) (
-          exists_objective λ z.
-            both_objective (each_objective z.0 _ λ t. slot_objective t (stakes t))
-              (M.receipts.objective _)))
-        (or_objective (exists_objective λ _. variable_objective _ _ _ _)
-          (both_objective (reached_objective are_joined) (running_objective whole)))

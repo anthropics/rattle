@@ -15,19 +15,3 @@ pub struct Stamp {
     links: u64,
     size: u64,
     seconds: i64,
-    nanoseconds: i64,
-}
-
-impl Stamp {
-    #[never_panics]
-    pub fn of(file: io::Result<Metadata>) -> Option<Stamp> {
-        let file = file.ok()?;
-        Some(Stamp {
-            inode: file.ino(),
-            links: file.nlink(),
-            size: file.size(),
-            seconds: file.mtime(),
-            nanoseconds: file.mtime_nsec(),
-        })
-    }
-}

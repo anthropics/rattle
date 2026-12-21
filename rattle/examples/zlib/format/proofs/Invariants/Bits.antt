@@ -15,19 +15,3 @@ bits-impl-Bits-a-number = record {
   loop-place = λ now.
       (now.place ≤ now.args.k)
       × (now.number < 2 ^ now.place)
-      × ((number (now.args.k - now.place) >>= λ high. pure (high * 2 ^ now.place + now.number))
-            now.self.old
-          ≡ number now.args.k now.args.self.old);
-}
-
-abbrev pub bits-impl-Bits-a-expect : given.bits-impl-Bits-a-expect-given
-bits-impl-Bits-a-expect = record {
-  loop-bit =
-      λ now. expect now.bit-iterator now.self.old ≡ expect now.args.word.now now.args.self.old;
-}
-
-abbrev pub bits-msb : given.bits-msb-given
-bits-msb = record {
-  loop-k = λ now. (now.k ≤ 16) × (now.bits ++ msb now.k now.v ≡ msb now.args.k now.v);
-  loop-k-measure = λ now. now.k;
-}

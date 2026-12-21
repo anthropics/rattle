@@ -17,21 +17,3 @@ error: only a `const fn` can be called here, and no thread local can be used
    |                                                ^^^^^^^^
 
 error: computing this constant panics or allocates, in `app::small`, called from `app::count_up`
-  --> constants.rs:38:1
-   |
-38 | const FAILS_BELOW: u8 = count_up(0);
-   | ^
-
-error: computing this constant panics or allocates
-  --> constants.rs:17:1
-   |
-17 | const _: () = assert!(doubled(2) == 5);
-   | ^
-
-error: a constant can't depend on a generic parameter, except to forward a bound's constant, or its impl's const parameter (a `usize` in a trait's impl)
-  --> constants.rs:26:32
-   |
-26 |     const COUNT: usize = [0u8; T::COUNT].len();
-   |                                ^^^^^^^^
-
-found 6 errors

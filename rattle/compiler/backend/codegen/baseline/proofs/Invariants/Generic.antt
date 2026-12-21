@@ -18,22 +18,3 @@ from std.List use map
 
 abbrev pub generic-impl-Codegen-a-expect_terms : goal.generic-impl-Codegen-a-expect_terms-given {0}
 generic-impl-Codegen-a-expect_terms = record {
-  loop-arguments = λ now.
-      (plan : Plan)
-      → Agrees plan now.self.now
-      → Each (IsInScope plan) (map generic_arg_of now.arguments)
-      → Each (IsInScope plan) (map generic_arg_of now.args.arguments);
-}
-
-abbrev pub generic-impl-Codegen-a-store_tables : goal.generic-impl-Codegen-a-store_tables-given {0}
-generic-impl-Codegen-a-store_tables = record {
-  loop-argument = λ now. record {
-    near : now.depth ≤ MAX_OFFSET;
-    emits :
-        (last : Codegen)
-        → Emits now.self.old last
-            (λ plan. StoreTables plan now.depth (map generic_arg_of now.argument-iterator))
-        → Emits now.args.self.old last
-            λ plan. StoreTables plan now.args.depth (map generic_arg_of now.args.arguments);
-  };
-}

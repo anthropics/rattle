@@ -20,24 +20,3 @@ impl Drop for Wide {
 fn boxes() -> [Box<dyn Debug>; 4] {
     [
         Box::new(()),
-        Box::new([1u8, 2, 3]),
-        Box::new(String::from("text")),
-        Box::new(Wide(4)),
-    ]
-}
-
-fn main() {
-    for boxed in boxes() {
-        let counted: Rc<dyn Debug> = boxed.into();
-        let (other, weak) = (counted.clone(), Rc::downgrade(&counted));
-        drop(counted);
-        println!("{other:?} {} {}", Rc::strong_count(&other), Rc::weak_count(&other));
-        drop(other);
-        println!("{:?}", weak.upgrade());
-    }
-
-    for boxed in boxes() {
-        let mut shared: Arc<dyn Debug> = Arc::from(boxed);
-        println!("{:?}", Arc::get_mut(&mut shared));
-    }
-}

@@ -18,23 +18,3 @@ sweep-values-impl-Values-cell_of = record {
   loop-rest = λ now. Unit {0};
   loop-rest-measure = λ now. now.rest;
 }
-
-abbrev pub sweep-values-impl-Values-holders : goal.sweep-values-impl-Values-holders-given {0}
-sweep-values-impl-Values-holders = record {
-  loop-rest = λ now. Unit {0};
-  loop-rest-measure = λ now. now.rest;
-}
-
-abbrev pub sweep-values-impl-Values-write_all : goal.sweep-values-impl-Values-write_all-given {0}
-sweep-values-impl-Values-write_all = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub sweep-values-lists : goal.sweep-values-lists-given {0}
-sweep-values-lists = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}

@@ -15,19 +15,3 @@ impl Ord for Odd {
     }
 }
 
-fn has<K: PartialOrd>(range: impl RangeBounds<K>, key: K) -> bool {
-    range.contains(&key)
-}
-
-fn main() {
-    let mut numbers = vec![2u8, 1, 3];
-    numbers.sort_by_cached_key(|it| Odd(*it));
-    assert!(numbers == [1, 2, 3]);
-
-    let mut odds = [Odd(2), Odd(1), Odd(3)];
-    assert!(*odds.select_nth_unstable(0).1 == Odd(1));
-
-    assert!(min_by_key(1, 2, |it| Odd(*it)) == 1);
-    assert!(max_by_key(1, 2, |it| Odd(*it)) == 2);
-    assert!(has(Odd(1)..Odd(3), Odd(2)));
-}

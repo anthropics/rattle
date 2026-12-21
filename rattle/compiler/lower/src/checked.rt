@@ -35,39 +35,3 @@ pub(crate) fn exchange<T: Drop>(entries: &mut Vec<T>, index: usize, entry: T) ->
 pub(crate) fn before<T>(entries: &[T], index: usize) -> &[T]
     requires { index ≤ length entries.now }
     ensures in_range { index ≤ length entries.now }
-    ensures value { result.now ≡ take index entries.now }
-{
-    &entries[..index]
-}
-
-#[inline]
-pub(crate) fn after<T>(entries: &[T], count: usize) -> &[T]
-    requires { count ≤ length entries.now }
-    ensures in_range { count ≤ length entries.now }
-    ensures value { result.now ≡ drop count entries.now }
-{
-    &entries[count..]
-}
-
-pub(crate) fn append<T: Copy>(entries: &mut Vec<T>, more: &[T])
-    ensures { entries.new ≡ entries.old ++ more.now }
-{
-    for entry in more {
-        entries.push(*entry);
-    }
-}
-
-#[inline]
-pub(crate) fn plus(left: u32, right: u32) -> u32
-    requires { left + right ≤ 4294967295 }
-    ensures { result ≡ left + right }
-{
-    left + right
-}
-
-#[inline]
-pub(crate) fn to_u32(count: usize) -> u32
-    ensures { result ≡ count }
-{
-    base::checked::to_u32(count)
-}

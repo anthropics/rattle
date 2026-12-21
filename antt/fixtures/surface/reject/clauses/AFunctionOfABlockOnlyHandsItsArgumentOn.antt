@@ -7,12 +7,3 @@
 -- `g` matches nothing, calls the block and is called by it, so that it can stand neither before the block nor after it as things are (matches §11.9.2, 3).
 -- twin: accept/clauses/EachFunctionOfABlockRecursesOnOneOfItsArgumentsTwin.antt; its `g-w`; broken: `f-w` calls `g-w`, which stands in the block
 data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-abbrev mutual
-  f : ℕ → ℕ
-  f zero    = zero
-  f (suc n) = g n
-  g : ℕ → ℕ
-  g n = f n

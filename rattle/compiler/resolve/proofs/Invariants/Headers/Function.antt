@@ -25,29 +25,3 @@ headers-function-binds_only_a_level = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
-  loop-index-2 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-2-at. Unit;
-}
-
-abbrev pub headers-function-declare_parameters : headers-function-declare_parameters-given {0}
-headers-function-declare_parameters = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.types-initial.old.table now.types.old.table
-          × IsOver (items_of now.scope-initial.old) now.scope.old now.types.old
-          × HasSubjects now.types.old.table now.bounds;
-}
-
-abbrev pub headers-function-parameters : headers-function-parameters-given {0}
-headers-function-parameters = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.types-initial.old.table now.types.old.table
-          × IsOver (items_of now.scope-initial.old) now.scope.old now.types.old
-          × HasAll now.types.old.table now.inputs.terms;
-}

@@ -31,36 +31,3 @@ twice n = add n n
 
 abbrev big : ℕ
 big = twice (twice (twice (twice (twice (twice (twice (twice (twice (suc zero)))))))))
-
-abbrev pair : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ × ℕ
-pair a _ _ _ _ _ _ _ b = (a, b)
-
-{}{}data V (n : ℕ) : Type 0 where
-  v : V n
-
-axiom P : ℕ → ℕ → Type 0
-axiom id : {{A : Type 0}} → A → A
-axiom take : {{d : ℕ}} (a : ℕ) → ℕ → {} → V d → ℕ
-
-t : (a c d : ℕ) → {} → V d → ℕ
-t a c d p w = take a (id a) p w
-",
-        dear("f", "y"),
-        dear("g", "(suc y)"),
-        of("d"),
-        of("c")
-    );
-    antt_terms::with_large_stack(move |stack| {
-        let checked = antt_elab::session::check_file(&text, stack);
-        let t = checked.decls.iter().find(|d| d.name == "t").expect("t");
-        assert_eq!(t.status, antt_elab::session::Status::Admitted, "{t:?}");
-        t.steps.elaboration
-    })
-}
-
-/// From 54 arguments on, the allowance of decisions in place runs out inside the walk of `pair`'s.
-#[test]
-fn the_cost_does_not_jump_where_the_allowance_runs_out() {
-    let all: Vec<u64> = (40..70).map(steps).collect();
-    assert!(all.iter().all(|&n| n < 3 * all[0]), "{all:?}");
-}

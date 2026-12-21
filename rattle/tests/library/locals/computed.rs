@@ -26,31 +26,3 @@ struct Parts {
 }
 
 struct Step(fn(u8) -> u8);
-
-static COUNT: AtomicU8 = AtomicU8::new(4);
-
-thread_local! {
-    static PLAIN: usize = const { sign(0.0) };
-    static IN_CELL: Cell<usize> = const { Cell::new(sign(0.0)) };
-    static PARTS: Parts = const {
-        Parts {
-            next: Cell::new(sign(0.0) + 1),
-            empty: RefCell::new(Vec::new()),
-            bits: [Cell::new(0), Cell::new(nan(0.0).to_bits())],
-        }
-    };
-    static UNTAKEN: Cell<u8> = const { Cell::new(if sign(1.0) == 1 { at(2) } else { at(1) }) };
-    static SKIPPED: Cell<bool> = const { Cell::new(false && at(2) == 0) };
-    static STEP: RefCell<Step> = const { RefCell::new(Step(|it| it + 1)) };
-    static SHARED: (&'static AtomicU8, u8) = const { (&COUNT, 5) };
-    static SHOWN: &'static dyn Debug = const { &6 };
-}
-
-fn main() {
-    let table = [7];
-    println!("{} {}", PLAIN.with(|it| table[*it]), table[IN_CELL.get()]);
-    PARTS.with(|it| println!("{} {} {:x}", it.next.get(), it.empty.borrow().len(), it.bits[1].get()));
-    println!("{} {}", UNTAKEN.get(), SKIPPED.get());
-    println!("{}", STEP.with_borrow(|step| step.0(2)));
-    println!("{} {:?}", SHARED.with(|it| it.0.load(Ordering::Relaxed)), SHOWN.with(|it| *it));
-}

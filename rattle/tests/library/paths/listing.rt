@@ -14,19 +14,3 @@ fn removed_while_listed() -> io::Result<()> {
 }
 
 fn replaced_while_listed() -> io::Result<()> {
-    fs::create_dir("logs")?;
-    fs::write("logs/today", "1")?;
-    let entry = fs::read_dir("logs")?.next().unwrap()?;
-
-    fs::rename("logs", "old")?;
-    fs::create_dir("logs")?;
-    fs::write("logs/today", "22222")?;
-    println!("{entry:?} {}", entry.metadata()?.len());
-    Ok(())
-}
-
-fn main() -> io::Result<()> {
-    env::set_current_dir(env::args().nth(1).unwrap())?;
-    removed_while_listed()?;
-    replaced_while_listed()
-}

@@ -22,26 +22,3 @@ record W (n : ℕ) : Set where
     ok  : val ≡ val
 
 w0 : (n : ℕ) → W n
-w0 n = mkW zero refl
-
-wS : (n : ℕ) → W n → W (suc n)
-wS n w = mkW (suc (W.val w)) refl
-
-data V : ∀ {n} → W n → W n → Set where
-  v-bot : ∀ {n} {x : W n} → V (w0 n) x
-  v-suc : ∀ {n} {a b : W n} → V a b → V (wS n a) (wS n b)
-
-fold : ∀ {n} (m a : W n) → V m a → ℕ
-fold .(w0 _) a v-bot = W.val a
-fold .(wS n a) .(wS n b) (v-suc {n} {a} {b} h) = suc (fold a b h)
-
-fold-is : fold (wS zero (w0 zero)) (wS zero (w0 zero)) (v-suc {zero} {w0 zero} {w0 zero} v-bot) ≡ suc zero
-fold-is = refl
-
--- the same with nothing written at the index positions
-fold′ : ∀ {n} (m a : W n) → V m a → ℕ
-fold′ _ a v-bot = W.val a
-fold′ _ _ (v-suc h) = suc (fold′ _ _ h)
-
-fold′-is : fold′ (wS zero (w0 zero)) (wS zero (w0 zero)) (v-suc {zero} {w0 zero} {w0 zero} v-bot) ≡ suc zero
-fold′-is = refl

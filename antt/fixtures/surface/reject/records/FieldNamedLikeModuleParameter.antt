@@ -9,14 +9,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-mod _ (A : Type 0) (◌·◌ : A → A → A) where
-  infixl 7 ◌·◌
-
-  abbrev square : A → A
-  square x = x · x
-
-  pub record Magma : Type 0 where
-    infixr 6 ◌·◌
-    pub ◌·◌ : A → A → A
-    pub comm : (x y : A) → Id A (x · y) (y · x)

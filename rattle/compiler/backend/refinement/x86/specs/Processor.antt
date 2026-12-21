@@ -24,28 +24,3 @@ pub record Abi : Type 1 where
       → Encoding
       → (is_private : ℕ → Bool) → Routine
       → List Value
-      → Cpu Registers
-      → Type 0
-  pub Returns :
-      Setting → Encoding → Routine → List Value → Cpu Registers → Value → Cpu Registers → Type 0
-  pub frame_top : Setting → Routine → List Value → Cpu Registers → ℕ
-  pub is_lent : Setting → Routine → List Value → Cpu Registers → ℕ → Bool
-  pub cache : Program → Image → Cache Tables
-
-abbrev pub x86 : Host → Abi → Processor
-x86 host abi = record {
-  Registers = Registers;
-  program_counter = λ registers. toNat registers.rip;
-  MayRun = MayRun host;
-  Step = Step host;
-  Passes = abi.Passes;
-  Returns = abi.Returns;
-  frame_top = abi.frame_top;
-  is_lent = abi.is_lent;
-  Tables = abi.Tables;
-  cache = abi.cache;
-}
-
--- A general register, by its number in an instruction's encoding.
-abbrev pub register : Cpu Registers → (number : ℕ) → ℕ
-register cpu number = toNat (Table.get cpu.registers.gpr (Gpr-ofNumber number))

@@ -16,20 +16,3 @@ data Unit : Type 0 where
 
 before : Unit
 before = tt
-
-deep : (y : ℕ) → let cN : Type 1 = (N : Type 0) → (N → N) → N → N in
- let cmul : cN → cN → cN = λ a b N s z. a N (b N s) z in
- let c2 : cN = λ N s z. s (s z) in
- let c3 : cN = λ N s z. s (s (s z)) in
- let c5 : cN = λ N s z. s (s (s (s (s z)))) in
- let c10 : cN = cmul c2 c5 in
- let c100 : cN = cmul c10 c10 in
- let c1k : cN = cmul c10 c100 in
- let c3k : cN = cmul c3 c1k in
- let s : ℕ → ℕ = λ x. hcom 0 1 ℕ [] x in
- let v : ℕ = c3k ℕ s y in
- ((px : elim ℕ {1} (λ _. Type 0) Unit (λ _ _. Unit) v) → elim ℕ {1} (λ _. Type 0) Unit (λ _ _. Unit) v)
-deep = λ y px. px
-
-after : Unit
-after = tt

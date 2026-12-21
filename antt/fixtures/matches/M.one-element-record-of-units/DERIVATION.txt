@@ -19,23 +19,3 @@ split x { d u k ↦ [q : One element] ↦ leaf k }
 
 **5.2, the case of `d : (u : U2) (k : ℕ) → D u`.**
 - The state is `w , u , k , q : Id U2 u w , b' : ℕ ⊢ ℕ`.
-- The fields u and k are unsolved. There is no hypothesis and no cube.
-- q has the place (1), which is bare because it holds the field u.
-- The method binds `λ q b'` after the fields `d u k`.
-
-**q in hand, with the steps asked in 7.0's order.**
-- **One element (7.1) is asked first.**
-  - Guard: T = U2 has a record type as its head form, so it is no data type and no universe. It has one element, because both fields `l` and `r` are at ⊤, and two fresh variables of U2 convert by η. Neither side is read. The guard says yes, so this step acts.
-  - Record (7.2) would also say yes, since U2 is a record with n = 2. Field (7.5) would also say yes, since the place is bare and u is unsolved. Neither is asked.
-- The variable in hand is q.
-- Nothing is left out. One element leaves out no block and no Σ°.
-- Nothing stays, so the premise on what stays is empty.
-- Ξ = b'.
-- The term, at `Π Ξ. G` and applied to Ξ, is:
-  `J U2 u (λ _ q'. (b'' : ℕ) → ℕ) (λ b''. rest) w q b'`
-- The generalized endpoint is bound and never named. G and Ξ do not name q either, so q' is unused.
-- State afterward: q leaves Δ and everything goes through `[refl/q]`. **No variable is solved**, so u remains an unsolved field of the case. The state is `w , u , k , b'' ⊢ ℕ`, with Ξ standing last.
-
-**9.7, leaf.** No equation stands. The one clause is `f w (d u k) b = k`, and the slots hold w, `d u k` and b''. So rest = `k`.
-
-**The clause by refl.** `d u k : D u` stands at `D w` because u ≡ w at U2. The elimination computes to the method at `u k refl b`. There `refl : Id U2 u w`, J computes to `(λ b''. k) b`, and that is `k`.

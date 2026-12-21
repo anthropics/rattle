@@ -14,19 +14,3 @@ fn decode_each(mut streams: &[u8]) -> Vec<u8> {
             Some(out) => {
                 answers.extend_from_slice(&(out.len() as u32).to_le_bytes());
                 answers.extend_from_slice(&out);
-            }
-            None => answers.extend_from_slice(&[0xFF; 4]),
-        }
-        streams = more;
-    }
-    answers
-}
-
-fn main() -> u8
-    always io { ⊤ }
-{
-    let Some(streams) = cli::read_input() else {
-        return cli::CALL_FAILED
-    };
-    cli::write_output(&decode_each(&streams))
-}

@@ -16,20 +16,3 @@ fn show(bytes: &[u8]) {
 }
 
 fn refusal(bytes: &[u8]) -> FromVecWithNulError {
-    CString::from_vec_with_nul(bytes.to_vec()).unwrap_err()
-}
-
-fn main() {
-    show(b"oak\0");
-    show(b"\0");
-    show(b"\xff\0");
-
-    show(b"");
-    show(b"oak");
-    show(b"o\0k");
-    show(b"o\0k\0");
-    show(b"\0\0");
-
-    let error = refusal(b"oak");
-    println!("{} {}", error == error.clone(), error == refusal(b"elm"));
-}

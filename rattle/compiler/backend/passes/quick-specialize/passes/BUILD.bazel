@@ -10,15 +10,3 @@ rattle_library(
     const_eval = True,
     logic = "//compiler:logic",
     threads = 4,
-    deps = [
-        "//compiler/backend/passes/quick-specialize/rules:specializer_rules",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "specializer_passes_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":specializer_passes",
-)

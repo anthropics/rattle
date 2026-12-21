@@ -16,20 +16,3 @@ pub fn sleep(duration: Duration) {
     if try_sleep(duration).is_err() {
         abort();
     }
-}
-
-/// Like `sleep`, but a refusal is an error.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn try_sleep(duration: Duration) -> io::Result<()> {
-    let mut left = encoded(duration.as_secs(), duration.subsec_nanos());
-    loop {
-        let asked = left;
-        let answer = linux::nanosleep(Some(&asked), Some(&mut left));
-        if answer != INTERRUPTED {
-            checked(answer)?;
-            return Ok(());
-        }
-    }
-}

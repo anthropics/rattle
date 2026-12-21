@@ -19,24 +19,3 @@ from mathlib.Prelude.Basic use
     Set, Set-Elem-sort, Set-Unwrap-cast, Set-has_inter, Set-has_membership, Set-wrap-cast,
     ULift-coded
 from mathlib.Prelude.Topology use
-    Prod-topological_space, PseudoEMetricSpace-to_uniform_space,
-    PseudoMetricSpace-to_pseudo_emetric_space, Real-pseudo_metric_space, Subtype-topological_space,
-    TopologicalSpace, ULift-topological_space, UniformSpace-to_topological_space
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-carrier-wrap-cast,
-    TopCat-str
-use mathlib.Topology.Category.TopCat.Basic.TopCat
-from mathlib.Topology.UnitInterval use unit_interval
-
--- ### Old proof
-
-pub mod TopologicalSpace where
-  abbrev pub via_set {ℓ} :
-      {a : TopCat {ℓ}} (x : TopologicalSpace (ULift {ℓ, 0} (↥ unit_interval) × ↥₁ a))
-      → TopologicalSpace (↥₁ (TopCat.of ⟨ ULift {ℓ, 0} (↥ unit_interval) × ↥₁ a ⟩))
-  via_set x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇑ a''));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Set TopCat-carrier in x.is_open_inter';
-    is_open_s_union' = unfold Set TopCat-carrier in x.is_open_s_union';
-  }

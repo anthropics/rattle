@@ -30,35 +30,3 @@ visit-create_dir-requires known = record {
   io = ((refl, omega), (starts,
       expected (next (progress known.this-call.ends known.io.old)) _ λ _. makes));
 }
-
-pub visit-create_dir-always {𝓁} : needs.visit-create_dir-always-goal {𝓁}
-visit-create_dir-always _ = within_claim (ghost_for AllExpected) AllExpected (means_it AllExpected)
-
-pub visit-open-directory-requires {𝓁} : needs.visit-open-directory-requires-goal {𝓁}
-visit-open-directory-requires known = record {
-  plain = tt;
-  io = ((refl, omega), (starts,
-      expected (next (progress known.this-call.ends known.create_dir.io)) _ λ _. opens));
-}
-
-pub visit-open-directory-always {𝓁} : needs.visit-open-directory-always-goal {𝓁}
-visit-open-directory-always _ =
-    within_claim (ghost_for AllExpected) AllExpected (means_it AllExpected)
-
-pub visit-read_entries-size-requires {𝓁} : needs.visit-read_entries-size-requires-goal {𝓁}
-visit-read_entries-size-requires known =
-    let directory = known.in_ok-directory.field-0 in
-    record {
-      fits = (grind default_tactic, grind default_tactic);
-      allowed = expected directory.session _ λ _. lists directory.descriptor _;
-    }
-
-pub visit-remove_dir-requires {𝓁} : needs.visit-remove_dir-requires-goal {𝓁}
-visit-remove_dir-requires known = record {
-  plain = tt;
-  io = ((refl, omega), (starts,
-      expected (next (progress known.this-call.ends known.open-directory.io)) _ λ _. removes));
-}
-
-pub visit-remove_dir-always {𝓁} : needs.visit-remove_dir-always-goal {𝓁}
-visit-remove_dir-always _ = within_claim (ghost_for AllExpected) AllExpected (means_it AllExpected)

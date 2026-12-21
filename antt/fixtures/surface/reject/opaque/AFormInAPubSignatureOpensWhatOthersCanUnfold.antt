@@ -6,11 +6,3 @@
 pub data ℕ : Type 0 where
   zero : ℕ
 
-pub data P : ℕ → Type 0 where
-  p : (n : ℕ) → P n
-
-pub shut : ℕ
-shut = zero
-
-pub f : unfold shut in (P shut → ℕ)
-f = unfold shut in (λ x. zero)

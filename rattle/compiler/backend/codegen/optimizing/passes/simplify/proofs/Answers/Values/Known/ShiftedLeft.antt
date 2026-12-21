@@ -28,33 +28,3 @@ values-known-shifted_left-returns known = elim known.if-hi-mask.branch [
       let pre = known.requires in
       let k = known.args.count in
       let small : k < 64 = pre.0 in
-      let A = k_of known.args.a in
-      let e = one_shifted k small in
-      let inside : known.args.a.hi ≤ known.args.mask / 2 ^ k = way.if-hi-mask.is in
-      bridge.but known.zeros.result (
-        simp (known.zeros.is, way.value-is)
-          ((λ w is wide fits less.
-                tightened₁ (shl w k) A _ _ (shifted_left_inside w A k wide (rw (← is) inside)) (
-                  rw e at (
-                    (simp (known.zeros.is, way.value-is) at
-                      (bridge.beside known.zeros.result way.normalized.ensures.value.0)).0)),
-              (simp (known.zeros.is, way.value-is) at
-                (bridge.beside known.zeros.result way.normalized.ensures.value.2)).0),
-            refl))
-  | inr way ↦
-      let pre = known.requires in
-      let k = known.args.count in
-      let small : k < 64 = pre.0 in
-      let A = k_of known.args.a in
-      let e = one_shifted k small in
-      bridge.but known.zeros.result (
-        simp (known.zeros.is, way.value-is)
-          ((λ w is wide fits less. tightened₁ (shl w k) A _ _ (shifted_left_any w A k) (
-                rw (is, e) at
-                  ((simp (known.zeros.is, way.value-is) at
-                    (bridge.beside known.zeros.result
-                      way.normalized-else-hi-mask.ensures.value.0)).0)),
-              (simp (known.zeros.is, way.value-is) at
-                (bridge.beside known.zeros.result way.normalized-else-hi-mask.ensures.value.2)).0),
-            refl))
-]

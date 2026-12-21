@@ -18,22 +18,3 @@ struct Tagged<T: Drop>(T, PhantomData<String>);
 #[derive(Drop)]
 struct Entry {
     weight: Tagged<f32>,
-    share: MaybeUninit<f32>,
-    handle: Handle,
-    spare: MaybeUninit<u32>,
-}
-
-unsafe extern "C" {
-    safe fn filled(it: Entry) -> Entry;
-}
-
-fn main() {
-    let entry = filled(Entry {
-        weight: Tagged(1.5, PhantomData),
-        share: MaybeUninit::uninit(),
-        handle: Handle(4),
-        spare: MaybeUninit::uninit(),
-    });
-    assert!(entry.weight.0 == 3.0 && entry.handle.0 == 5);
-    unsafe { assert!(entry.share.assume_init() == 1.5 && entry.spare.assume_init() == 7) };
-}

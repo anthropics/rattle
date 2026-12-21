@@ -9,14 +9,3 @@ T : (A : 𝕀 → 𝕀 → Type 0) (a : (i : 𝕀) → A i 0) (b : (i : 𝕀) �
 T = λ A a b (z : 𝕀). PathP (j. A z j) (a z) (b z)
 
 lhs : (A : 𝕀 → 𝕀 → Type 0) (a : (i : 𝕀) → A i 0) (b : (i : 𝕀) → A i 1) → T A a b 0 → T A a b 1
-lhs = λ A a b p. coe 0 1 (z. T A a b z) p
-
-rhs : (A : 𝕀 → 𝕀 → Type 0) (a : (i : 𝕀) → A i 0) (b : (i : 𝕀) → A i 1) → T A a b 0 → T A a b 1
-rhs = λ A a b p. ⟨j⟩ hcom 0 1 (A 1 j)
-        [ j = 0 ↦ z. coe z 1 (z. A z j) (a z)
-        | j = 1 ↦ z. coe z 1 (z. A z j) (b z) ]
-        (coe 0 1 (z. A z j) (p @ j))
-
-same : (A : 𝕀 → 𝕀 → Type 0) (a : (i : 𝕀) → A i 0) (b : (i : 𝕀) → A i 1) (p : T A a b 0)
-     → Path (T A a b 1) (lhs A a b p) (rhs A a b p)
-same = λ A a b p. ⟨_⟩ lhs A a b p

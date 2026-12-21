@@ -29,33 +29,3 @@ items-admission-awaits_in = record {
   loop-source = λ now.
       loops.Counted now.source-iterator-initial now.source-iterator
         λ source-index. awaits_in (take source-index now.args.sources.now) ≡ now.awaits;
-}
-
-abbrev pub items-admission-functions_of : goal.items-admission-functions_of-given {0}
-items-admission-functions_of = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index.
-      functions_in (take id-index now.args.sources.now)
-      ≡ map (λ it. (it.0, it.1.now)) now.functions;
-}
-
-abbrev pub items-admission-handles_on : goal.items-admission-handles_on-given {0}
-items-admission-handles_on = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (length now.bodies ≡ index-at)
-          × AreOn now.view.items.now now.view.local.now now.sources.now now.bodies
-          × AllWithin (λ it. CanBeLowered now.view.items.now now.view.local.now it.1)
-              now.sources.now 0 index-at;
-}
-
-abbrev pub items-admission-see_all : goal.items-admission-see_all-given {0}
-items-admission-see_all = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index.
-      let items = now.tested-initial.old.items.now in
-      (now.tested.old.items.now ≡ items)
-      × StayMarked items (marks_of now.tested-initial.old) (marks_of now.tested.old)
-      × AllWithin (λ id. IsTrue (is_marked items (marks_of now.tested.old) id)) now.ids.now 0
-          id-index;
-}

@@ -10,14 +10,3 @@ from RattleTriples.Obligations use Obligation
 from std.List use [], ◌∷◌
 from std.Option use none, some
 from std.Path use ◌≡◌
-
--- It owes its farewell on top of whatever else.
-abbrev pub retired : Thread → (farewell : Obligation) → Thread
-retired t o = record t { owes = o ∷ t.owes; running = none }
-
-abbrev pub with_share : Thread → Share → Thread
-with_share t q = record t { running = some q }
-
--- A thread may call code with no measure only while it owes nothing.
-abbrev pub MayEnter : Fold → Thread → Type 0
-MayEnter callee t = elim callee.measure as (λ _. Type 0) [ none ↦ t.owes ≡ [] | some _ ↦ Unit {0} ]

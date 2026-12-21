@@ -15,20 +15,3 @@ data Bool : Type 0 where
 data Even | Odd : Type 0 where
   ezero : Even
   esuc  : Odd → Even
-  osuc  : Even → Odd
-
-not : Bool → Bool
-not = λ b. elim Bool {0} (λ _. Bool) false true b
-
--- parity by mutual recursion: motives for both sorts, three methods, then the scrutinee
-evenIsEven : Even → Bool
-evenIsEven = λ e. elim Even {0} (λ _. Bool) (λ _. Bool) true (λ o ih. not ih) (λ e ih. not ih) e
-
-oddIsEven : Odd → Bool
-oddIsEven = λ o. elim Odd {0} (λ _. Bool) (λ _. Bool) true (λ o ih. not ih) (λ e ih. not ih) o
-
-three : Odd
-three = osuc (esuc (osuc ezero))
-
-threeIsOdd : Bool
-threeIsOdd = not (oddIsEven three)

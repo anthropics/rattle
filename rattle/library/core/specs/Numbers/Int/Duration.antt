@@ -33,37 +33,3 @@ IsNearest n a b =
     × (2 * a ≤ 2 * (n * b) + b)
     × ((2 * (n * b) ≡ 2 * a + b) ⊎ (2 * a ≡ 2 * (n * b) + b) → n % 2 ≡ 0)
 
--- From 0 to below 2 ^ 64
-abbrev pub has_seconds : Float → Bool
-has_seconds secs = le zero secs && lt secs (from_bits 0x43f0000000000000)
-
-abbrev pub IsOfSize : Float → Duration → Type 0
-IsOfSize (fin _ m e) it = IsNearest (nanos it) (m * up e * 10 ^ 9) (down e)
-IsOfSize _ _ = ⊥
-
-abbrev pub IsOfSeconds : Float → Duration → Type 0
-IsOfSeconds secs it = (has_seconds secs ≡ true) × IsOfSize secs it
-
-abbrev pub IsIfSeconds : Float → Result Duration SecondsError → Type 0
-IsIfSeconds secs (Ok it) = IsOfSeconds secs it
-IsIfSeconds secs (Err error) = (has_seconds secs ≡ false) × (error.is_negative ≡ lt secs zero)
-
--- ---- As a float. Each step rounds.
-
-abbrev whole : Format → ℕ → Float
-whole f n = of_int f (pos n)
-
-abbrev pub in_seconds : Format → Duration → Float
-in_seconds f it = add f (whole f (nanos it / 10 ^ 9)) (div f (whole f (nanos it % 10 ^ 9)) (whole f (10 ^ 9)))
-
-abbrev pub in_nanos : Format → Duration → Float
-in_nanos f it = add f (mul f (whole f (nanos it / 10 ^ 9)) (whole f (10 ^ 9))) (whole f (nanos it % 10 ^ 9))
-
-abbrev pub times : Duration → Float → Float
-times it factor = mul binary64 (in_seconds binary64 it) (canonicalize factor)
-
-abbrev pub over : Duration → Float → Float
-over it divisor = div binary64 (in_seconds binary64 it) (canonicalize divisor)
-
-abbrev pub ratio : Format → Duration → Duration → Float
-ratio f it other = div f (in_nanos f it) (in_nanos f other)

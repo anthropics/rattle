@@ -9,14 +9,3 @@ from seplogic.Ra.Pcs use IsPcs
 mod PEmpty {ℓ} where
 
 pub op : PEmpty {ℓ} → PEmpty {ℓ} → Part {ℓ, ℓ} PEmpty
-op x y = absurd x.lower
-
-pub inst_pcs : IsPcs (PEmpty {ℓ}) op
-inst_pcs = record {
-  is_set = λ x. absurd x.lower;
-  op_comm = λ x. absurd x.lower;
-  op_assoc = λ x. absurd x.lower;
-}
-
-pub inst_ra : IsRa (PEmpty {ℓ}) op
-inst_ra = of_no_idem op inst_pcs λ x. absurd x.lower

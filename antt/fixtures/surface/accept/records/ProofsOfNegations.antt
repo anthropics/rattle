@@ -28,33 +28,3 @@ turn n a = n a
 takes : (F : ¬ ℕ → Type 0) {x : ¬ ℕ} → F (turn x) → ℕ
 takes F y = zero
 
-through_a_shut_name : (F : ¬ ℕ → Type 0) (a : ¬ ℕ) → F (turn a) → ℕ
-through_a_shut_name F a y = takes F y
-
-under_absurd : (P : ℕ → Type 0) (n : ¬ ¬ ℕ) (h : ¬ ℕ) → P (absurd (n h)) → ℕ
-under_absurd P n h p = let k : ¬ ℕ = _ in let q : P (absurd (n k)) = p in zero
-
--- An argument at a negation that the rest of a lemma names is read off, and is no premise to be proved.
-mod _ (P : Type 0) (f : ¬ P → ℕ) (Q R : ℕ → Type 0) (K : (ℕ → ℕ) → Type 0) (w : ℕ → ¬ P) where
-  shown_by_a_premise : (n : ℕ) (lemma : (h : ¬ P) → Q (f h) → R zero) → Q (f (w n)) → R zero
-  shown_by_a_premise n lemma q = search only (lemma, q)
-
-  shown_under_a_binder : (lemma : (h : ℕ → ¬ P) → K λ n. f (h n)) → K λ n. f (w n)
-  shown_under_a_binder lemma = search only lemma
-
-  shown_by_a_hypothesis : (n : ℕ) (lemma : (h : ¬ P) → Q (f h) → R zero) → Q (f (w n)) → R zero
-  shown_by_a_hypothesis n lemma q = search
-
-  a_witness : (F : ¬ P → Type 0) → F (w zero) → (d : ℕ) → (n : ℕ) × F (w n)
-  a_witness F t d = search
-
--- Each call of a row has the rule, once it has found nothing by spelling.
-mod _ (P : Type 0) (G : ¬ P → Type 0) (p q : ¬ P) (x : G p) (y : G q) (R : G p → Type 0) where
-  the_first_call : R y → R (first_of (assumption only y, search only x))
-  the_first_call r = r
-
-  by_hlevel : R y → R (first_of (hlevel only y, search only x))
-  by_hlevel r = r
-
-  the_last_call : G p
-  the_last_call = first_of (search only y, assumption only y)

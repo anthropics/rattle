@@ -7,12 +7,3 @@
 
 use alloc::boxed::Box;
 use bump::PerThread;
-
-#[global_allocator]
-static HEAP: PerThread = PerThread;
-
-fn main() -> u8
-    ensures { result ≡ 5 }
-{
-    *Box::new(5)
-}

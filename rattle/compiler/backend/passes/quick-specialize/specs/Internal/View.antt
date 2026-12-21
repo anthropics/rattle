@@ -26,30 +26,3 @@ mod _ (it : Specializer) where
   term_of = term_in (core_of it)
 
   abbrev pub reading_of : Reading
-  reading_of = completed (reading_in (core_of it))
-
-  abbrev pub waiting : List ℕ
-  waiting = waiting_in (core_of it)
-
-  abbrev pub is_owed : (term : ℕ) → Bool
-  is_owed = is_owed_in (core_of it)
-
-  abbrev pub OwesCalls : Code → Type 0
-  OwesCalls = OwesCallsIn (core_of it)
-
-  abbrev pub HasRead : Program → Type 0
-  HasRead = HasBodies (core_of it)
-
-abbrev pub Grows : (old new : Specializer) → Type 0
-Grows old new = KnowsMore (core_of old) (core_of new)
-
-abbrev pub Keeps : (old new : Specializer) → Type 0
-Keeps old new = KeepsCode (core_of old) (core_of new)
-
-abbrev pub OwesNoOther : (old new : Specializer) → Type 0
-OwesNoOther old new = OwesAlike (core_of old) (core_of new)
-
--- What `name_callee` gives.
-abbrev pub IsNamed : Callee → Name → (id count : ℕ) → Type 0
-IsNamed _ (by_instance instance) id count = (id ≡ instance) × (count ≡ 0)
-IsNamed callee by_itself id count = (id ≡ callee.id) × (count ≡ length callee.generic_args)

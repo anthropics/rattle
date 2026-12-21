@@ -20,25 +20,3 @@ impl Cursor {
         if shows { self.marked() } else { None }
     }
 }
-
-pub struct Lexer {
-    cursor: Cursor,
-    depth: u8,
-    ghost is_shallow: { depth < 9 },
-}
-
-impl Lexer {
-    fn marked(&mut self) -> Option<&u8> {
-        Some(&self.cursor.mark)
-    }
-
-    pub fn lend_outer(&mut self, shows: bool) -> Option<&u8> {
-        self.cursor.at = 0;
-        if shows { self.marked() } else { None }
-    }
-
-    pub fn lend_inner(&mut self, shows: bool) -> Option<&u8> {
-        self.cursor.at = 0;
-        if shows { self.cursor.marked() } else { None }
-    }
-}

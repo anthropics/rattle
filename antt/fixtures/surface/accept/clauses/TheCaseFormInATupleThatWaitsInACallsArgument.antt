@@ -11,15 +11,3 @@ data ℕ : Type 0 where
 
 infixl 20 ◌+◌
 abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
-
-abbrev pick : {A : Type 0} → A → (A → ℕ) → ℕ
-pick a g = g a
-
-abbrev f : ℕ × ℕ → ℕ
-f (zero , n) = n
-f (suc m , n) = elim n [ zero ↦ zero | suc (k → hk) ↦ suc (hk + f (m , pick (suc k , suc k) (λ (q : ℕ × ℕ). q.1))) ]
-
-abbrev v : ℕ
-v = f (suc zero , suc (suc zero))

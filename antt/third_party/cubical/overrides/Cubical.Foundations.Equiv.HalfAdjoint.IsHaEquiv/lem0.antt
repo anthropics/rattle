@@ -15,20 +15,3 @@ abbrev pub lem0 {ℓ ℓ'} :
     → Square {ℓ'} {A = B} {a₀₀ = f (r.g (f x))} {a₀₁ = f x}
         (cong {ℓ, ℓ'} {A = A} {B = λ x'. B} {x = r.g (f x)} {y = x} f (r.linv x))
         {a₁₀ = f x}
-        {a₁₁ = y}
-        p
-        (cong {ℓ, ℓ'} {A = A} {B = λ x'. B} {x = r.g (f x)} {y = x} f (r.linv x))
-        p
-lem0 {A = A} {B = B} {f = f'} r y x p i i' j = hcom 0 1 (f' x) [
-  | i' = 0 ↦ k. f' (
-      hcom 0 1 (r.linv x j)
-        [ k = 0 ↦ n. join {A = A} (λ n'. r.linv x n') j n | k = 1 ↦ _. r.linv x j | j = 1 ↦ _. x ])
-  | j = 0 ↦ k. f' (
-      hcom 0 1 (r.linv x i') [
-        | k = 0 ↦ n. join {A = A} (λ n'. r.linv x n') i' n
-        | k = 1 ↦ _. r.linv x i'
-        | i' = 1 ↦ _. x
-      ])
-  | i' = 1 ↦ k. meet {A = B} (λ n. p n) j k
-  | j = 1 ↦ k. meet {A = B} (λ n. p n) i' k
-]

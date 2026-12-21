@@ -18,22 +18,3 @@ definitions-named_traits-impl-Definitions-index_named_traits = record {
   loop-traits = λ now. now.self.old.items ≡ now.self-initial.old.items;
 }
 
-abbrev pub definitions-named_traits-impl-Definitions-index_traits :
-    definitions-named_traits-impl-Definitions-index_traits-given {0}
-definitions-named_traits-impl-Definitions-index_traits = record {
-  loop-binding = λ now. now.self.old.items ≡ now.self-initial.old.items;
-}
-
-abbrev pub definitions-named_traits-impl-Definitions-name_traits :
-    definitions-named_traits-impl-Definitions-name_traits-given {0}
-definitions-named_traits-impl-Definitions-name_traits = record {
-  loop-pair = λ now.
-      loops.Counted now.pair-iterator-initial now.pair-iterator
-        λ pair-index. now.self.old.items ≡ now.self-initial.old.items;
-}
-
-abbrev pub definitions-named_traits-shared_traits : definitions-named_traits-shared_traits-given {0}
-definitions-named_traits-shared_traits = record {
-  loop-module =
-      λ now. loops.Counted now.module-iterator-initial now.module-iterator λ module-index. Unit;
-}

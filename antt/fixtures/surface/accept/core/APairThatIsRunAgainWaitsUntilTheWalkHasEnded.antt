@@ -22,26 +22,3 @@ K x B = B
 
 pub record A : Type 1 where
   pub p : ℕ → Type 0
-  pub q : ℕ → Type 0
-
-pub record G (a : A) : Type 0 where
-  pub g : ℕ
-
-abbrev D : ℕ → ℕ → (a : A) → G a → Type 0
-D zero k a w = a.p k
-D (suc n) k a w = D n (dbl k) a w × D n (suc (dbl k)) a w
-
-abbrev five : ℕ → ℕ
-five n = suc (suc (suc (suc (suc n))))
-
-abbrev T : (a : A) → G a → Type 0
-T a w = (x : a.q zero) → K x (D (five (five (five (five zero)))) zero a w)
-
-record S (a : A) (w : G a) : Type 0 where
-  s : ℕ
-
-abbrev «use» : {a : A} {w : G a} → T a w → S a w → ℕ
-«use» t s = zero
-
-abbrev test : (a : A) (w : G a) → T a w → S a w → ℕ
-test a w t s = «use» t s

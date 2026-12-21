@@ -33,38 +33,3 @@ IsScalar n = lt-or_both_lt (compare n 55296) (compare 57343 n) (compare n 111411
 pub data Char : Type 0 where
   char : (n : ℕ) → IsScalar n → Char
 
--- the character's number: Rust's `c as u32`
-abbrev pub code : Char → ℕ
-code (char n _) = n
-
--- U+0000, the stated default of the operations that Rust leaves partial
-abbrev pub nul : Char
-nul = char 0 tt
-
-abbrev width₃ : Ordering → ℕ
-width₃ Ordering.lt = 3
-width₃ Ordering.eq = 4
-width₃ Ordering.gt = 4
-
-abbrev width₂ : Ordering → Ordering → ℕ
-width₂ Ordering.lt _ = 2
-width₂ Ordering.eq o = width₃ o
-width₂ Ordering.gt o = width₃ o
-
-abbrev pub width : Ordering → Ordering → Ordering → ℕ
-width Ordering.lt _ _ = 1
-width Ordering.eq o p = width₂ o p
-width Ordering.gt o p = width₂ o p
-
--- (native) how many bytes the character takes in UTF-8: Rust's `char::len_utf8`. 1 below 80, 2 below 800,
--- 3 below 10000 (hexadecimal), else 4.
-pub len_utf8 : Char → ℕ
-len_utf8 c = width (compare (code c) 128) (compare (code c) 2048) (compare (code c) 65536)
-
-abbrev pub len_utf8_def : (c : Char) (i : 𝕀)
-    → ℕ [
-      | i = 0 ↦ len_utf8 c
-      | i = 1 ↦ width (compare (code c) 128) (compare (code c) 2048) (compare (code c) 65536)
-    ]
-unfolding len_utf8
-len_utf8_def c = λ _. width (compare (code c) 128) (compare (code c) 2048) (compare (code c) 65536)

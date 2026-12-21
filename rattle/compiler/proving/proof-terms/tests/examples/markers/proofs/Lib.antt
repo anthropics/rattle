@@ -7,11 +7,3 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.markers.crate.needs use measured-needs
 from native.List use length-map
 
-pub measured {𝓁} : measured-needs {𝓁}
-measured = record {
-  loop-left-settled = λ _ _ _. grind length-map;
-  loop-left-init = λ _. tt;
-  overflow_sub-left = λ known. omega;
-  loop-left-preserved = λ _. tt;
-  loop-left-smaller = λ known. omega;
-}

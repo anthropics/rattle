@@ -14,19 +14,3 @@ from std.Path use ◌≡◌
 abbrev pub Rises : List Step → Type 0
 Rises steps =
     (i j : ℕ) (a b : Step)
-    → get_elem? steps i ≡ Some a
-    → get_elem? steps j ≡ Some b
-    → i ≤ j
-    → a.newest ≤ b.newest
-
-unfoldable pub Records : List Step → (unknown : ℕ) → Ty → Type 0
-Records steps unknown ty =
-    (i : ℕ) × (step : Step) × (get_elem? steps i ≡ Some step)
-    × (step.unknown ≡ unknown)
-    × (ty.index ≤ step.newest)
-
-abbrev pub Covers : List Step → List Slot → Type 0
-Covers steps slots =
-    (unknown : ℕ) (ty : Ty)
-    → get_elem? slots unknown ≡ Some (Slot.Equal ty)
-    → Records steps unknown ty

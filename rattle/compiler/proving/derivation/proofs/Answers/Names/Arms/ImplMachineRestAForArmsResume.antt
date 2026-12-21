@@ -28,32 +28,3 @@ names-arms-impl-Machine-Rest-a-for-Arms-resume-returns-in-Some known = record {
             leads = rw (inner.source, inner.body.0, inner.body.1, same) walks;
             arm = rw (inner.source, inner.arms.0) arm.0;
             before_macro = rw (inner.source, inner.arms.1) arm.0;
-          };
-        },
-          record {
-            lower = record {
-              is_in_task = waits.is_in_task;
-              is_around = inner.source;
-              targets = omega only (stays.1, waits.targets);
-              point = waits.point;
-              has = waits.has;
-              enters = waits.enters;
-              leads = waits.leads;
-              arm = waits.arm;
-              before_macro = waits.before_macro;
-              index = rw known.in-Some.is at known.nth_arm.ensures.index;
-            };
-          });
-  shrinks = grind_qf;
-}
-
-pub names-arms-impl-Machine-Rest-a-for-Arms-resume-leave-requires-clause-enters :
-    goal.names-arms-impl-Machine-Rest-a-for-Arms-resume-leave-requires-clause-enters-goal
-names-arms-impl-Machine-Rest-a-for-Arms-resume-leave-requires-clause-enters known =
-    let waits = known.requires.awaits.lower in
-    let (stays, _) = known.requires.returned.lower in
-    let around : vec_len known.args.self.old.targets
-          - targets_added known.args.waiting.statement.now
-        ≡ vec_len known.requires.old.targets =
-      omega only (stays.1, waits.targets) in
-    rw around waits.enters

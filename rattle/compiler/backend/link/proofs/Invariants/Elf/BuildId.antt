@@ -11,15 +11,3 @@ abbrev pub elf-build_id-hash_piece : goal.elf-build_id-hash_piece-given {0}
 elf-build_id-hash_piece = record {
   loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
 }
-
-abbrev pub elf-build_id-hash_rope : goal.elf-build_id-hash_rope-given {0}
-elf-build_id-hash_rope = record {
-  loop-hash = λ now. Unit;
-  loop-run = λ now. loops.Counted now.run-iterator-initial now.run-iterator λ run-index. Unit;
-}
-
-abbrev pub elf-build_id-pieces_of : goal.elf-build_id-pieces_of-given {0}
-elf-build_id-pieces_of = record {
-  loop-run = λ now. loops.Counted now.run-iterator-initial now.run-iterator λ run-index. Unit;
-  loop-rest = λ now. Unit;
-}

@@ -15,19 +15,3 @@ fn signed(value: u32) -> i32
 #[total]
 fn signed_copy(value: &u32) -> i32 {
     unsafe { mem::transmute_copy(value) }
-}
-
-#[total]
-fn nothing() -> u64
-    ensures { result ≡ 0 }
-{
-    unsafe { mem::zeroed() }
-}
-
-fn main() -> u8 {
-    if signed(7) == 7 && signed_copy(&u32::MAX) == -1 && nothing() == 0 {
-        42
-    } else {
-        1
-    }
-}

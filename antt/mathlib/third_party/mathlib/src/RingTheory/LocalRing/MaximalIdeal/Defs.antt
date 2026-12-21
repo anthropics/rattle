@@ -17,21 +17,3 @@ from mathlib.Algebra.Group.Monoid use
 from mathlib.Algebra.Module.Defs use Semiring-to_module
 from mathlib.Algebra.Ring.Defs use
     CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Semiring-to_add_comm_monoid
-from mathlib.Base.Steps use in_all₂
-from mathlib.Data.Set.Defs use Set-has_membership
-from mathlib.Prelude.Base use Coded, in_all
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.Ideal.Nonunits use mul-mem-nonunits_right
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing
-pub mod IsLocalRing where
-  unfoldable pub from mathlib.RingTheory.LocalRing.Basic.IsLocalRing use nonunits_add_submonoid
-
-pub mod IsLocalRing where
-  -- The ideal of elements that are not units.
-  unfoldable pub maximal_ideal {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃lrR : IsLocalRing R⦄ → Ideal R
-  unfolding nonunits_add_submonoid
-  maximal_ideal R = record {
-    to_add_submonoid = nonunits_add_submonoid R;
-    smul_mem'' = in_all₂ λ x _. in_all mul-mem-nonunits_right;
-  }

@@ -12,17 +12,3 @@ from Rattle.wide_run.specs.Run use Mem
 from Rattle.x64_select.specs.At use Cx, Did
 from Rattle.x64_select.specs.Lemmas.LineForms.Bins use line_after
 from Rattle.x64_select.specs.Views use ForLines
-from std.List use []
-from std.Path use refl, ◌≡◌
-
--- what a look at the tables leaves stands before the lines
-pub for_after :
-    {c c₁ c₂ : Cx} {d : MidReg} {f : Value} → Did c c₁ [] → ForLines c₁ c₂ d f → ForLines c c₂ d f
-for_after {c} {c₁} {c₂} D F i f' gives same writes =
-    line_after c c₁ c₂ i D (F i f' gives same writes)
-
-pub Bin-same : (b : BinOp) (s : Size) (x x' y y' : Operand) (area : ℕ) (ρ : Words) (m : Mem)
-    → x ≡ x'
-    → y ≡ y'
-    → bin_of b s x' y' area ρ m ≡ bin_of b s x y area ρ m
-Bin-same b s x x' y y' area ρ m p q = rw (p, q) refl

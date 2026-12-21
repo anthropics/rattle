@@ -19,24 +19,3 @@ infixr 5 ◌&◌ ◌⊞◌
 
 data Pair : Type 0 where
   pair : ℕ → ℕ → Pair
-  triple : ℕ → ℕ → ℕ → Pair
-  ◌&◌ : ℕ → ℕ → Pair
-  ◌⊞◌ : ℕ → ℕ → ℕ → Pair
-
-bare : List ℕ → List (ℕ → Pair)
-bare xs = map pair xs
-
-applied : List ℕ → List (ℕ → Pair)
-applied xs = map (triple zero) xs
-
-an_operator : List ℕ → List (ℕ → Pair)
-an_operator xs = map ◌&◌ xs
-
-a_section : List ℕ → List (ℕ → Pair)
-a_section xs = map (◌⊞ zero) xs
-
-at_zero : {B : ℕ → Type 0} → ((n : ℕ) → B n) → B zero
-at_zero f = f zero
-
-dependent : ℕ → Pair
-dependent = at_zero pair

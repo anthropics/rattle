@@ -22,27 +22,3 @@ product p q = record { at = λ k h. lane-joined _ k 8 _ h ∙ rw (p.at k h, q.at
 
 pub as_words : {f g : ℕ → ℕ}
     → Words (joined size64 8 f) g
-    → (joined size64 8 λ k. g k % 2 ^ 64) ≡ joined size64 8 f
-as_words {f = f} p = joined-wrapped size64 8 _ f λ k h. sym (p.at k h) ∙ lane-joined size64 k 8 f h
-
-abbrev bytes : ℕ
-bytes = joined size64 8 λ _. 0x0706_0504_0302_0100
-
-abbrev widened : (size wide : Size) (count v : ℕ) → ℕ
-widened size wide count v = joined wide count λ k. lane size k v
-
-first_bytes : (k : ℕ) → k < 8 → lane size8 k bytes % 2 ^ 16 % 2 ^ 32 % 2 ^ 64 ≡ k % 2 ^ 64
-unfolding lane joined
-first_bytes = eq_of_all_below 8 _ _ refl
-
--- Lane k has k.
-pub numbered :
-    Words
-      (widened size32 size64 8 (widened size16 size32 16 (widened size8 size16 32 bytes)))
-      λ k. k
-numbered = record {
-  at = λ k h.
-      rw (lane-joined size64 k 8 _ h, lane-joined size32 k 16 _ omega,
-          lane-joined size16 k 32 _ omega)
-        (first_bytes k h);
-}

@@ -21,26 +21,3 @@ module Scale where
     nested : ℕ
     nested = suc (weight large)
 
-  nested-is : Deep.nested ≡ plus three three
-  nested-is = refl
-
-  one : ℕ
-  one = plus Base.one Deep.nested
-
-weight : ℕ
-weight = step
-
-Scale : ℕ → ℕ
-Scale n = plus n weight
-
-module Few where
-  a b : ℕ
-  a = Base.one
-  b = suc a
-
-module Above where
-  own : ℕ
-  own = Scale Few.b
-
-own-is : Above.own ≡ plus two two
-own-is = refl

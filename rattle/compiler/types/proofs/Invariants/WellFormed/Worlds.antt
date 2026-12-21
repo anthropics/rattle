@@ -19,23 +19,3 @@ abbrev pub well_formed-worlds-are_no_families : goal.well_formed-worlds-are_no_f
 well_formed-worlds-are_no_families = record {
   loop-it = λ now.
       loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. AllWithin (λ part. family_in part ≡ None) now.parts.now 0 it-index;
-}
-
-abbrev pub well_formed-worlds-may_all_hide : goal.well_formed-worlds-may_all_hide-given {0}
-well_formed-worlds-may_all_hide = record {
-  loop-real = λ now.
-      loops.Counted now.real-iterator-initial now.real-iterator
-        λ real-index. AllWithin (MayComeFirst now.items.now) now.reals.now 0 real-index;
-}
-
-abbrev pub well_formed-worlds-reach_from_all : goal.well_formed-worlds-reach_from_all-given {0}
-well_formed-worlds-reach_from_all = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index.
-      let items = now.tested-initial.old.items.now in
-      (now.tested.old.items.now ≡ items)
-      × StayMarked items (marks_of now.tested-initial.old) (marks_of now.tested.old)
-      × AllWithin (IsReachedFrom items (marks_of now.tested.old) now.local.now) now.local.now 0
-          it-index
-      × AllWithin (MayBeLocal (world_of items now.local.now)) now.local.now 0 it-index;
-}

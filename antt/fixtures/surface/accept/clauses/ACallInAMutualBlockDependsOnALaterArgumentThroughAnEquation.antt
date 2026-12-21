@@ -14,18 +14,3 @@ dbl zero = zero
 dbl (suc n) = suc (suc (dbl n))
 
 mutual
-  data T : Type 0 where
-    tl : T
-    tn : U → T
-  data U : Type 0 where
-    ul : U
-    un : T → U
-
-abbrev mutual
-  f : T → (m : ℕ) → (n : ℕ) → Id ℕ (dbl n) m → ℕ → ℕ
-  f tl m n refl zero = m
-  f tl m n refl (suc j) = f tl (dbl (suc n)) (suc n) refl j
-  f (tn u) m n e j = g u
-  g : U → ℕ
-  g ul = zero
-  g (un t) = f t zero zero refl zero

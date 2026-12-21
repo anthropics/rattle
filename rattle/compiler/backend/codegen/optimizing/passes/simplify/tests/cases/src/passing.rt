@@ -33,38 +33,3 @@ fn stores_at(f: &mut Func, disp: i32, is_near: bool) {
     build::start(f, entry);
     let (w, addr) = (Width::W64, beside(place, 0));
     build::push(f, Inst::Load { w, dst, addr });
-    let base = if is_near { place } else { asked };
-    let (addr, src) = (beside(base, disp), reg(asked));
-    build::push(f, Inst::Store { w, addr, src });
-    let (cond, lhs, rhs) = (Cond::Eq, reg(asked), imm(7));
-    let test = Test::Int { cond, w, lhs, rhs };
-    build::end(f, entry, Term::Branch { test, yes, no });
-    build::start(f, yes);
-    let (addr, src) = (beside(place, 64), reg(dst));
-    build::push(f, Inst::Store { w, addr, src });
-    for way in [yes, no] {
-        let term = returns(f, imm(0));
-        build::end(f, way, term);
-        if way.id == yes.id {
-            build::start(f, no);
-        }
-    }
-}
-
-fn loads_first(f: &Func) -> bool {
-    let rows = f.blocks[0].insts;
-    let mut lines = f.insts[rows.first as usize..][..rows.len as usize].iter();
-    lines.any(|line| matches!(line, Inst::Load { .. }))
-}
-
-pub fn run(t: &mut Tables) {
-    for (name, disp, is_near, stays) in [
-        ("a load waits past a store beside it", 8, true, false),
-        ("and not past one to its last byte", 7, true, true),
-        ("nor past one by another address", 8, false, true),
-    ] {
-        stores_at(t.function, disp, is_near);
-        let is_done = simplified(t, false);
-        report(name, is_done && loads_first(t.function) == stays);
-    }
-}

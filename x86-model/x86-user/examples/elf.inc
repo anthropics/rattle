@@ -8,12 +8,3 @@ file:   .byte 0x7F, 'E', 'L', 'F', 2, 1, 1, 0   # 64-bit, little-endian, version
         .quad 0
         .short 2, 62                            # fixed addresses, x86-64
         .long 1
-        .quad BASE + start - file               # entry
-        .quad headers - file, 0                 # program headers, no section headers
-        .long 0
-        .short 64, 56, 2, 0, 0, 0               # header sizes, two program headers
-headers:
-        .long 1, 5                              # load, read and execute
-        .quad 0, BASE, BASE, end - file, end - file, 4096
-        .long 1, 6                              # load, read and write
-        .quad 0, DATA, DATA, 0, 4096, 4096

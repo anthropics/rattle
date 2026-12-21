@@ -29,34 +29,3 @@ def actions_for(ctx):
     if mode == "off" or not _is_released(ctx.label):
         return ctx.actions
 
-    def run_shell(command, tools, arguments, inputs, outputs, progress_message, **kwargs):
-        # A release has only the theorem of NAME.tests, and not the steps that running its tests adds.
-        if ctx.label.name.endswith(".tests") and outputs[0].extension != "theorem":
-            ctx.actions.run_shell(command = command, tools = tools, arguments = arguments, inputs = inputs, outputs = outputs, progress_message = progress_message, **kwargs)
-            return
-
-        # No other step reads antt's cache beside an output.
-        results = _as_file(ctx, [file for file in outputs if file.extension != "cache"], expand_directories = False)
-        words = [mode, ctx.bin_dir.path, ctx.label.repo_name, ctx.file._checked_by.path, _as_file(ctx, inputs), results, command]
-        if mode == "take":
-            folder, others = (ctx.label.workspace_root or ".") + "/build/checked", ctx.files._checked
-            kwargs = {"mnemonic": "RattleTake", "progress_message": progress_message.replace("Checking", "Taking")}
-        else:
-            record = ctx.actions.declare_directory(outputs[0].basename + ".record")
-            folder, others, outputs = record.path, [], outputs + [record]
-            kwargs["progress_message"] = progress_message
-            kwargs["execution_requirements"] = kwargs["execution_requirements"] | {"no-cache": ""}
-
-        ctx.actions.run_shell(
-            command = 'exec bash %s "$@"' % ctx.file._checked_script.path,
-            arguments = words + [folder] + arguments,
-            inputs = depset([ctx.file._checked_by, ctx.file._checked_script] + others, transitive = [inputs]),
-            tools = tools,
-            outputs = outputs,
-            **kwargs
-        )
-
-    def run(executable, **kwargs):
-        run_shell('exec %s "$@"' % executable.path, [executable], **kwargs)
-
-    return struct(run = run, run_shell = run_shell)

@@ -24,28 +24,3 @@ mod _ (table : Table) where
   abbrev pub has : Ty → Bool
   has ty = ltb ty.index (count table)
 
-  abbrev pub has_any : Option Ty → Bool
-  has_any ty = leb (entries_needed ty) (count table)
-
-  abbrev pub has_indexed : List (ℕ × Ty) → Bool
-  has_indexed = all λ (it : ℕ × Ty). has it.1
-
-  abbrev pub fits_generics : Generics → Bool
-  fits_generics it =
-      all (λ each. has_any (bound_of each)) it.parameters
-      && (all (λ each. has_any (outliving each)) it.outlives && has_indexed it.defaults)
-
-  abbrev pub fits_kind : ItemKind → Bool
-  fits_kind it =
-      has_any (type_of it)
-      && (has_any (header_of it)
-          && (all (λ each. has_any (witness_of each)) (parts_of it)
-              && (has_indexed (witnesses_of it)
-                  && (all
-                        (λ (variant : Variant).
-                          all (λ (field : Field). has field.ty) variant.fields)
-                        (variants_of it)
-                      && (all has (other_bounds_of it) && has_indexed (discriminants_of it))))))
-
-unfoldable pub fits : Header → Bool
-fits item = fits_generics item.table item.generics && fits_kind item.table item.kind

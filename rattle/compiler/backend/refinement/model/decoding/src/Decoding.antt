@@ -13,17 +13,3 @@ from X86.Decode.Head use Dialect
 from X86.Init use Bool, List, [], false, some, ◌≡◌
 from X86.Proofs.Encode.Feed use Parser-feed
 from X86.State.Mode use Mode
-from X86.Syntax.Instr use Instr
-
-abbrev pub user_dialect : CpuModel → (has_apx : Bool) → Dialect
-user_dialect cpu has_apx = record {
-  cpu = cpu;
-  mode = Mode.long64;
-  apxEnabled = has_apx;
-  allSegments = false;
-}
-
--- Whether or not the kernel has turned on APX, the decoder takes all of the bytes and gives this.
-pub record Decodes (cpu : CpuModel) (bytes : List Byte) (instruction : Instr) : Type 0 where
-  pub out : (has_apx : Bool)
-      → Parser-feed (decode (user_dialect cpu has_apx)) bytes ≡ some (instruction, [])

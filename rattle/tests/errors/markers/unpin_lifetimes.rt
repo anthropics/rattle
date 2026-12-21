@@ -16,21 +16,3 @@ struct Outer<'a>(pin Inner<'a>);
 impl<'a> Unpin for Outer<'a> {}
 
 impl<'a> Inner<'a> {
-    fn read(&pin mut self) -> u8 {
-        *self.0
-    }
-}
-
-impl<'a> Outer<'a> {
-    fn read(&pin mut self) -> u8 {
-        self.0.read()
-    }
-}
-
-fn main() -> u8 {
-    let byte = 7u8;
-    let mut first = Outer(Inner(&byte, PhantomPinned));
-    first.read();
-    let mut moved = first;
-    moved.read()
-}

@@ -34,38 +34,3 @@ pub(super) fn export(names: &mut Names, test: ItemId, item: Item<'_>) -> Result<
 }
 
 const PREFIX: &str = "__test_";
-
-fn exported_name(test: ItemId, has_io: bool) -> Name {
-    let kind = if has_io { "io_" } else { "" };
-    Name::from_string(format!("{PREFIX}{kind}{}", test.to_bits()))
-}
-
-/// It is in the root, whichever file has the test.
-pub(crate) fn is_second_name(root: ItemId, binding: &Binding) -> bool {
-    let id = binding.target.id();
-    binding.parent == root
-        && binding.name.as_str().starts_with(PREFIX)
-        && (binding.name == exported_name(id, true) || binding.name == exported_name(id, false))
-}
-
-impl Interface {
-    /// There are none unless its crate was built with its tests.
-    pub fn add_tests(&self, tests: &mut Vec<TestBelow>) {
-        let root = ItemId::root(self.krate());
-        for binding in self.bindings() {
-            if binding.parent != root || !binding.name.as_str().starts_with(PREFIX) {
-                continue;
-            }
-            let id = binding.target.id();
-            let has_io = binding.name == exported_name(id, true);
-            if has_io || binding.name == exported_name(id, false) {
-                tests.push(TestBelow {
-                    id,
-                    krate: Name::new(self.krate()),
-                    name: binding.name.clone(),
-                    has_io,
-                });
-            }
-        }
-    }
-}

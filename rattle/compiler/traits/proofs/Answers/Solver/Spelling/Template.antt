@@ -9,14 +9,3 @@ use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.traits.crate.needs {𝓁} as goal
 from RattleLemmas.Proofs.Rules use elements
 
-pub solver-spelling-template-write_bound-loop-index-preserved :
-    goal.solver-spelling-template-write_bound-loop-index-preserved-goal
-solver-spelling-template-write_bound-loop-index-preserved known =
-    loops.ranged_at (known.loop-index.index + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })
-
-pub solver-spelling-template-write_named-loop-index-preserved :
-    goal.solver-spelling-template-write_named-loop-index-preserved-goal
-solver-spelling-template-write_named-loop-index-preserved known =
-    loops.ranged_at (known.loop-index.index + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })

@@ -21,25 +21,3 @@ use mathlib.Topology.Metrizable.Basic.UniformSpace
 from mathlib.Topology.UniformSpace.CompactConvergence use
     ContinuousMap-compact_convergence_uniform_space,
     ContinuousMap-is_countably_generated_prod_uniformity
-pub mod ContinuousMap where
-  pub from mathlib.Topology.UniformSpace.CompactConvergence.ContinuousMap use
-      is_countably_generated_prod_uniformity
-
-pub mod ContinuousMap where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃wlcX : WeaklyLocallyCompactSpace X⦄ ⦃scX : SigmaCompactSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ where
-    instance pub pseudo_metrizable_space :
-        ⦃pmY : PseudoMetrizableSpace Y⦄ → PseudoMetrizableSpace (X →ᶜ Y)
-    pseudo_metrizable_space =
-        UniformSpace.pseudo_metrizable_space ⦃u = _⦄
-          ⦃hu = is_countably_generated_prod_uniformity
-            ⦃uβ = TopologicalSpace.pseudo_metrizable_space_uniformity Y⦄
-            ⦃cgβ = TopologicalSpace.pseudo_metrizable_space_uniformity-CountablyGenerated Y⦄⦄
-
-    instance pub metrizable_space : ⦃metY : MetrizableSpace Y⦄ → MetrizableSpace (X →ᶜ Y)
-    metrizable_space = MetrizableSpace.mk
-
-pub from ContinuousMap use
-    pseudo_metrizable_space as ContinuousMap-pseudo_metrizable_space,
-    metrizable_space as ContinuousMap-metrizable_space

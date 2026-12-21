@@ -12,17 +12,3 @@ from std.Path use ap
 pub emitter-impl-Temporaries-new-overflow_add-cursor :
     goal.emitter-impl-Temporaries-new-overflow_add-cursor-goal
 emitter-impl-Temporaries-new-overflow_add-cursor known =
-    let ranged = known.ranges.function-invariant.is_in_range in
-    omega only (few_flags known.args.function.function.now, ranged.place_count,
-      ranged.variable_count, known.variable_count.ensures.value, known.len.ensures.value,
-      ap length known.flagged.ensures.value, known.locals.is, known.ranges.first_variable,
-      known.wide_words.address_space)
-
-pub emitter-impl-Temporaries-new-overflow_add-cursor-2 :
-    goal.emitter-impl-Temporaries-new-overflow_add-cursor-2-goal
-emitter-impl-Temporaries-new-overflow_add-cursor-2 known =
-    let ranged = known.ranges.function-invariant.is_in_range in
-    omega only (few_flags known.args.function.function.now, ranged.place_count,
-      ranged.variable_count, known.variable_count.ensures.value, known.len.ensures.value,
-      ap length known.flagged.ensures.value, known.locals.is, known.ranges.first_variable,
-      known.wide_words.address_space)

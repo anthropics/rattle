@@ -18,23 +18,3 @@ fn main() -> io::Result<()> {
     thread::scope(|scope| {
         for _ in 0..2 {
             scope.spawn(|| (&client).write_all(b"x").unwrap());
-        }
-    });
-    client.shutdown(Shutdown::Write)?;
-    let mut text = String::new();
-    server.read_to_string(&mut text)?;
-    println!("{text}");
-
-    let socket = UdpSocket::bind("127.0.0.1:0")?;
-    let address = socket.local_addr()?;
-    thread::scope(|scope| scope
-        .spawn(|| socket.send_to(b"abc", address))
-        .join()
-        .unwrap())?;
-    println!("{}", socket.recv(&mut [0; 8])?);
-
-    let (one, other) = UnixStream::pair()?;
-    thread::scope(|scope| scope.spawn(|| (&one).write_all(b"y")).join().unwrap())?;
-    println!("{}", (&other).read(&mut [0; 8])?);
-    Ok(())
-}

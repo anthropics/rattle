@@ -28,33 +28,3 @@ limited_to may needs = record needs { fold = allowing may needs.fold }
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
   abbrev pub terminates : {Out : Type 0} → Run Out → Type 0
   terminates run = IsTerminating (close run)
-
-  abbrev pub performs_only : {Out : Type 0} → (Builtin → Type 0) → Run Out → Type 0
-  performs_only allows run = PerformsOnly (close run) allows
-
-  -- It performs an operation only if `allows` holds of it.
-  abbrev pub triple_that : {Out : Type 0}
-      → Needs
-      → (allows : Builtin → Type 0) → Assertion
-      → Run Out
-      → (Out → Assertion)
-      → Type (𝓁 + 2)
-  triple_that kind allows pre run post =
-      (may : Builtin → Bool)
-      → triple (limited_to may kind).fold (given (AreCovered allows may) pre) run post
-
-  -- It may run for good, so its thread owes nothing.
-  abbrev pub partial : {Out : Type 0} (allows : Builtin → Type 0)
-      → Assertion
-      → Run Out
-      → (Out → Assertion)
-      → Type (𝓁 + 2)
-  partial allows pre run = triple_that partially allows (given (run.thread.owes ≡ []) pre) run
-
-  abbrev pub total : {Out : Type 0}
-      → Measure
-      → (allows : Builtin → Type 0) → Assertion
-      → Run Out
-      → (Out → Assertion)
-      → Type (𝓁 + 2)
-  total m = triple_that (totally m)

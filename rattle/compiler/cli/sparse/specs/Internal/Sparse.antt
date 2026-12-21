@@ -20,24 +20,3 @@ padded size front = front ++ replicate (size - length front) 0
 pub record Place : Type 0 where
   pub file : OpenFile
   pub offset : ℕ
-  pub waiting : List ℕ
-
-abbrev pub place : OpenFile → (offset : ℕ) (waiting : List ℕ) → Place
-place file offset waiting = record { file = file; offset = offset; waiting = waiting }
-
-abbrev pub end : Place → ℕ
-end it = it.offset + length it.waiting
-
-pub record Fills (old : Place) (front added : List ℕ) (size : ℕ) (new : Place) : Type 0 where
-  pub longer : List ℕ
-  pub reaches : length longer ≡ new.offset
-  pub has_all : longer ++ new.waiting ≡ front ++ (old.waiting ++ added)
-  pub writes : Writes old.file (padded size front) new.file (padded size longer)
-
--- `added` now follows what was written or waiting.
-pub record Gathers (old : Place) (added : List ℕ) (new : Place) : Type 0 where
-  pub ends : end new ≡ end old + length added
-  pub fills : (front : List ℕ) (size : ℕ)
-      → length front ≡ old.offset
-      → end new ≤ size
-      → Fills old front added size new

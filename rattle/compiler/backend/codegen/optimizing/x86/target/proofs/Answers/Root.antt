@@ -29,34 +29,3 @@ touches k d c c' ran =
       refl
 
 pub impl-Machine-for-X64-answer-returns : goal.impl-Machine-for-X64-answer-returns-goal
-impl-Machine-for-X64-answer-returns known = elim known.after-match-op.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (rw (way.in-Set.is, way.in-Reg.is) (touches way.in-Set.cond way.in-Reg.reg), refl))
-  | inr way ↦ elim way.not-in-Set.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
-]
-
-sets : (d : Reg) (v : ℕ) → Sets x64 (Op.Const d v) d v
-unfolding meaning
-sets d v = refl
-
-pub impl-Machine-for-X64-constant-returns : goal.impl-Machine-for-X64-constant-returns-goal
-impl-Machine-for-X64-constant-returns known = elim known.after-match-op.branch [
-  | inl way ↦ rw way.value-is (rw way.in-Const.is (sets way.in-Const.dst way.in-Const.value))
-  | inr way ↦ grind_qf
-]
-
-scribbles : (s : Size) (d : Reg) (m : Mem) → Scribbles x64 (Op.Lea s d m) d
-unfolding meaning perform
-scribbles s d m c = (_, refl)
-
-pub impl-Machine-for-X64-frame_address-returns :
-    goal.impl-Machine-for-X64-frame_address-returns-goal
-impl-Machine-for-X64-frame_address-returns known = elim known.after-match-op.branch [
-  | inl way ↦ rw (way.value-is, way.in-Lea.is) (scribbles _ _ _)
-  | inr way ↦ elim way.not-in-Lea.branch [
-    | inl way_2 ↦ grind_qf
-    | inr (inl way_2) ↦ grind_qf
-    | inr (inr way_2) ↦ grind_qf
-  ]
-]

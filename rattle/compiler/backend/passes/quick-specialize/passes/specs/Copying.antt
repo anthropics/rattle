@@ -20,24 +20,3 @@ mod _ (store : Store) (listing : Listing) (plan : Plan) where
       (has_list it.op ≡ true) × it.a ≤ index × index < it.a + it.b
 
   -- `first` is what the lists were, and the rows before `here` are done.
-  pub record Renumbers (first : List ℕ) (here : ℕ) (lists : List ℕ) : Type 0 where
-    pub same_length : length lists ≡ length first
-    pub done : (position index : ℕ)
-        → position < here × (is_kept store listing plan position ≡ true)
-        → IsListAt position index
-        → get_or lists index 0 ≡ renumbered store listing plan (get_or first index 0)
-    pub rest : (index : ℕ)
-        → ((position : ℕ) → position < here → ¬ (IsListAt position index))
-        → get_or lists index 0 ≡ get_or first index 0
-
-  abbrev pub kept_rows : (count : ℕ) → Listing
-  kept_rows count =
-      map (λ here. moved store listing plan (get_or listing here blank))
-        (select (is_kept store listing plan) count)
-
--- The items from `start` up to `end` are changed.
-pub record Changes (change : ℕ → ℕ) (start end : ℕ) (old new : List ℕ) : Type 0 where
-  pub same_length : length new ≡ length old
-  pub inside :
-      (index : ℕ) → start ≤ index → index < end → get_or new index 0 ≡ change (get_or old index 0)
-  pub outside : (index : ℕ) → index < start ⊎ end ≤ index → get_or new index 0 ≡ get_or old index 0

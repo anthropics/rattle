@@ -12,17 +12,3 @@ program_test(
     root = "fitting.rs",
     deps = ["//library/std"],
 )
-
-# Each of these is one past its type's range.
-[
-    program_test(
-        name = src.removesuffix(".rs"),
-        srcs = [src],
-        root = src,
-        status = PANICKED,
-    )
-    for src in glob([
-        "*_above.rs",
-        "*_below.rs",
-    ])
-]

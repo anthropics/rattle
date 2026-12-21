@@ -14,18 +14,3 @@ Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
 abbrev add : ℕ → ℕ → ℕ
 add zero n = n
-add (suc m) n = suc (add m n)
-
-abbrev fst' : ℕ → ℕ → ℕ
-fst' a b = a
-
-abbrev snd' : ℕ → ℕ → ℕ
-snd' a b = b
-
-record Ops (A : Type 0) : Type 0 where
-  op : A → A → A
-
-abbrev mk : {A : Type 0} → (A → A → A) → Ops A
-mk f = record { op = f }
-
-open mk (λ x y. y) use op as ◌⋆◌

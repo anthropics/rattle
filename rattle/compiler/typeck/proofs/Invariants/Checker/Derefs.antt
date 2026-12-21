@@ -14,19 +14,3 @@ checker-derefs-impl-Checker-derefs_to = record {
   loop-self = λ now.
       Grows now.self-initial.old.cx now.self.old.cx
       × HasTy now.self.old.cx now.from
-      × HasAnyTy now.self.old.cx now.derefs.mark;
-}
-
-abbrev pub checker-derefs-impl-Checker-has_new_child :
-    goal.checker-derefs-impl-Checker-has_new_child-given {0}
-checker-derefs-impl-Checker-has_new_child = record {
-  loop-child =
-      λ now. loops.Counted now.child-iterator-initial now.child-iterator λ child-index. Unit;
-}
-
-abbrev pub checker-derefs-impl-Checker-is_child :
-    goal.checker-derefs-impl-Checker-is_child-given {0}
-checker-derefs-impl-Checker-is_child = record {
-  loop-child =
-      λ now. loops.Counted now.child-iterator-initial now.child-iterator λ child-index. Unit;
-}

@@ -21,26 +21,3 @@ terms-evaluate-push_arguments = record {
         λ index-at.
           (old : Terms) (it : CanPush now.begun now.args.from now.args.terms.old old)
           → HasPushed now.begun it.is_begun index-at now.terms.old;
-}
-
-abbrev pub terms-evaluate-push_span : goal.terms-evaluate-push_span-given {0}
-terms-evaluate-push_span = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (more : List ℕ) × (now.pending.old ≡ now.args.pending.old ++ more)
-          × (IsSpan now.span now.arguments.now
-              → more ≡ take (index-at - now.args.skipped)
-                  (drop now.args.skipped (within now.arguments.now now.span)));
-}
-
-abbrev pub terms-evaluate-push_values : goal.terms-evaluate-push_values-given {0}
-terms-evaluate-push_values = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Pushing now.environment.stamp now.depth (first_of_span now.span index-at)
-            now.args.terms.old now.terms.old;
-}

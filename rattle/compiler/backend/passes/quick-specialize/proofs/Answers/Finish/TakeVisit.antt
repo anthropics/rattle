@@ -19,23 +19,3 @@ finish-take_visit-invariant_of-g known = record {
   visited =
       (each_popped _ _ known.ranges.g-invariant.visited _ known.pop.result
         known.pop.ensures.value).1;
-  queued = grind_qf;
-  opened = grind_qf;
-  buying = grind_qf;
-  has_bought = grind_qf;
-  spanned = grind_qf;
-  has_names = grind_qf;
-  has_owners = grind_qf;
-  has_links = grind_qf;
-  linked = grind_qf;
-  surveyed = grind_qf;
-}
-
-pub finish-take_visit-returns-clause-takes : goal.finish-take_visit-returns-clause-takes-goal
-finish-take_visit-returns-clause-takes known = rw (ended_at known.args.g known.end-g) λ rest terms.
-    takes_visit (core rest terms known.args.g.old) _ known.pop.result known.pop.ensures.value
-
-pub finish-take_visit-returns-clause-is_record :
-    goal.finish-take_visit-returns-clause-is_record-goal
-finish-take_visit-returns-clause-is_record known = rw (ended_at known.args.g known.end-g) (
-    (each_popped _ _ known.ranges.g-invariant.visited _ known.pop.result known.pop.ensures.value).0)

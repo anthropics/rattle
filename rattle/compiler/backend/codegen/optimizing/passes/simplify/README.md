@@ -23,28 +23,3 @@ Threading jumps takes up to 5 rounds, or 11 for nested branches (`stages/threadi
 | Usually | Here |
 |---|---|
 | Global value numbering, with ranges | `walk` |
-| If-conversion, and invariant code motion | `diamonds`, `motion/hoist` |
-| Loop versioning | `motion/versions`: registers for words of memory behind alias tests (`search`), sums with no overflow tests (`sums`), and a copy of the last turn (`last`) |
-| Superword vectorization | `sink/{merged,ranks,packs}` put like lines side by side, and `mates` pairs their words in vector registers |
-| Partial redundancy of loads | `motion/carried` |
-| Code sinking | `sink`, `sink/delay`, `sink/steps` |
-
-## The walk's rules
-
-`rewrite` and `computed` in `walk.rt` pick the first rule for each kind of instruction. A rule that doesn't apply calls the next, so the order is that of the calls.
-
-| Instruction | Rules, in order |
-|---|---|
-| Two integers | `deciding/taken`, `words/drained`, `bytes/masks`, `bytes/fields`, `chains`, and then `arith::by_rules` |
-| With a constant | `arith/nearby`, `words/above`, `words/shifts`, and then `arith::with_constant`, by operation |
-| With a register | `arith/nearby`, `words/negated::of_top_bit`, `arith/limbs`, and then `arith::on_registers`, by operation |
-| Division | `divide` |
-| Test, select | `deciding/picked`; `bytes/masks::select` |
-| Extension by zeros | `deciding/taken`, `bytes/fields`, and then `arith` |
-| Extension by the sign | `words/extended` |
-| One integer | `arith::un` |
-| Load, store, address | `memory`, `memory/stores`, `memory/address` |
-| Two floats | `lanes/floats/relaned`, and then `words/joined` |
-| Negated float | `words/negated`, `lanes/floats/singles`, and then `words/casts` |
-| Cast, fused product | `words/casts`, after `divide/floats` for an integer that becomes a float |
-| Lanes | `lanes/floats/singles`, and then `lanes` |

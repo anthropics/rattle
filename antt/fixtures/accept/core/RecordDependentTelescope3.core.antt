@@ -8,13 +8,3 @@ data ℕ : Type 0 where
   suc  : ℕ → ℕ
 
 T : Type 1
-T = {A : Type 0; a : A; p : Path A a a}
-
-t : T
-t = record {A = ℕ; a = zero; p = ⟨i⟩ zero}
-
-use : (z : T) → Path z.A z.a z.a
-use = λ z. z.p
-
-beta : Path ℕ zero zero
-beta = t.p

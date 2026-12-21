@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
-
-abbrev K : Type 0 → ℕ → Type 0
-K a b = a
-
-abbrev len : (A : Type 0) → ℕ → List A → ℕ
-len A n nil = n
-len A n (cons x xs) = elim n [ zero ↦ len A zero xs | suc j ↦ zero ]

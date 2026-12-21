@@ -19,23 +19,3 @@ machine-freeze-impl-Terms-add = record {
 }
 
 abbrev pub machine-freeze-impl-Terms-fields_of : goal.machine-freeze-impl-Terms-fields_of-given {0}
-machine-freeze-impl-Terms-fields_of = record {
-  loop-written = λ now. Unit;
-  loop-field = λ now. Unit;
-}
-
-abbrev pub machine-freeze-impl-Terms-find_exact :
-    goal.machine-freeze-impl-Terms-find_exact-given {0}
-machine-freeze-impl-Terms-find_exact = record {
-  loop-index = λ now.
-      now.index-iterator.count + length now.index-iterator.source
-      ≡ length now.index-iterator-initial.source;
-}
-
-abbrev pub machine-freeze-impl-Terms-push_pointer :
-    goal.machine-freeze-impl-Terms-push_pointer-given {0}
-machine-freeze-impl-Terms-push_pointer = record {
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator
-        λ argument-index. Extends now.args.self.old now.self.old;
-}

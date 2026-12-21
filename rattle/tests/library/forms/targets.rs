@@ -33,37 +33,3 @@ fn note_twice(mut log: Option<&mut dyn Write>) {
             log.write_str("noted ").unwrap();
         }
     }
-}
-
-fn objects() {
-    println!("{:?} {:?}", Failure(Some(Box::new(fmt::Error))).source(), Failure(None).source());
-
-    let mut numbers: Option<Box<dyn Iterator<Item = u8>>> = Some(Box::new(1..));
-    println!("{:?}", numbers.as_deref_mut().and_then(|numbers| numbers.next()));
-
-    let (counted, shared): (Rc<dyn Debug>, Arc<dyn Debug>) = (Rc::new(2), Arc::new(3));
-    println!("{:?} {:?}", Some(counted).as_deref(), Ok::<_, ()>(shared).as_deref());
-
-    let mut log = String::new();
-    note_twice(Some(&mut log));
-    println!("{log}");
-}
-
-fn guards() {
-    let (cell, mutex, lock) = (RefCell::new(1), Mutex::new(2), RwLock::new(3));
-    *cell.try_borrow_mut().as_deref_mut().unwrap() += 10;
-    *mutex.lock().as_deref_mut().unwrap() += 10;
-    *lock.write().as_deref_mut().unwrap() += 10;
-    println!("{:?} {:?} {:?}", cell.try_borrow().as_deref(), mutex.lock().as_deref(), lock.read().as_deref());
-}
-
-fn main() {
-    objects();
-    guards();
-
-    println!("{:?} {:?}", Some(Cow::from(vec![1u8])).as_deref(), Some(Cow::Borrowed(&2u8)).as_deref());
-    println!("{:?} {:?}", Some(Box::pin(3)).as_deref(), Some(ManuallyDrop::new(4)).as_deref_mut());
-
-    let path = Path::new("here");
-    println!("{:?} {:?}", Some(Cow::from(path)).as_deref(), Some(Arc::<Path>::from(path)).as_deref());
-}

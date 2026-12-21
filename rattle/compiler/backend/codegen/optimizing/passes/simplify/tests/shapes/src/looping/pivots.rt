@@ -29,33 +29,3 @@ fn counts(f: &mut Func, touched: i32) {
     jump(f, entry, head);
     build::start(f, head);
     load(f, Width::W64, key, at(ITEM, 0));
-    load(f, Width::W64, least, at(PIVOT, 0));
-    branch(f, head, words(Cond::Eq, key, reg(least)), tie, order);
-    build::start(f, tie);
-    load(f, Width::W64, least, at(PIVOT, 8));
-    below(f, flag, ITEM, least);
-    jump(f, tie, join);
-    build::start(f, order);
-    below(f, flag, key, least);
-    jump(f, order, join);
-    build::start(f, join);
-    bin(f, BinOp::Add, count, reg(count), reg(flag));
-    store(f, Width::W64, at(ITEM, 0), reg(count));
-    bin(f, BinOp::Add, ITEM, reg(ITEM), imm(8));
-    branch(
-        f,
-        join,
-        words(Cond::Ult, ITEM, reg(Reg { id: 2 })),
-        head,
-        after,
-    );
-    build::start(f, after);
-    give(f, after, reg(count));
-}
-
-pub fn cases(r: &mut Run) {
-    counts(&mut r.f, 8);
-    assert!(branches(r.simplified(false)) == 1);
-    counts(&mut r.f, 16);
-    assert!(branches(r.simplified(false)) == 2);
-}

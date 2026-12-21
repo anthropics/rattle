@@ -27,32 +27,3 @@ pub fn agree(program: &Program, policy: Policy) -> bool {
         && add(&library, policy, second, &mut in_halves);
     is_steady
         && at_once.len() == in_halves.len()
-        && at_once.iter().all(|(id, it)| has(&in_halves, *id, it))
-}
-
-/// Says whether what was made before comes out the same.
-fn add(library: &Library<'_, '_>, policy: Policy, ids: &[ItemId], made: &mut Made) -> bool {
-    let mut session = Session::new(ItemId::root("floor"), library, policy);
-    let mut is_steady = true;
-    for &id in ids {
-        if let Ok(mut written) = session.function(id) {
-            is_steady &= keep(made, id, written.pack());
-        }
-        while let Some(instance) = session.next_instance() {
-            if let Ok(mut written) = session.write() {
-                is_steady &= keep(made, instance.id, written.pack());
-            }
-        }
-    }
-    is_steady
-}
-
-fn keep(made: &mut Made, id: ItemId, function: PackedFunction) -> bool {
-    let is_steady = !made.contains_key(&id) || has(made, id, &function);
-    made.insert(id, function);
-    is_steady
-}
-
-fn has(made: &Made, id: ItemId, function: &PackedFunction) -> bool {
-    made.get(&id).is_some_and(|it| it.is_same(function))
-}

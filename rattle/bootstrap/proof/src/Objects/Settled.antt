@@ -27,32 +27,3 @@ same_scalar (int _) = refl
 same_scalar (float binary32) = refl
 same_scalar (float binary64) = refl
 same_scalar (maybe_nan binary32) = refl
-same_scalar (maybe_nan binary64) = refl
-same_scalar _ = refl
-
-mutual
-  same_type : (ty : Concrete) → computed ty ≡ ty
-  same_type (scalar ty) = same_scalar ty
-  same_type (array_of ty count) =
-      type_is_passed (computed ty) _ ∙ ap (λ it. array_of it count) (same_type ty)
-  same_type (simd_of ty count) =
-      type_is_passed (computed ty) _ ∙ ap (λ it. simd_of it count) (same_type ty)
-  same_type (maybe_uninit_of ty) =
-      type_is_passed (computed ty) _ ∙ ap (λ it. maybe_uninit_of it) (same_type ty)
-  same_type (instance_of id arguments) =
-      arguments_are_passed (all_computed arguments) _
-      ∙ ap (λ them. instance_of id them) (same_arguments arguments)
-  same_type (a_const _) = refl
-  same_type (witness_of id arguments) =
-      arguments_are_passed (all_computed arguments) _
-      ∙ ap (λ them. witness_of id them) (same_arguments arguments)
-
-  same_arguments : (them : GenericArgs) → all_computed them ≡ them
-  same_arguments no_args = refl
-  same_arguments (next_arg first rest) =
-      type_is_passed (computed first) _ ∙ arguments_are_passed (all_computed rest) _ ∙ λ i.
-      next_arg (same_type first i) (same_arguments rest i)
-
-pub is_settled : {A : Type 0} (next : Concrete → A) (ty : Concrete) → settled next ty ≡ next ty
-unfolding settled
-is_settled next ty = type_is_passed (computed ty) next ∙ ap next (same_type ty)

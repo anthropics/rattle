@@ -20,24 +20,3 @@ fn measured(measure: impl Measure) -> usize {
 fn twice<F: FnOnce() -> u8 + Fn() -> u8>(function: F) -> u8 {
     function() + function()
 }
-
-fn measured_twice(measure: impl FnOnce(&str) -> usize + Measure) -> usize {
-    measure("a") + measure("bc")
-}
-
-fn main() {
-    // The first closure gives the second its parameter's type.
-    let list = build(|| Vec::<u8>::new(), 1, |list, item| list.push(item));
-    assert!(list.len() == 1);
-
-    // A statement of the block makes a `dyn` of its own.
-    let outer: Box<dyn Fn(&str) -> usize> = Box::new({
-        let inner: Box<dyn Fn(&[u8]) -> usize> = Box::new(|bytes| bytes.len());
-        move |text| inner(text.as_bytes())
-    });
-    assert!(outer("abc") == 3);
-
-    assert!(measured(|text| text.len()) == 2);
-    assert!(twice(|| 2) == 4);
-    assert!(measured_twice(|text| text.len()) == 3);
-}

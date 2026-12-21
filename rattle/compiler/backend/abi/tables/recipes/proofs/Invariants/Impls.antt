@@ -16,21 +16,3 @@ impls-add_constants = record {
   loop-item = λ now. loops.Yielded now.item-iterator-initial now.item-iterator λ item-yielded.
       HasGiven now.item-iterator-initial item-yielded now.item-iterator
       × Repeats (AddsConstant now.count) now.sections-initial.old item-yielded now.sections.old;
-  loop-item-measure = λ now. length now.item-iterator;
-}
-
-abbrev pub impls-add_methods : goal.impls-add_methods-given {0}
-impls-add_methods = record {
-  loop-item = λ now. loops.Yielded now.item-iterator-initial now.item-iterator λ item-yielded.
-      HasGiven now.item-iterator-initial item-yielded now.item-iterator
-      × Repeats (AddsMethod now.graph.now) now.sections-initial.old item-yielded now.sections.old;
-  loop-item-measure = λ now. length now.item-iterator;
-}
-
-abbrev pub impls-add_parts : goal.impls-add_parts-given {0}
-impls-add_parts = record {
-  loop-item = λ now. loops.Yielded now.item-iterator-initial now.item-iterator λ item-yielded.
-      HasGiven now.item-iterator-initial item-yielded now.item-iterator
-      × Repeats (AddsPart now.graph.now) now.sections-initial.old item-yielded now.sections.old;
-  loop-item-measure = λ now. length now.item-iterator;
-}

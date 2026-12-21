@@ -20,24 +20,3 @@ pub loaded : {input : List ℕ} {b : Bits} {w count next : ℕ}
     → Reads input
         (record { word = bit_or b.word (w * 2 ^ b.count % 2 ^ 64); count = count; next = next })
         64
-loaded {b = b} {w = w} {count = count} {next = next} r is moved =
-    let same : next * 8 - count ≡ position b = omega in
-    let after : position b + b.count ≡ b.next * 8 = omega in
-    record {
-      inside = moved.0;
-      few = moved.1;
-      counted = omega;
-      buffered = rw same (
-          buffer-less _ omega
-            (buffer-load (buffer-less b.count omega r.buffered) w r.few (rw after is)));
-    }
-
-zeros : (n : ℕ) → from_lsb (bits (replicate n 0)) ≡ 0
-unfolding from_lsb replicate
-zeros zero = refl
-zeros (suc n) = omega (zeros n)
-
-pub padded : (n : ℕ) (input : List ℕ) (i : ℕ)
-    → from_lsb (bits (paste 0 (replicate n 0) (drop i input))) ≡ num input (i * 8)
-unfolding num
-padded n input i = rw (drop-replicate, ahead-bytes, bits-append, from_lsb-append, zeros) omega

@@ -28,33 +28,3 @@ pub fn under_a_bound<T>(left: &u8, right: &mut T) -> bool
 where
     T: std::ops::Deref<Target = u8>,
     for<'a> &'a u8: PartialOrd<&'a T>,
-{
-    left < right
-}
-
-/// The bound asks for a coercion, and the impl doesn't.
-pub fn under_both<T: PartialOrd>(left: &Level<T>, right: &Box<Level<T>>) -> bool
-where
-    for<'a> &'a Level<T>: PartialOrd,
-{
-    left < right
-}
-
-#[derive(PartialEq, PartialOrd)]
-pub struct Label<T>(T);
-
-impl<T: ?Sized> PartialEq<Box<Self>> for Label<&T> {
-    fn eq(&self, _: &Box<Self>) -> bool {
-        false
-    }
-}
-
-impl<T: ?Sized> PartialOrd<Box<Self>> for Label<&T> {
-    fn partial_cmp(&self, _: &Box<Self>) -> Option<Ordering> {
-        Some(Ordering::Greater)
-    }
-}
-
-pub fn at_text<'a>(left: &Label<&'a str>, right: &Box<Label<&'a str>>) -> bool {
-    left < right
-}

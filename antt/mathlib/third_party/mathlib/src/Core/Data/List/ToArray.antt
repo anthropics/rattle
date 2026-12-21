@@ -24,29 +24,3 @@ pub mod List where
   pub push-to_array {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) (a : α)
       → Array.push (to_array l) a ≡ to_array (l ++ a ∷ [])
   push-to_array l a = Array.ext' Array.to_list-push
-
-  pub foldl-to_array {ℓ κ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ (f : β → α → β) (init : β)
-      (l : List α)
-      → Array.foldl_between f init (to_array l) 0 (Array.size (to_array l)) ≡ foldl f init l
-  foldl-to_array f init l = sym (Array.foldl-to_list f)
-
-  -- Variant of `foldl-to_array` with a side condition for the `stop` argument.
-  pub foldl-to_array' {ℓ κ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ {stop : ℕ} (f : β → α → β) (init : β)
-      (l : List α) (h : stop ≡ Array.size (to_array l))
-      → Array.foldl_between f init (to_array l) 0 stop ≡ foldl f init l
-  foldl-to_array' f init l h = rw h (sym (Array.foldl-to_list f))
-
-  pub append-to_array {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l₁ l₂ : List α)
-      → to_array l₁ ++ to_array l₂ ≡ to_array (l₁ ++ l₂)
-  append-to_array l₁ l₂ = Array.ext' Array.to_list-append
-
-  pub push-append-to_array {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {as' : Array α} {a : α} {bs : List α}
-      → Array.push as' a ++ to_array bs ≡ as' ++ to_array (a ∷ bs)
-  push-append-to_array =
-      Array.ext' (simp (Array.to_list-append, Array.to_list-push, append_assoc) refl)
-
--- ── rulesets
-pub ruleset simps =
-    (List.push-to_array, List.append-to_array, List.push-append-to_array, List.foldl-to_array')

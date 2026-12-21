@@ -11,16 +11,3 @@ from Rattle.lemmas.specs.HeaderLaws use AllLe
 from Rattle.lemmas.specs.Ops use ops
 
 mod _ where
-  unfolding fixed_lengths fixed_distances replicate literals_do distances_do
-
-  pub allowed : (literals_do fixed_lengths && distances_do fixed_distances) ≡ true
-  allowed = refl
-
-  pub short : AllLe 15 fixed_lengths × AllLe 15 fixed_distances
-  short = grind_qf
-
-  pub sized : (length fixed_lengths ≡ 288) × (length fixed_distances ≡ 32)
-  sized = (refl, refl)
-
-pub ruleset tables-impl-default_tactic =
-    (ops, pow_mono, literals_do_is, distances_do_is, allowed, short, sized)

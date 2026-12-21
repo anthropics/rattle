@@ -15,20 +15,3 @@ data Bool : Type 0 where
   true  : Bool
   false : Bool
 
-data Im (A : Type 0) (B : Type 0) (f : A → B) : B → Type 0 where
-  im : (a : A) → Im A B f (f a)
-
-pre : (A B : Type 0) (f : A → B) (b : B) → Im A B f b → A
-pre = λ A B f b x. elim Im {0} A B f (λ _ _. A) (λ a. a) b x
-
-isZero : ℕ → Bool
-isZero = λ n. elim ℕ {0} (λ _. Bool) true (λ _ _. false) n
-
-w : Im ℕ Bool isZero false
-w = im (suc (suc zero))
-
-got : ℕ
-got = pre ℕ Bool isZero false w
-
-got-β : Path ℕ got (suc (suc zero))
-got-β = ⟨_⟩ suc (suc zero)

@@ -22,26 +22,3 @@ rows-counted-added = record {
           (q-at ≤ now.n)
           × Running now.e-initial.old now.e.old q-at (
               lane_line now.made (λ i. LaneOp.Each BinOp.Add) Width.W8 (word_in now.a)
-                (word_in now.b));
-}
-
-abbrev pub rows-counted-by_word : goal.rows-counted-by_word-given {0}
-rows-counted-by_word = record {
-  loop-q = λ now.
-      loops.Ranged now.q-initial (λ at. now.q-initial ≤ now.q-end → at ≤ now.q-end) now.q
-        λ q-at.
-          (q-at ≤ now.n)
-          × Running now.e-initial.old now.e.old q-at
-              (lane_line now.made (λ i. now.op) now.at (word_in now.a) λ i. now.by);
-}
-
-abbrev pub rows-counted-in_half : goal.rows-counted-in_half-given {0}
-rows-counted-in_half = record {
-  loop-q = λ now.
-      loops.Ranged now.q-initial (λ at. now.q-initial ≤ now.q-end → at ≤ now.q-end) now.q
-        λ q-at.
-          (q-at ≤ now.n)
-          × Running now.e-initial.old now.e.old q-at (
-              lane_line now.made (λ i. LaneOp.Lookup (high_at now.other i)) Width.W8
-                (λ i. half_of (high_at now.other i) now.low now.high) (word_in now.at));
-}

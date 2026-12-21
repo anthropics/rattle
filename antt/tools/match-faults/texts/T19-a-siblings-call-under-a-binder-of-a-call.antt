@@ -11,15 +11,3 @@ same i = ℕ
 
 abbrev at : (ℕ → ℕ) → ℕ
 at g = g zero
-
-abbrev mutual
-  ev : ℕ → ℕ
-  ev zero = n1
-  ev (suc n) = rw same (at (λ x. od n))
-
-  od : ℕ → ℕ
-  od zero = zero
-  od (suc n) = rw same (at (λ x. ev n))
-
-ok : Id ℕ (ev n1) zero
-ok = refl

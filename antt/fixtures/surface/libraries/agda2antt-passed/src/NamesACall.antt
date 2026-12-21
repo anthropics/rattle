@@ -23,28 +23,3 @@ b2 (lf v) a = plus v (plus a a)
 b2 (node l r) a = b2 l (b2 r (plus (suc n1) a))
 
 -- @generated b2-a
-abbrev pub b2-a : Base⋅.◌≡◌ {A = ℕ} (b2 tB n2) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-b2-a = refl
-
--- @generated ih
-abbrev pub ih : (l : T) → (r : T) → (a : ℕ) → (b : ℕ) → (x : ℕ) → (rec : ℕ → L) → (x' : ℕ) → L
-ih l r a b x rec y = rec y
-
--- @generated b3
-abbrev pub b3 : (x : T) → (x' : ℕ) → (x'' : ℕ) → L
-b3 (lf v) a b = cons v (cons a (cons b nil))
-b3 (node l r) a b = app (mapL (ih l r a b a (λ x. b3 l x a)) (cons n4 (cons n5 nil))) (mapL (b3 r a) (cons b nil))
-
--- @generated b3-a
-abbrev pub b3-a : Base⋅.◌≡◌ {A = L} (b3 tB n2 n3) (cons (suc zero) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc (suc zero)))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) nil)))))))))))))))))))))
-b3-a = refl
-
--- @generated b4
-abbrev pub b4 : (x : T) → (a : ℕ) → (b : ℕ) → L
-b4 (lf v) a b = cons v (cons a (cons b nil))
-b4 (node l r) a b = app (b4 l a b) (b4 l b n1)
-
--- @generated b4-a
-abbrev pub b4-a : Base⋅.◌≡◌ {A = L} (b4 tB n2 n3) (cons (suc zero) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc zero) (cons (suc zero) (cons (suc zero) nil))))))))))))
-b4-a = refl
-

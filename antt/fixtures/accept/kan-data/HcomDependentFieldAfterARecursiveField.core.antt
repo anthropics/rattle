@@ -8,12 +8,3 @@
 data D (A : Type 0) (P : A → Type 0) : Type 0 where
   nil : D A P
   mk : (a : A) → (r : D A P) → (p : P a) → D A P
-
-third : (A : Type 0) (P : A → Type 0) (a : 𝕀 → A) (r : 𝕀 → D A P) (p : (k : 𝕀) → P (a k)) (φ : 𝔽) (Q : D A P → Type 0)
-  → Q (hcom 0 1 (D A P) [φ ↦ k. mk (a k) (r k) (p k)] (mk (a 0) (r 0) (p 0)))
-  → Q (mk (hcom 0 1 A [φ ↦ k. a k] (a 0))
-          (hcom 0 1 (D A P) [φ ↦ k. r k] (r 0))
-          (hcom 0 1 (P (hcom 0 1 A [φ ↦ k. a k] (a 0)))
-             [φ ↦ k. coe k 1 (w. P (hcom 0 w A [φ ↦ k. a k] (a 0))) (p k)]
-             (coe 0 1 (w. P (hcom 0 w A [φ ↦ k. a k] (a 0))) (p 0))))
-third = λ A P a r p (φ : 𝔽) Q x. x

@@ -18,22 +18,3 @@ fn make<T>(len: usize, spare: usize, element: &impl Fn(usize) -> T) -> Vec<T> {
 fn shift<T: Debug>(element: impl Fn(usize) -> T) {
     for (len, spare) in [(0, 0), (3, 0), (3, 2)] {
         for index in 0..=len {
-            let mut elements = make(len, spare, &element);
-            elements.insert(index, element(9));
-            print!("{elements:?} ");
-
-            let removed = elements.remove(len - index);
-            let mut rest = elements.split_off(index);
-            print!("{removed:?} {elements:?} {rest:?} ");
-
-            rest.append(&mut elements);
-            println!("{elements:?} {rest:?}");
-        }
-    }
-}
-
-fn main() {
-    shift(|number| number as u8);
-    shift(|number| number.to_string());
-    shift(|_| ());
-}

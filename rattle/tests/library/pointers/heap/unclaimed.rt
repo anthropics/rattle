@@ -25,30 +25,3 @@ fn main() {
         let free = || {
             // It has a heap before there is anything to adopt.
             let own = Box::new(1);
-            turn.wait();
-            turn.wait();
-            some.lock().unwrap().clear();
-            turn.wait();
-            turn.wait();
-            drop(own);
-        };
-        let _ = Builder::new().stack_size(1 << 20).spawn_scoped(scope, free);
-        turn.wait();
-
-        thread::scope(|inner| {
-            let fill = || {
-                let mut some = some.lock().unwrap();
-                for _ in 0..600 {
-                    some.push(Vec::with_capacity(200000));
-                    others.push(Vec::with_capacity(200000));
-                }
-            };
-            let _ = Builder::new().stack_size(1 << 20).spawn_scoped(inner, fill);
-        });
-        turn.wait();
-        turn.wait();
-        others.clear();
-        println!("{}", can_spawn(300 << 20));
-        turn.wait();
-    });
-}

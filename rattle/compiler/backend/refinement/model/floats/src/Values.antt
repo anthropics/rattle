@@ -26,31 +26,3 @@ one format = 2 ^ low format
 pub record IsRepresentable (format : Format) (count : ℕ) : Type 0 where
   pub significand : ℕ
   pub shift : ℕ
-  pub is_product : count ≡ significand * 2 ^ shift
-  pub is_short : significand < 2 ^ prec format
-  pub is_finite : shift + 2 ≤ ones format
-
--- The model's operand is this float.
-pub data Denotes (format : Format) : FloatValue → Float → Type 0 where
-  nans : (signaling sign quiet : Bool) (payload : ℕ)
-      → Denotes format (FloatValue.nan signaling) (nan sign quiet payload)
-  infinities : (sign : Bool) → Denotes format (FloatValue.infinity sign) (inf sign)
-  finites : (sign : Bool) (count digits : ℕ) (exponent : ℤ)
-      → digits * up exponent * one format ≡ count * down exponent
-      → IsRepresentable format count
-      → Denotes format (FloatValue.finite sign count) (fin sign digits exponent)
-
--- How many of the low digits of a count the format has no room for.
-abbrev pub dropped : Format → (count : ℕ) → ℕ
-dropped format count = size count - prec format
-
--- The float nearest to `a / b` units.
-unfoldable pub round_units : Format → (sign : Bool) (a b : ℕ) → Float
-round_units format sign a b =
-    let shift = dropped format (a / b) in units format sign (closest a (b * 2 ^ shift)) shift
-
-abbrev pub nearest_float : Format → ExactResult → Float
-nearest_float format (ratio sign a b) = round_units format sign a b
-nearest_float _ (infinite sign) = inf sign
-nearest_float _ (dividedByZero sign) = inf sign
-nearest_float _ invalid = canonical_nan

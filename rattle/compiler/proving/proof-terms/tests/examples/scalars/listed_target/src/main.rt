@@ -13,17 +13,3 @@ fn half(n: usize) -> usize
     n / 2
 }
 
-fn as_word(n: u64) -> usize
-    ensures { result ≡ n }
-{
-    n as usize
-}
-
-#[never_panics]
-fn in_bytes(sectors: u32) -> usize {
-    sectors as usize * 512
-}
-
-fn main() -> u8 {
-    (half(as_word(6)) < in_bytes(1) && STEP < 0) as u8
-}

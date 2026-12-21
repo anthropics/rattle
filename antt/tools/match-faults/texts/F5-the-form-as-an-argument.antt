@@ -6,11 +6,3 @@
 -- WATCH: f
 -- TRUE: ok
 
-abbrev at : (W → ℕ) → W → ℕ
-at g x = g x
-
-abbrev f : W → ℕ
-f = at (elim [ w (mk a b) ↦ a ])
-
-ok : Id ℕ (f (w (mk zero n1))) zero
-ok = refl

@@ -28,32 +28,3 @@ abbrev seven : Addr → Inst
 seven a = Inst.Store Width.W8 a (Operand.Imm 7)
 
 pub beside : Follows only (seven (at 0 8)) byte
-beside =
-    Follows-held only 0 Width.W8 (at 0 0) record { id = 2 } (seven (at 0 8)) (at 0 8) 1 refl
-      (Writes-Store Width.W8 (at 0 8) (Operand.Imm 7))
-      (Misses-near only (at 0 8) (at 0 0) 1 8 8 Width.W8 omega (refl, refl, omega, refl) refl omega)
-
-abbrev zeros : Mem
-zeros = record {
-  space = record {
-    fixed = λ x. true;
-    heap = λ x. false;
-    floats = record { nan = λ f a b. 0; nan3 = λ f a b c. 0; above = λ f w a. 0 };
-    symbol = λ x. 0;
-    rom = λ x. false;
-  };
-  at = λ x. 0;
-  world = record { held = λ x. writable };
-}
-
-abbrev low : Regs
-low r = 0
-
-pub untested : ¬ (Follows only (seven (at 1 0)) byte)
-unfolding effect address load store allowed load_bytes store_bytes
-untested follows =
-    let after = refill zeros (store_bytes zeros.at 1 0 7) zeros.world in
-    let kept =
-      follows 0 low zeros (write after) 0 (λ k x e. rw (← some-injective byte x e) refl, λ x. omega)
-        refl in
-    let seen : 7 ≡ 0 = some-injective 7 0 kept in omega

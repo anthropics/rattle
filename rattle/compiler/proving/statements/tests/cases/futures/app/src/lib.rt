@@ -25,30 +25,3 @@ where
     if is_wanted { future.await } else { other }
 }
 
-/// It is linear, since `T` may be.
-async fn identity<T>(x: T) -> T
-    ensures { result ≡ x }
-{
-    x
-}
-
-#[linear]
-pub async fn divide(x: u8, y: u8) -> u8
-    total_if { ⊤ }
-    panics_only_if { y ≡ 0 }
-{
-    x / y
-}
-
-pub struct Counter {
-    pub count: u8,
-}
-
-impl Counter {
-    pub async fn reset(&mut self)
-        ensures is_zero { self.new.count ≡ 0 }
-        canceled is_same { self.new ≡ self.old }
-    {
-        self.count = 0;
-    }
-}

@@ -7,11 +7,3 @@
 -- Twin: accept/core/LetAtAnIllTypedTypeTwin.core.antt.
 
 data Bool : Type 0 where
-  true : Bool
-  false : Bool
-
-K : (A : Type 0) → Bool → Type 0
-K = λ A b. A
-
-bad : Bool
-bad = let x : K Bool K = true in x

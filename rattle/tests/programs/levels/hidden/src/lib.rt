@@ -23,27 +23,3 @@ pub trait Score {
 
     fn score(&self) -> u8
         ensures { result ≡ value self.now };
-}
-
-impl Score for u8 {
-    ghost value = { λ it. it };
-
-    fn score(&self) -> u8 {
-        *self
-    }
-}
-
-pub fn worth<level l, level m>(rank: u8) -> impl Score + Drop
-where
-    l >= m + 1,
-    logic l
-    ensures { result-Score.value result ≡ rank }
-{
-    rank
-}
-
-pub async fn call<level m, F: Fn<m>(u8) + Drop>(step: F)
-    requires { F-Fn.pre step 1 }
-{
-    step(1);
-}

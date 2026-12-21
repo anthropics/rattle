@@ -31,35 +31,3 @@ use std.Logic.Iff
 
 mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃gG : AddGroup G⦄ where
   mod _ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄ ⦃rR : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄
-      {f : G → R} where
-    pub conjneg_nonneg : 𝟘 ≤ conjneg f ↔ 𝟘 ≤ f
-    unfolding DFunLike.coe conjneg
-    conjneg_nonneg =
-        let t : (i : G) → 𝟘 ≤ conjneg f i ↔ 𝟘 ≤ f (- i) = λ i. star_nonneg_iff in
-        (λ h. Pi.le_def.1 λ i. rw (neg-neg i) at ((t (- i)).0 (Pi.le_def.0 h (- i))),
-          λ h. Pi.le_def.1 λ i. (t i).1 (Pi.le_def.0 h (- i)))
-
-    pub conjneg-pos : 𝟘 < conjneg f ↔ 𝟘 < f
-    conjneg-pos = simp (lt_iff_le-and-ne, ne_comm, conjneg_nonneg, conjneg-ne-zero) Iff.rfl
-
-  mod _ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃rR' : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄
-      {f : G → R} where
-    pub conjneg_nonpos : conjneg f ≤ 𝟘 ↔ f ≤ 𝟘
-    conjneg_nonpos =
-        Iff.trans (L (conjneg f)) (rw (← conjneg-neg f) (Iff.trans conjneg_nonneg (Iff.symm (L f))))
-      where
-        L : (g : G → R) → g ≤ 𝟘 ↔ 𝟘 ≤ - g
-        L g =
-            let a : AddLeftMono R =
-              IsOrderedAddMonoid.to_add_left_mono
-                ⦃oamα = StarOrderedRing.to_is_ordered_add_monoid⦄ in
-            (λ h. Pi.le_def.1 λ i. (neg_nonneg ⦃almα = a⦄).1 (Pi.le_def.0 h i),
-              λ h. Pi.le_def.1 λ i. (neg_nonneg ⦃almα = a⦄).0 (Pi.le_def.0 h i))
-
-    pub conjneg-neg' : conjneg f < 𝟘 ↔ f < 𝟘
-    conjneg-neg' =
-        Iff.trans lt_iff_le-and-ne
-          (Iff.trans (Iff.and conjneg_nonpos conjneg-ne-zero) (Iff.symm lt_iff_le-and-ne))
-
--- ── rulesets
-pub ruleset simps = (conjneg_nonneg, conjneg-pos, conjneg_nonpos, conjneg-neg')

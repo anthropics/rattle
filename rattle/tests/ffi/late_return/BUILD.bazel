@@ -9,13 +9,3 @@ cc_library(
     srcs = ["callers.c"],
 )
 
-program_test(
-    name = "late_return",
-    cc_deps = [":callers"],
-    interpret = False,
-    proved = False,
-    deps = [
-        "//library/access",
-        "//library/std",
-    ],
-)

@@ -21,25 +21,3 @@ impl<K: Ord, V> Model for Sorted<K, V> {
 
 unsafe impl<#[may_dangle] K: Drop, #[may_dangle] V: Drop> Drop for Sorted<K, V>
 where
-    K: Ord,
-{
-    ghost dropped = { λ it. specs.dropping.AllEntries it.entries K-Drop.dropped V-Drop.dropped };
-
-    #[inline]
-    fn drop(&mut self)
-        total_if {
-            specs.dropping.AllEntries self.entries (K-Drop.drop-total_if this-call) (V-Drop.drop-total_if this-call)
-        }
-        panics_only_if {
-            specs.dropping.AnyPanics self.entries (K-Drop.drop-allows this-call) (V-Drop.drop-allows this-call)
-        }
-        spec defaults {
-            record {
-                ends = λ bounds _ it _. ((bounds.0).0 it.0, (bounds.1.0).0 it.1);
-                panics = λ (_, it, _, cause). elim cause [
-                    | inl key ↦ inl (inl (it.0, key))
-                    | inr value ↦ inr (inl (inl (it.1, value)))
-                ];
-            }
-        };
-}

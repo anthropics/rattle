@@ -26,30 +26,3 @@ relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-2 known =
           ∷ known.borrow-next.new =
       rw known.in-Some-next.is at known.next.ensures.value.lower in
     loops.counted_step inner-loop inner-steps grind_qf
-
-pub relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-3 :
-    goal.relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-3-goal
-relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-3 known =
-    let inner-loop = known.loop-inner.invariant in
-    let inner-steps : known.loop-inner.inner-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step inner-loop inner-steps grind_qf
-
-pub relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-4 :
-    goal.relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-4-goal
-relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-4 known =
-    let inner-loop = known.loop-inner.invariant in
-    let inner-steps : known.loop-inner.inner-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step inner-loop inner-steps grind_qf
-
-pub relating-impl-Relating-s-a-join-loop-lifetime-preserved :
-    goal.relating-impl-Relating-s-a-join-loop-lifetime-preserved-goal
-relating-impl-Relating-s-a-join-loop-lifetime-preserved known =
-    let lifetime-loop = known.loop-lifetime.invariant in
-    let lifetime-steps : known.loop-lifetime.lifetime-iterator ≡ known.in-Some-next-2.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next-2.is at known.next-2.ensures.value.lower in
-    loops.counted_step lifetime-loop lifetime-steps grind_qf

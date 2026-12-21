@@ -22,26 +22,3 @@ impl<T> IndexMut<usize> for Vec<T> {
     fn index_mut(&mut self, index: usize) -> &mut T
         panics_only_if { length self.old ≤ index }
     {
-        slice::checked_index_mut(self, index)
-    }
-}
-
-impl<'a, T> ToTarget for &'a Vec<T> {
-    type Target = &'a [T];
-
-    ghost to_target_gives = { λ it target. target.now ≡ it.now };
-
-    fn to_target(it: &'a Vec<T>) -> &'a [T] {
-        it
-    }
-}
-
-impl<'a, T> ToTarget for &'a mut Vec<T> {
-    type Target = &'a mut [T];
-
-    ghost to_target_gives = { λ it target. (target.old ≡ it.old) × (it.new ≡ target.new) };
-
-    fn to_target(it: &'a mut Vec<T>) -> &'a mut [T] {
-        it
-    }
-}

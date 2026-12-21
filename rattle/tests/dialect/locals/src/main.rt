@@ -20,24 +20,3 @@ fn nest() -> u32 {
     DEPTH.with(|outer| {
         DEPTH.with(|inner| inner.set(inner.get() + 8));
         outer.get()
-    })
-}
-
-fn main() -> u8 {
-    let shared = Arc::new(14u32);
-    let sent = shared.clone();
-    let other = thread::spawn(move || {
-        OWNERS.with_borrow_mut(|owners| owners.push(sent));
-        nest()
-    });
-    let Ok(theirs) = other.join() else {
-        return 1;
-    };
-
-    // The other thread has dropped its owner.
-    let Some(last) = Arc::into_inner(shared) else {
-        return 1;
-    };
-    nest();
-    (theirs + nest() + last) as u8
-}

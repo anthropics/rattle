@@ -14,18 +14,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
-data Unit : Type 0 where
-  tt : Unit
-
-data Fin : ℕ → Type 0 where
-  fzero : (n : ℕ) → Fin (suc n)
-  fsuc  : (n : ℕ) → Fin n → Fin (suc n)
-
-data IdF (x : Fin (suc zero)) : Fin (suc zero) → Type 0 where
-  r : IdF x x
-
-composed : Fin (suc zero)
-composed = (hcom 0 1 (Unit → Fin (suc zero)) [] (λ _. fzero zero)) tt
-
-notCap : IdF (fzero zero) composed
-notCap = r

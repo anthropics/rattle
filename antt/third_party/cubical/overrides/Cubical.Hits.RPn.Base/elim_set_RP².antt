@@ -16,20 +16,3 @@ abbrev elim_set_RP²-face1 {ℓ} :
     (A : RP² → Type ℓ)
     → (point* : A point) → (p : PathP {ℓ} (λ i'. A (line i')) point* point*)
     → PathP {ℓ} (λ i'. A (hcom 0 1 point [ i' = 0 ↦ k. line k | i' = 1 ↦ _. point ])) point* point*
-elim_set_RP²-face1 A point* p = λ j.
-    com 0 1 (j'. A (hcom 0 j' point [ j = 0 ↦ k. line k | j = 1 ↦ _. point ])) point*
-      [ j = 0 ↦ k. p k | j = 1 ↦ _. point* ]
-
-abbrev pub elim_set_RP² {ℓ} :
-    (A : RP² → Type ℓ)
-    → (x : (x : RP²) → IsSet {ℓ} (A x)) → (point* : A point)
-    → (x' : PathP {ℓ} (λ i'. A (line i')) point* point*) → (x'' : RP²) → A x''
-elim_set_RP² A set point* p x = elim x as (λ x'. A x') [
-  | point ↦ point*
-  | line i' ↦ p i'
-  | square i' j ↦
-      IsOfHLevel→IsOfHLevelDep {0, ℓ} (from_nat_ℕ.from_nat (suc (suc zero)) tt) {A = RP²} A set
-        point point point* point* (λ i''. line i'')
-        (λ i''. hcom 0 1 point [ i'' = 0 ↦ k. line k | i'' = 1 ↦ _. point ]) p
-        (elim_set_RP²-face1 {ℓ} A point* p) square i' j
-]

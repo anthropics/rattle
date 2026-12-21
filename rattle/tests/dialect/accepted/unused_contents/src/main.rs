@@ -30,34 +30,3 @@ impl<T> IndexMut<usize> for Samples<T> {
 }
 
 struct Titled<T>(T, String);
-
-impl Deref for Titled<u8> {
-    type Target = str;
-
-    fn deref(&self) -> &str {
-        &self.1
-    }
-}
-
-impl<T> Index<bool> for Titled<T> {
-    type Output = T;
-
-    fn index(&self, _: bool) -> &T {
-        &self.0
-    }
-}
-
-fn main() {
-    let mut levels = Samples(vec![200]);
-    levels[0] <<= 1;
-    assert!(levels[0] == 400);
-
-    let boxed = Box::new(Titled(7, String::new()));
-    assert!(size_of_val(&boxed[true]) == 4);
-
-    let wide = Samples(vec![5i64]);
-    assert!(wide[0] == 5);
-
-    let bytes = Samples(vec![1, 2]);
-    assert!(bytes.len() == 2 && size_of_val(&bytes[1]) == 1);
-}

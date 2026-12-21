@@ -21,25 +21,3 @@ from mathlib.CategoryTheory.MorphismProperty.Composition use
     MorphismProperty-IsMultiplicative-has_monomorphisms
 from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition use
     MorphismProperty-IsStableUnderTransfiniteComposition-of_filtered_colimits
-
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use monomorphisms
-  pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty use
-      IsStableUnderTransfiniteComposition
-
-  pub mod IsStableUnderTransfiniteComposition where
-    pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty.IsStableUnderTransfiniteComposition use
-        of_filtered_colimits
-
-pub mod IsGrothendieckAbelian where
-  instance pub is_stable_under_transfinite_composition_monomorphisms {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃gaC : IsGrothendieckAbelian {ℓ, κ, μ} 𝒞⦄
-      → MorphismProperty.IsStableUnderTransfiniteComposition {ℓ, κ, μ}
-          (MorphismProperty.monomorphisms 𝒞)
-  is_stable_under_transfinite_composition_monomorphisms =
-      MorphismProperty.IsStableUnderTransfiniteComposition.of_filtered_colimits
-        (MorphismProperty.monomorphisms _)
-
-pub from IsGrothendieckAbelian use
-    is_stable_under_transfinite_composition_monomorphisms as IsGrothendieckAbelian-is_stable_under_transfinite_composition_monomorphisms

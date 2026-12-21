@@ -32,37 +32,3 @@ extent start end = record { start = start; end = end }
 
 abbrev pub points : ℕ → ℕ → Body
 points start end = record { field-0 = extent start end }
-
-abbrev pub node : (end : ℕ) → Statement → Node
-node end statement = record { statement = statement; end = record { field-0 = end } }
-
-abbrev pub site : Site
-site = record { span = record { start = 0; len = 0 }; name = extent 0 0 }
-
-abbrev pub declare : Home → ℕ → Declaration
-declare home its = record {
-  site = site;
-  ty = ty its;
-  is_mutable = false;
-  is_pinned = false;
-  home = home;
-}
-
-abbrev pub root : (variable its_type : ℕ) (flag : Option ℕ) → Entry
-root variable its flag = record {
-  root = var variable;
-  ty = ty its;
-  from = None;
-  last_child = None;
-  earlier_sibling = None;
-  flag = flag;
-}
-
-abbrev pub entry : Head → (children_start children_end : ℕ) → table-Entry
-entry head start end = record {
-  head = head;
-  children_start = start;
-  children_end = end;
-  lifetimes_start = 0;
-  lifetimes_end = 0;
-}

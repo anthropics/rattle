@@ -19,24 +19,3 @@ same : (a : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ LEFT | i = 1 ↦ RIGHT ]
 same a = λ _. RIGHT
 ";
 
-/// The steps of the elaborator and of the kernel on `same`, at a nest of `depth` calls.
-fn steps(depth: usize, stack: antt_terms::StackBudget) -> (u64, u64) {
-    let nest = |open: &str, close: &str| format!("{}a{}", open.repeat(depth), close.repeat(depth));
-    let text =
-        (TEXT.replace("LEFT", &nest("h (suc (suc (", ")))"))).replace("RIGHT", &nest("h (", ")"));
-    let checked = check_file_with(&text, CheckOptions::on(stack));
-    let same = (checked.decls.iter().find(|d| d.name == "same")).expect("declared");
-    assert_eq!(same.status, Status::Admitted, "{same:?}");
-    (same.steps.elaboration, same.steps.kernel)
-}
-
-#[test]
-fn a_nest_of_24_calls_costs_at_most_five_times_one_of_12() {
-    antt_terms::with_large_stack(|stack| {
-        let (short, long) = (steps(12, stack), steps(24, stack));
-        assert!(
-            long.0 < 5 * short.0 && long.1 < 5 * short.1,
-            "{long:?} steps at 24 calls, {short:?} at 12: the memo is compared anew at each level"
-        );
-    });
-}

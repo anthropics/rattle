@@ -19,24 +19,3 @@ macro_rules! bind {
     ($name:ident) => { let $name = 9; };
 }
 
-macro_rules! last {
-    ($s:stmt) => {{ $s }};
-}
-
-macro_rules! passed_on {
-    ($s:stmt) => { last!($s) };
-}
-
-macro_rules! alone {
-    ($s:stmt) => { $s; };
-}
-
-fn main() {
-    println!("{:?} {:?} {:?}", last!(five! {}), last!(five!()), passed_on!(five![]));
-    println!("{} {} {}", last!(six! {}), passed_on!(six!()), last!(six!() + 1));
-
-    let mut total = 0;
-    last!(add_twice!(total));
-    alone!(bind!(nine));
-    println!("{total} {nine}");
-}

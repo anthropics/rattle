@@ -21,25 +21,3 @@ passes-split-keeping-measure_places = record {
     left : StoreBelow (length now.args.wanted.old) now.stored.old;
     types : StoreIn (count_of now.args.terms.old) now.stored.old;
     keeps : StillPasses now.args.wanted.old now.wanted.old;
-    learns : Learns now.args.terms.old now.terms.old λ c.
-        (last : List Bool)
-        → StillPasses now.wanted.old last
-        → AllWait c last now.stored.old
-        → AllWait c last now.args.stored.old;
-    items : KeepsItems now.args.terms.old now.terms.old;
-  };
-}
-
-abbrev pub passes-split-keeping-pass_over : goal.passes-split-keeping-pass_over-given {0}
-passes-split-keeping-pass_over = record {
-  loop-kept = λ now. record {
-    count : length now.wanted.old ≡ length now.args.wanted.old;
-    left : Lists (below (length now.wanted.old)) now.kept.old;
-    keeps : StillPasses now.args.wanted.old now.wanted.old;
-    passes :
-        (last : List Bool)
-        → StillPasses now.wanted.old last
-        → Lists (IsPassedOver last) now.kept.old
-        → Lists (IsPassedOver last) now.args.kept.old;
-  };
-}

@@ -35,39 +35,3 @@ abbrev mutual
   size_f A (fcons t f) = size_t A t
 
 sizes : Eq (size_t ℕ (node (wrap zero) (fcons (node (wrap zero) fnil) fnil))) (suc (suc zero))
-sizes = rf
-
--- Two arguments in two orders, beside one that varies, and a call two constructors down.
-abbrev mutual
-  even : (A B : Type 0) → L (A × B) → ℕ
-  even A B lnil = zero
-  even A B (lcons a l) = odd B (suc zero) A l
-  odd : (B : Type 0) (w : ℕ) (A : Type 0) → L (A × B) → ℕ
-  odd B w A lnil = w
-  odd B w A (lcons a lnil) = zero
-  odd B w A (lcons a (lcons b l)) = suc (even A B l)
-
-evens : Eq (even ℕ ℕ (lcons (zero , zero) lnil)) (suc zero)
-evens = rf
-
--- A family that is applied, and a dependent pair.
-abbrev mutual
-  up : (F : Type 0 → Type 0) (A : Type 0) (B : A → Type 0) → L (F A × ((x : A) × B x)) → ℕ
-  up F A B lnil = zero
-  up F A B (lcons a l) = down A B F l
-  down : (A : Type 0) (B : A → Type 0) (F : Type 0 → Type 0) → L (F A × ((x : A) × B x)) → ℕ
-  down A B F lnil = zero
-  down A B F (lcons a l) = suc (up F A B l)
-
--- A shared argument is matched on.
-abbrev mutual
-  width : (n : ℕ) → L (Vec ℕ n) → ℕ
-  width zero lnil = zero
-  width (suc n) lnil = n
-  width n (lcons x l) = skip n l
-  skip : (n : ℕ) → L (Vec ℕ n) → ℕ
-  skip n lnil = zero
-  skip n (lcons x l) = width n l
-
-widths : Eq (width (suc zero) (lcons (cons zero nil) (lcons (cons zero nil) lnil))) zero
-widths = rf

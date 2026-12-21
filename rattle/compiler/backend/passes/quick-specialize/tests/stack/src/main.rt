@@ -20,25 +20,3 @@ fn main() {
 }
 
 /// With no second try.
-fn save(file: &str, program: &Program, fuel: u32, pool: &Pool) -> bool {
-    let (units, hints, config) = (&program.units, &program.hints, codegen::runtime_config());
-    let Some(folder) = std::env::args().nth(1) else {
-        return false;
-    };
-    match specializing::build(
-        units,
-        hints,
-        &[],
-        program.main,
-        Policy::with_exposed(fuel),
-        CompilationConfig::default(),
-        config,
-        pool,
-    ) {
-        Ok(built) => std::fs::write(&format!("{}/{}", folder, file), &built.bytes.to_vec()).is_ok(),
-        Err(error) => {
-            eprintln!("{}: {:?}", file, error);
-            false
-        }
-    }
-}

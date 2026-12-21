@@ -21,26 +21,3 @@ pub from mathlib.Topology.FiberBundle.Basic.FiberBundle use
     total_space_mk-IsClosedEmbedding, total_space_mk-IsEmbedding, total_space_mk-IsInducing',
     trivialization_at-proj-fst
 unfoldable pub from mathlib.Topology.FiberBundle.Basic.FiberBundle use extend, homeomorph_at
-pub from mathlib.Topology.FiberBundle.Constructions.FiberBundle use
-    Prod-IsInducing-diag, Prod-topological_space, prod, prod-trivialization_at',
-    prod-trivialization_atlas', pullback, pullback-trivialization_at',
-    pullback-trivialization_atlas'
-pub from mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle use
-    trivialization_at-ContinuousAlternatingMap-base_set,
-    trivialization_at-ContinuousAlternatingMap-source,
-    trivialization_at-ContinuousAlternatingMap-target,
-    trivialization_at-ContinuousAlternatingMap_apply, trivialization_at-continuous_alternating_map
-
--- ── rulesets
-pub ruleset continuity = (mathlib.Topology.FiberBundle.Basic.FiberBundle.Continuous-proj)
-
-pub ruleset simps = (mathlib.Topology.FiberBundle.Basic.FiberBundle.extend_apply_self,
-    mathlib.Topology.FiberBundle.Basic.FiberBundle.mem-trivialization_at-proj-source,
-    mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle.trivialization_at-ContinuousAlternatingMap-base_set,
-    mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle.trivialization_at-ContinuousAlternatingMap-source,
-    mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle.trivialization_at-ContinuousAlternatingMap-target)
-
-pub ruleset mfld_simps =
-    (mathlib.Topology.FiberBundle.Basic.FiberBundle.mem-trivialization_at-proj-source,
-      mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle.trivialization_at-ContinuousAlternatingMap-source,
-      mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle.trivialization_at-ContinuousAlternatingMap-target)

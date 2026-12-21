@@ -7,12 +7,3 @@
 -- side (matches §4.6). A case of an `elim` expression names its hypothesis: `plus` is admitted.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev plus : ℕ → ℕ → ℕ
-plus m n = elim m [ zero ↦ n | suc (k → h) ↦ suc h ]
-
-infixl 6 ◌+'◌
-abbrev ◌+'◌ : ℕ → ℕ → ℕ
-zero +' n = n
-suc (m → h) +' n = suc (h n)

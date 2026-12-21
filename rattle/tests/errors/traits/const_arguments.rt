@@ -14,19 +14,3 @@ fn wider<const VALUE: u32>() {
 fn length<const VALUE: u8>() {
     let _ = [0u8; VALUE];
 }
-
-fn named() {
-    byte::<WORD>();
-}
-
-fn large() {
-    byte::<256>();
-}
-
-trait Repeat {
-    fn times<const COUNT: u8>();
-}
-
-impl Repeat for bool {
-    fn times<const COUNT: char>() {}
-}

@@ -33,37 +33,3 @@ impl<'a> LocalIndex<'a> {
     {
         LocalIndex {
             positions: std::slice::from_ref(positions),
-        }
-    }
-
-    #[inline]
-    pub(super) fn positions(self) -> Option<&'a ItemIndex>
-        ensures {
-            (local : _)
-            → IsIndexOf self local
-            → IfSome result λ it. IndexesFrom it.now local 0
-        }
-    {
-        self.positions.first()
-    }
-}
-
-/// Where each id comes first.
-pub fn first_positions(local: &[Item]) -> ItemIndex
-    ensures { IndexesFrom result local.now 0 }
-{
-    let (mut positions, mut start) = (ItemIndex::new(), local.len());
-    while start > 0 {
-        start -= 1;
-        positions.insert(local[start].id(), start);
-    }
-    positions
-}
-
-#[inline]
-pub(super) fn find_indexed<'a>(local: &'a [Item], index: &ItemIndex, id: ItemId) -> Option<&'a Item>
-    requires { IndexesFrom index.now local.now 0 }
-    ensures { option_copied result ≡ find (has_id id) local.now }
-{
-    local.get(index.get(id)?)
-}

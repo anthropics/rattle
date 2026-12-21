@@ -10,14 +10,3 @@ data ℕ : Type 0 where
 pub record Monoid {ℓ} (A : Type ℓ) : Type ℓ where
   infixl 7 ◌·◌
   pub ε : A
-  pub ◌·◌ : A → A → A
-
-pub record Pointed {ℓ} (A : Type ℓ) : Type ℓ where
-  pub mon : Monoid A
-  pub pt : A
-
-mod _ (P : Pointed ℕ) where
-  open P.mob use ε
-
-  abbrev p : ℕ
-  p = P.pt

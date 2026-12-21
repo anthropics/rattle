@@ -30,35 +30,3 @@ from std.Path use refl, ◌≡◌
 
 abbrev pub counting : Chip → Executable
 counting chip = executable chip [ waiting_crate ] 0 (int_type u32) main_fold λ v. a_word 2 ≡ v
-
-proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (chip : Chip)
-    → InExecutable (counting chip)
-    → ExecutableProof (counting chip)
-proof chip inside =
-    plain_proof inside refl
-      (hosted_where (is_hosted inside refl) (λ D. HasAtomics ⦃D = D⦄)
-          (chip_has_atomics inside chip refl) (inside.sees.0 & no_more)
-          λ R S os runtime met exports.
-            let instance threads = os.threads in
-            waiting_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃A = met.0⦄ exports,
-        tt)
-      (record {
-        contract = parent_contract;
-        declared = declares inside.sees.0 parent_declared;
-        picked = λ _ _. tt;
-        signature = refl;
-        credits = 0;
-        fits = λ _ _. (refl, ⊑_refl, (tt, tt), may_call_below main_fold);
-        pre = λ _ _. entailed forget;
-        post = λ _ _ v.
-            for_each
-              λ is_two. choosing _ ([], record { lower = is_two }) (give (refl, refl) ⨾ on_right _);
-      })
-
--- It returns 2 or aborts, as it does if no thread can start.
-pub counts_to_two : (chip : Chip) → IsAdequate (counting chip)
-counts_to_two chip =
-    passes (counting chip) (record { checks = refl; proof = λ ⦃R⦄ ⦃S⦄. proof chip })
-
-it_runs : HasARun counting
-it_runs = refl

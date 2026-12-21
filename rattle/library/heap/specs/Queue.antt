@@ -17,21 +17,3 @@ abbrev pub Link : Concrete
 Link = instance_of types.queue-Link-head.id no_args
 
 abbrev pub IsFirst : Pointer → List Pointer → Type 0
-IsFirst p [] = p.address ≡ 0
-IsFirst p (x ∷ _) = p ≡ x
-
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub links : (earlier members : List Pointer) → Formula
-  links earlier [] = ftrue
-  links earlier (x ∷ rest) =
-      (fsome ((previous next : Pointer) × IsFirst previous earlier × IsFirst next rest)
-        λ z. fpoints Link whole x (aggregate Link 0 (to_values [ ptr z.0, ptr z.1 ])))
-      ⋆ links [ x ] rest
-
-  abbrev pub queue : (first : Pointer) (members : List Pointer) → Formula
-  queue first members =
-      (fsome ((p : Pointer) × IsFirst p members) λ z. has_pointer whole first z.0)
-      ⋆ links [] members
-
-  abbrev pub unlinked : Pointer → Formula
-  unlinked = room_for Link

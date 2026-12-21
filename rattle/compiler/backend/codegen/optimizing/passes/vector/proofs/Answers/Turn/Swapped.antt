@@ -26,31 +26,3 @@ even Cond.Sle k = absurd (⊎_elim (λ e. omega) (λ e. omega) k)
 even Cond.Sgt k = absurd (⊎_elim (λ e. omega) (λ e. omega) k)
 even Cond.Sge k = absurd (⊎_elim (λ e. omega) (λ e. omega) k)
 
-pub turn-swapped-returns : goal.turn-swapped-returns-goal
-turn-swapped-returns known = elim known.match-cond.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (simp way.value-is (even _ grind_qf, refl))
-  | inr (inl way) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw way.in-Ult.is (compare-swapped Cond.Ult), refl))
-  | inr (inr (inl way)) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw way.in-Ule.is (compare-swapped Cond.Ule), refl))
-  | inr (inr (inr (inl way))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw way.in-Ugt.is (compare-swapped Cond.Ugt), refl))
-  | inr (inr (inr (inr (inl way)))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw way.in-Uge.is (compare-swapped Cond.Uge), refl))
-  | inr (inr (inr (inr (inr (inl way))))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw way.in-Slt.is (compare-swapped Cond.Slt), refl))
-  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw way.in-Sle.is (compare-swapped Cond.Sle), refl))
-  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw way.in-Sgt.is (compare-swapped Cond.Sgt), refl))
-  | inr (inr (inr (inr (inr (inr (inr (inr way))))))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw way.in-Sge.is (compare-swapped Cond.Sge), refl))
-]

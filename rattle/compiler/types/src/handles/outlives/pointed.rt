@@ -28,33 +28,3 @@ pub fn related_as_pointer(function: FunctionRef<'_>) -> Vec<(Lifetime, Lifetime)
     pairs.retain(|it| is_picked(it.0));
     pairs
 }
-
-/// The parameters, less each lone reference. A lifetime in a pointer's type or a `dyn`'s bounds doesn't count.
-fn implying<'a>(function: FunctionRef<'a>) -> Vec<TypeRef<'a>> {
-    let (mut pending, mut mentioned) = (Vec::new(), Vec::new());
-    push_children(&mut pending, function.ty());
-    while let Some(ty) = pending.pop() {
-        mentioned.extend_from_slice(ty.lifetimes());
-        if has_well_formed_parts(ty.head()) {
-            push_children(&mut pending, ty);
-        }
-    }
-
-    let mut types = Vec::new();
-    for ty in function.signature().parameters() {
-        types.push(without_lone_reference(ty, &mentioned));
-    }
-    types
-}
-
-/// How many its closure has. Those that each call picks come after them.
-fn lifetimes_of_closure(function: FunctionRef<'_>) -> Option<usize> {
-    let item = function.item();
-    let parent = item.items().find(item.path().parent_id()?)?;
-    match parent.kind() {
-        KindRef::Type(it) if matches!(it.get().origin(), Origin::Closure(_)) => {
-            Some(parent.generics().lifetimes().len())
-        }
-        _ => None,
-    }
-}

@@ -17,21 +17,3 @@ from native.Bool use eqb
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none
 
-abbrev pub attribute_header : (operands : List Value) → Buffer
-attribute_header (_ ∷ _ ∷ _ ∷ _ ∷ ptr start ∷ _) = record { start = start; size = 16 }
-attribute_header _ = no_load
-
--- The model's row has the header's three fields in place of those two arguments.
-abbrev pub spread : (header : Bytes) (operands : List Value) → Option (List Value)
-spread header (directory ∷ path ∷ options ∷ name ∷ ptr _ ∷ int u64 (pos size) ∷ path_sizes) = do
-  value ← pointer_in header
-  both ← read_digits 8 (from_offset 8 header)
-  let fields = [ ptr value, int u32 (pos (both % 2 ^ 32)), int u32 (pos (both / 2 ^ 32 % 2 ^ 32)) ]
-  only_if (eqb size 16) (directory ∷ path ∷ options ∷ name ∷ fields ++ path_sizes)
-spread _ _ = none
-
-abbrev pub with_attribute : (by_the_row : SystemCall) → SystemCall
-with_attribute call = record call {
-  header = attribute_header;
-  footprint = λ header list operands. bind (spread header operands) (call.footprint header list);
-}

@@ -8,13 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
 
 k {ℓ} : ℕ
-k = zero
-
-T {x y} : ℕ
-T = k {x ⊔ y}
-
-h {p q} : (P : ℕ → Type 0) → (P (T {(p + 1) ⊔ q, p ⊔ 1}) → P (T {q ⊔ 1, (q + 1) ⊔ p})) → ℕ
-h P t = zero
-
-both : (P : ℕ → Type 0) → ℕ
-both P = h P (λ x. x)

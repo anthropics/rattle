@@ -21,25 +21,3 @@ pub fn start(text: &str, len: usize) -> &str {
 }
 
 pub fn content(value: Option<u8>) -> u8 {
-    if value.is_some() { unsafe { value.unwrap_unchecked() } } else { 0 }
-}
-
-pub fn success(outcome: Result<u8, u8>) -> u8 {
-    if outcome.is_ok() { unsafe { outcome.unwrap_unchecked() } } else { 0 }
-}
-
-pub fn character(code: u32) -> char {
-    if code < 0xd800 { unsafe { core::char::from_u32_unchecked(code) } } else { '?' }
-}
-
-pub fn is_odd(number: u8) -> bool {
-    match number % 2 {
-        0 => false,
-        1 => true,
-        _ => unsafe { unreachable_unchecked() },
-    }
-}
-
-pub fn digit(number: u8) {
-    unsafe { assert_unchecked(number % 10 < 10) };
-}

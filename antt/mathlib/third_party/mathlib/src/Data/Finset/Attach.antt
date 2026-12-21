@@ -28,32 +28,3 @@ mod Multiset where
   pub from mathlib.Data.Multiset.MapFold.Multiset use nodup-attach
 mod Set where
   pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Operations.Set use mem-univ
-
-pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (s : Finset α) where
-    -- ### attach
-
-    -- `attach s` takes the elements of `s` and forms a new set of elements of the subtype
-    -- `Subtype λ x. x ∈ᵖ s`.
-    unfoldable pub attach : Finset (↥ s)
-    unfolding Set SetLike.coe ◌∈ᵖ◌
-    attach = record { val = Multiset.attach s.val; nodup' = Multiset.nodup-attach.1 s.nodup' }
-
-    pub attach-val : attach.val ≡ attach-val-cast (Multiset.attach s.val)
-    unfolding attach
-    attach-val = refl
-
-    pub mem-attach : (x : ↥ s) → x ∈ attach
-    unfolding attach
-    mem-attach x = of_true (simp Multiset.mem-attachᵖ)
-
-    pub mem-attachᵖ : (x : ↥ s) → x ∈ᵖ attach ≡ ⊤ᵖ
-    mem-attachᵖ x = eq-true (mem-attach x)
-
-    pub coe-attach : ⟦ attach ⟧ ≡ Set.univ
-    unfolding attach Set
-    coe-attach = Set.ext λ x. (λ _. Set.mem-univ x, λ _. mem-attach x)
-
--- ── rulesets
-pub ruleset simps = (Finset.attach-val, Finset.mem-attach, Finset.mem-attachᵖ, Finset.coe-attach)

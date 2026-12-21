@@ -27,32 +27,3 @@ mod _ {Step Origin Loan : Type 0} (facts : Facts Step Origin Loan) (loan : Loan)
         → IsHeldBy origin step
         → facts.IsFollowedBy step next
         → facts.IsLive origin next
-        → IsHeldBy origin next
-    -- An invariant origin can't change, so it had the loan all along.
-    foreseen : {origin : Origin} {step next : Step}
-        → IsHeldBy origin next
-        → facts.IsFollowedBy step next
-        → facts.IsLive origin next
-        → facts.IsInvariant origin
-        → IsHeldBy origin step
-
-  pub data IsAlive (step : Step) : Type 0 where
-    through : {origin : Origin} → IsHeldBy origin step → facts.IsLive origin step → IsAlive step
-
-  -- On entry to the step, the place is still borrowed.
-  pub data IsOut : Step → Type 0 where
-    begins : {origin : Origin} {step next : Step}
-        → facts.Issues step loan origin
-        → ¬ (facts.Kills step loan)
-        → facts.IsFollowedBy step next
-        → IsAlive next
-        → IsOut next
-    lasts : {step next : Step}
-        → IsOut step
-        → ¬ (facts.Kills step loan)
-        → facts.IsFollowedBy step next
-        → IsAlive next
-        → IsOut next
-
-  abbrev pub IsRespected : Type 0
-  IsRespected = (step : Step) → IsOut step → ¬ (facts.Conflicts step loan)

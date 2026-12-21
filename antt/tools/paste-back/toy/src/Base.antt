@@ -13,17 +13,3 @@ plus (suc n) m = suc (plus n m)
 pub data Sum : ℕ → ℕ → Type 0 where
   sum : (n k : ℕ) → Sum n k
 
-pub intro : (n m : ℕ) → Sum n (plus n m)
-intro n m = sum n (plus n m)
-
-pub keep : (n m : ℕ) → Sum n (plus n m) → ℕ
-keep n m s = n
-
-pub secret : ℕ → ℕ
-secret n = suc n
-
-pub intro-secret : (n : ℕ) → Sum n (secret n)
-intro-secret n = sum n (secret n)
-
-pub keep-secret : (n : ℕ) → Sum n (secret n) → ℕ
-keep-secret n s = n

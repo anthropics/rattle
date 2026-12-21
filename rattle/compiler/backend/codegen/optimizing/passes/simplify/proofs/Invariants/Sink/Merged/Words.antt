@@ -23,28 +23,3 @@ abbrev pub sink-merged-words-impl-Here-counts_hold :
 sink-merged-words-impl-Here-counts_hold = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Room now.list.old × CountsFill now.self.now now.it.now now.on now.by now.x.now k-at;
-}
-
-abbrev pub sink-merged-words-impl-Here-loads_hold :
-    goal.sink-merged-words-impl-Here-loads_hold-given {0}
-sink-merged-words-impl-Here-loads_hold = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Room now.list.old × LoadsFill now.self.now now.it.now now.first k-at;
-}
-
-abbrev pub sink-merged-words-impl-Here-moves_hold :
-    goal.sink-merged-words-impl-Here-moves_hold-given {0}
-sink-merged-words-impl-Here-moves_hold = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Room now.list.old × MovesFill now.self.now now.it.now now.x.now k-at;
-}
-
-abbrev pub sink-merged-words-all_are : goal.sink-merged-words-all_are-given {0}
-sink-merged-words-all_are = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. AllAre now.it.now now.a k-at;
-}

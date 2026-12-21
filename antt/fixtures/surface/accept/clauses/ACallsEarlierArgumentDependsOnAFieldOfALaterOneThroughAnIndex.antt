@@ -10,14 +10,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-data W : ℕ → Type 0 where
-  wd : (n : ℕ) → W (dbl n)
-
-abbrev f : (x : ℕ) → W x → ℕ → ℕ → ℕ
-f x (wd n) zero zero = x
-f x (wd n) zero (suc l) = f (dbl (suc n)) (wd (suc n)) zero l
-f x (wd n) (suc j) l = f (dbl (suc n)) (wd (suc n)) j (suc l)

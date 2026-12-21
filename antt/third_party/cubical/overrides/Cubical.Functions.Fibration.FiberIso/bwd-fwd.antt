@@ -12,16 +12,3 @@ abbrev pub bwd-fwd {ℓ ℓ₁} :
     {B : Type ℓ}
     → (p⁻¹ : B → Type ℓ₁) → (x : B)
     → (x'' : Fiber {ℓ ⊔ ℓ₁, ℓ} {A = (x'' : B) × p⁻¹ x''} {B = B} (p {ℓ, ℓ₁} {B = B} p⁻¹ x) x)
-    → ◌≡◌ {ℓ ⊔ ℓ₁}
-        {A = (x''' : (x''' : B) × p⁻¹ x''') × ◌≡◌ {ℓ} {A = B} (p {ℓ, ℓ₁} {B = B} p⁻¹ x x''') x}
-        (bwd {ℓ, ℓ₁} {B = B} p⁻¹ x (fwd {ℓ, ℓ₁} {B = B} p⁻¹ x x''))
-        x''
-bwd-fwd {B = B} p⁻¹ x ((x', y), q) = λ i. (
-  ((r {ℓ, ℓ₁} {B = B} p⁻¹ x x' y q i i).0.0, (r {ℓ, ℓ₁} {B = B} p⁻¹ x x' y q i i).1),
-  λ j. hcom 0 1 x' [
-    | i = 0 ↦ k. q k
-    | j = 1 ↦ k. q k
-    | i = 1 ↦ k. meet {A = B} (λ k'. q k') j k
-    | j = 0 ↦ k. hcom 0 k x' [ i = 0 ↦ k'. q k' | i = 1 ↦ _. x' ]
-  ],
-)

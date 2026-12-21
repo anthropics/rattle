@@ -7,11 +7,3 @@
 
 from mathlib.CategoryTheory.Category.Basic use Category
 from mathlib.CategoryTheory.Iso use ◌≅⟨◌⟩◌, ◌≪≫◌
-from mathlib.Prelude.Base use Coded, ◌≡◌
-
-pub mod Reassoc where
-  pub Iso-eq-whisker {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ≅⟨ 𝒞 ⟩ Y} (w : f ≡ g)
-      {Z : C} (h : Y ≅⟨ 𝒞 ⟩ Z)
-      → f ≪≫ h ≡ g ≪≫ h
-  Iso-eq-whisker w h = rw w

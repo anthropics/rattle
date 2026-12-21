@@ -30,35 +30,3 @@ from mathlib.Prelude.Base use Coded, or_elim, ℤ, 𝟙, ◌•◌, ◌≡◌, �
 from mathlib.Prelude.Basic use LinearOrder, Nontrivial, SemilatticeInf-to_partial_order
 pub mod AbsoluteValue where
   pub from mathlib.Algebra.Order.AbsoluteValue.Basic.AbsoluteValue use map-one
-mod Int where
-  pub from mathlib.Algebra.Ring.Int.Units.Int use Units-eq-one-or
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one
-
-pub mod AbsoluteValue where
-  pub map-Units_int {ℓ} :
-      {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃oS : LinearOrder S⦄
-      ⦃sorS : IsStrictOrderedRing S⦄ (abv : AbsoluteValue ℤ S) (x : ℤ ˣ)
-      → ⟦ abv ⟧ x.val ≡ 𝟙
-  map-Units_int abv x =
-      or_elim (Int.Units-eq-one-or x) (λ h. rw h (simp map-one))
-        λ h. rw h (simp (map-neg-eq-map _, map-one))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : Ring R⦄
-      ⦃rS : CommRing S⦄ ⦃oS : LinearOrder S⦄ ⦃sorS : IsStrictOrderedRing S⦄ where
-    pub map-Units-int_cast :
-        ⦃ntR : Nontrivial R⦄ (abv : AbsoluteValue R S) (x : ℤ ˣ) → ⟦ abv ⟧ (ℤ↑ x.val) ≡ 𝟙
-    map-Units-int_cast abv x =
-        or_elim (Int.Units-eq-one-or x) (λ h. rw h (simp (the (Int.cast-one {R = R}), map-one)))
-          λ h. rw h (
-            simp (Int.cast-neg {R = R} _, the (Int.cast-one {R = R}),
-              map-neg-eq-map {α = R} {β = S} abv, map-one))
-
-    pub map-Units-Int-smul :
-        (abv : AbsoluteValue R S) (x : ℤ ˣ) (y : R) → ⟦ abv ⟧ (x • y) ≡ ⟦ abv ⟧ y
-    map-Units-Int-smul abv x y =
-        or_elim (Int.Units-eq-one-or x) (λ h. rw (h, one-smul (ℤ ˣ) y))
-          λ h. rw (h, Units.neg-smul (𝟙 {α = ℤ ˣ}) y, one-smul (ℤ ˣ) y, map-neg-eq-map abv y)
-
--- ── rulesets
-pub ruleset simps = (AbsoluteValue.map-Units_int, AbsoluteValue.map-Units-Int-smul,
-    AbsoluteValue.map-Units-int_cast)

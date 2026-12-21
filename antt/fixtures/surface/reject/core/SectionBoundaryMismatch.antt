@@ -7,11 +7,3 @@
 -- Here `0 ⊟ j` is `seg 0`, that is `a`, on every face, and the type demands `b` at `j = 0`.
 data Seg : Type 0 where
   a b : Seg
-  seg : (i : 𝕀) → Seg [ i = 0 ↦ a | i = 1 ↦ b ]
-
-infix 5 ◌⊟◌
-abbrev ◌⊟◌ : (i j : 𝕀) → Seg [ i = 0 ↦ a | i = 1 ↦ b ]
-◌⊟◌ = λ i j. seg i
-
-abbrev bad : (j : 𝕀) → Seg [ j = 0 ↦ b ]
-bad = (0 ⊟◌)

@@ -19,24 +19,3 @@ data P : Type 0 where
 
 abbrev dbl : ℕ → ℕ
 dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-data Vw : ℕ → ℕ → Type 0 where
-  vw : (y : ℕ) → Vw y (dbl y)
-
-data Wr (x : ℕ) (A : Type 0) : Type 0 where
-  b2 : A → Wr x A
-
-abbrev VV : P → ℕ → Type 0
-VV (mk zero h) g = ℕ → Wr g ℕ
-VV (mk (suc a) y) g = ℕ
-
-abbrev D : (p : P) → (g : ℕ) → VV p g → Type 0
-D (mk zero h) g m = ℕ
-D (mk (suc a) y) g m = Vw y m
-
-abbrev f : (p : P) → (g : ℕ) → (m : VV p g) → D p g m → ℕ → ℕ
-f (mk zero h) g m d zero = zero
-f (mk zero h) g m d (suc k) = zero
-f (mk (suc a) y) g m (vw y2) zero = zero
-f (mk (suc a) y) g m (vw y2) (suc k) = f (mk zero (λ x. x)) zero (λ x. b2 zero) zero k

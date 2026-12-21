@@ -24,29 +24,3 @@ mod _ (known : Known) (item : Header) where
   erased_by listing ty =
       erase (lang known item.generics item.table listing)
         (whole known item.generics item.table listing)
-        (number known item.generics item.table listing ty)
-
-  -- It holds however the listing goes on after these uses.
-  abbrev pub After : (uses : List Ty) → (Listing → Type 0) → Type 0
-  After uses Holds =
-      (listing : Listing)
-      → ListsAll known item.generics item.table listing
-      → Begins known item.generics item.table listing
-          (reached_from known item.generics item.table uses)
-      → Holds listing
-
-  abbrev pub AreErasedBy : List mir-Ty → List Ty → Listing → Type 0
-  AreErasedBy results types listing = map ty_of results ≡ map (erased_by listing) types
-
-  pub record Describes (uses types : List Ty) (it : Erasure) (results : List mir-Ty) : Type 0 where
-    pub fills : Fills known item.generics item.table uses it
-    pub erases : After uses (AreErasedBy results types)
-
--- These say what its entries have.
-mod _ (it : Erasure) where
-  abbrev pub Numbers : (Ty → ℕ) → Type 0
-  Numbers term = (ty : Ty) (found : ℕ) → HasEntry it ty (HasTerm found) → found ≡ term ty
-
-  abbrev pub Erases : (Ty → Mir.Ty) → Type 0
-  Erases erased =
-      (ty : Ty) (found : mir-Ty) → HasEntry it ty (HasType found) → ty_of found ≡ erased ty

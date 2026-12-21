@@ -12,16 +12,3 @@ from mathlib.Prelude.Category use Category, Category-to_category_struct, IsIso, 
 
 mod Root where
   pub mod CategoryTheory where
-    pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-
-pub mod Tactic where
-  pub mod CategoryTheory where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {x y : C} (f : x ⟶⟨ 𝒞 ⟩ y)
-        ⦃isof : IsIso f⦄ (g : y ⟶⟨ 𝒞 ⟩ x) (h : Root.CategoryTheory.inv f ≡ g) where
-      -- Version of `IsIso.hom-inv-id`.
-      pub CancelIso-hom-inv-id_of_eq : f ≫ g ≡ 𝟙⟨ 𝒞 ⟩ x
-      CancelIso-hom-inv-id_of_eq = rw (← h) (IsIso.hom-inv-id f)
-
-      -- Version of `IsIso.hom-inv-id_assoc`.
-      pub CancelIso-hom-inv-id_of_eq_assoc : {z : C} (k : x ⟶⟨ 𝒞 ⟩ z) → f ≫ g ≫ k ≡ k
-      CancelIso-hom-inv-id_of_eq_assoc k = rw (← h) (IsIso.hom-inv-id_assoc f k)

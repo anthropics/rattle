@@ -13,17 +13,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
-data Q2 (A : Type 0) : Type 0 where
-  q2 : ℕ → Q2 A
-  l2 : (a b : ℕ) (i : 𝕀) → Q2 A [ i = 0 ↦ q2 a | i = 1 ↦ q2 b ]
-
-abbrev f : (A : Type 0) (d : A) → Q2 A → List A
-f A d (q2 x) = cons d nil
-f A d (l2 zero b i) = cons d nil
-f A d (l2 (suc m) b i) = cons d nil
-
-abbrev t : List ℕ
-t = f ℕ zero (l2 (suc zero) zero 0)

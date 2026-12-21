@@ -32,36 +32,3 @@ pub mod Preorder where
       → let instance ix = Le.via_of_top_cat x.to_le in
         (a b c : ↥₁ (TopCat.of ⟨ α ⟩)) → a ≤ b → b ≤ c → a ≤ c
   unfolding TopCat-carrier
-  via_top_cat_of-le_trans x = x.le_trans'
-
-pub mod Lt where
-  abbrev pub via_of_top_cat {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (x : Lt α) → Lt (↥₁ (TopCat.of ⟨ α ⟩))
-  via_of_top_cat x = record { lt = λ a a'. x.lt (⇓ a) (⇓ a') }
-
-pub mod Preorder where
-  pub via_top_cat_of-lt_iff_le_not_ge {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (x : Preorder α)
-      → let instance ix = Le.via_of_top_cat x.to_le in
-        (a b : ↥₁ (TopCat.of ⟨ α ⟩)) → a <⟬ Lt.via_of_top_cat x.to_lt ⟭ b ↔ a ≤ b × ¬ b ≤ a
-  unfolding TopCat-carrier
-  via_top_cat_of-lt_iff_le_not_ge x = x.lt_iff_le_not_ge'
-
-  abbrev pub via_top_cat_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (x : Preorder α)
-      → Preorder (↥₁ (TopCat.of ⟨ α ⟩))
-  via_top_cat_of x = record {
-    to_le = Le.via_of_top_cat x.to_le;
-    to_lt = Lt.via_of_top_cat x.to_lt;
-    le_refl' = via_top_cat_of-le_refl x;
-    le_trans' = via_top_cat_of-le_trans x;
-    lt_iff_le_not_ge' = via_top_cat_of-lt_iff_le_not_ge x;
-  }
-
-pub mod Functor where
-  unfoldable abbrev pub cast_to_top_cat_carrier {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄ ⦃oα₁ : Preorder α₁⦄ {α₂ : Type κ}
-      ⦃catα₂ : Category {κ, ℓ} α₂⦄ (x : ⌜ α₁ ⌝ₛ ⥤ catα₂)
-      → let instance i = Preorder.via_top_cat_of oα₁ in ⌜ ↥₁ (TopCat.of ⟨ α₁ ⟩) ⌝ₛ ⥤ catα₂
-  unfolding TopCat-carrier
-  cast_to_top_cat_carrier x = x

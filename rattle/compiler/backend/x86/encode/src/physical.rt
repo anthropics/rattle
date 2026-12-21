@@ -22,27 +22,3 @@ fn is_physical_mem(mem: Mem) -> bool
 
 fn is_physical_rm(rm: &Rm) -> bool
     ensures { T result → RealRm rm.now }
-{
-    match rm {
-        Rm::Reg { reg } => reg.n < 16,
-        Rm::Mem { mem } => is_physical_mem(*mem),
-    }
-}
-
-pub fn is_physical(operands: &Operands) -> bool
-    ensures { T result → Real operands.now }
-{
-    match operands {
-        Operands::None | Operands::VexAlone => true,
-        Operands::InOpcode { reg } => *reg < 16,
-        Operands::ModRm { reg, rm } => *reg < 16 && is_physical_rm(rm),
-        Operands::Vex {
-            reg,
-            second,
-            rm,
-            ..
-        } => *reg < 16 && *second < 16 && is_physical_rm(rm),
-        Operands::Rip { reg } => *reg < 16,
-        Operands::Missing => false,
-    }
-}

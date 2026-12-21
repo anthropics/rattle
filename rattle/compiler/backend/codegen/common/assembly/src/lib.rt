@@ -22,27 +22,3 @@ where
     logic l
     ensures {
         IfSome result λ it. (has_avx512 : _) (routines : _)
-          → IsAssembled all.now (λ own. own) has_avx512 routines
-          → HoldsForeign has_avx512 (trees_of routines) it
-    }
-{
-    let mut definitions = Vec::new();
-    for it in all {
-        let definition = define(it)?;
-        definitions.push(definition);
-    }
-    Some(definitions)
-}
-
-fn define(it: &Named<Vec<u8>>) -> Option<Definition>
-    ensures { IfSome result (IsDefinitionOf it.now.id it.now.item) }
-{
-    let bytes = it.item().as_slice();
-    if bytes.len() == 0 {
-        return None;
-    }
-
-    let code = Code::checked(bytes, Vec::new())?;
-    let declaration = Declaration::new(Symbol::Function(it.id()), it.name().clone(), Vec::new());
-    Some(Definition::new(declaration, Contents::Code(code)))
-}

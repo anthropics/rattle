@@ -24,28 +24,3 @@ trait Bag<T>: Extend<T> + Sized {
         self.extend(Some(item));
     }
 }
-
-impl<T> Bag<T> for Vec<T> {}
-
-struct Holder<T, C: Extend<T>> {
-    collection: C,
-    last: T,
-}
-
-fn main() {
-    let mut words = vec![String::from("a")];
-    by_bound(&mut words, vec![String::from("b")]);
-    by_impl(&mut words, String::from("c"));
-    words.put(String::from("d"));
-    println!("{words:?}");
-
-    let (queue, list): (VecDeque<u8>, LinkedList<u8>) = (by_item(0..3), by_item(3..5));
-    println!("{queue:?} {list:?}");
-
-    let mut holder = Holder {
-        collection: String::new(),
-        last: 'x',
-    };
-    holder.collection.extend(Some(holder.last));
-    println!("{}", holder.collection);
-}

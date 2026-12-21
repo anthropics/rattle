@@ -30,35 +30,3 @@ impl<V: Drop> Tree<V> {
                     node.value = value
                 }
             }
-        }
-    }
-
-    fn get(&self, key: u8) -> Option<&V> {
-        let Some(node) = &self.0 else {
-            return None;
-        };
-        if key == node.key {
-            Some(&node.value)
-        } else if key < node.key {
-            node.left.get(key)
-        } else {
-            node.right.get(key)
-        }
-    }
-}
-
-#[derive(Drop)]
-struct Link {
-    next: Option<Box<Link>>,
-}
-
-fn grow(rest: Link) -> Link {
-    Link { next: Some(Box::new(rest)) }
-}
-
-pub fn finds(key: u8) -> bool {
-    let mut tree = Tree(None);
-    tree.insert(1, true);
-    tree.insert(2, false);
-    tree.get(key).is_some()
-}

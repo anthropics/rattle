@@ -34,39 +34,3 @@ same_edges Term.Trap = refl
 
 sum_same : (g h : ℕ → ℕ) → ((i : ℕ) → g i ≡ h i) → (n : ℕ) → sum_to g n ≡ sum_to h n
 sum_same g h e zero = refl
-sum_same g h e (suc n) = ap₂ ◌+◌ (sum_same g h e n) (e n)
-
-mod _ {O C : Type 0} (f : Func O C) where
-  abbrev pub outline : Outline
-  outline = record {
-    id = f.id;
-    blocks = map bare f.blocks;
-    nblocks = f.nblocks;
-    insts = [];
-    ninsts = 0;
-    cases = f.cases;
-    ncases = f.ncases;
-    nregs = f.nregs;
-    nxmms = f.nxmms;
-    outgoing = f.outgoing;
-    area = f.area;
-    full = f.full;
-  }
-
-  row : (b : ℕ) → block_at outline b ≡ bare (block_at f b)
-  row b = get_or-map f.blocks no_block b bare
-
-  pub indices-outline : (n : ℕ) → indices outline n ≡ indices f n
-  indices-outline = sum_same _ _ λ i. ap (λ (k : Block (Unit {0})). k.insts.len + 1) (row i)
-
-  pub edges_outline : (n : ℕ) → edges_to outline n ≡ edges_to f n
-  edges_outline =
-      sum_same _ _ λ i.
-        ap (λ (k : Block (Unit {0})). edge_count k.term) (row i) ∙ same_edges (block_at f i).term
-
-  pub Numbered-outline : (o : Order) → Numbered f o → Numbered outline o
-  Numbered-outline o N = record {
-    starts = λ b l. rw (indices-outline b) (N.starts b l);
-    preds = λ b l. rw (edges_outline f.nblocks) (N.preds b l);
-    edges = λ r l. N.edges r (rw (← edges_outline f.nblocks) l);
-  }

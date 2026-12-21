@@ -19,24 +19,3 @@ pub from mathlib.GroupTheory.PGroup.IsPGroup use
     iff_card-dvd-pow, iff_exists_order_of-dvd-pow, iff_exists_pow-pow-eq-one, iff_exponent-dvd-pow,
     iff_exponent-eq-pow, iff_order_of, iff_order_of-dvd-pow, iff_pow-pow-eq-one,
     iff_prime_factors-card-subset, index, is_of_fin_order, ker-IsPGroup_of_Injective,
-    le-or-Disjoint_of_Coprime, map, mono, of_Injective, of_Subsingleton, of_Surjective, of_bot,
-    of_card, of_card-dvd-pow, of_equiv, of_exponent-dvd-pow, of_pow, one_iff_Subsingleton,
-    order_of-Coprime, pow_equiv', pow_equiv_apply, pow_equiv_symm_apply, to_Subgroup, to_inf_left,
-    to_inf_right, to_le, to_quotient, to_sup_of_Normal_left, to_sup_of_Normal_right,
-    to_sup_of_normal_left', to_sup_of_normal_right', «unfold», zero
-unfoldable pub from mathlib.GroupTheory.PGroup.IsPGroup use pow_equiv
-pub from mathlib.GroupTheory.SpecificGroups.ZGroup.IsPGroup use
-    IsCyclic-of_IsZGroup, commutator-eq-bot-or-commutator-eq_self,
-    smul-mul-inv_trivial_or_surjective
-pub from mathlib.GroupTheory.Sylow.IsPGroup use
-    Sylow-mem-fixed_points_iff, exists_le-Sylow, inf-normalizer-Sylow, le-Sylow_of_Normal,
-    mem-to_sylow, to_sylow-coe
-unfoldable pub from mathlib.GroupTheory.Sylow.IsPGroup use to_sylow
-
--- ── rulesets
-pub ruleset gcongr = (mathlib.GroupTheory.PGroup.IsPGroup.mono)
-
-pub ruleset simps = (mathlib.GroupTheory.PGroup.IsPGroup.one_iff_Subsingleton,
-    mathlib.GroupTheory.PGroup.IsPGroup.pow_equiv_apply,
-    mathlib.GroupTheory.PGroup.IsPGroup.pow_equiv_symm_apply,
-    mathlib.GroupTheory.PGroup.IsPGroup.zero, mathlib.GroupTheory.Sylow.IsPGroup.mem-to_sylow)

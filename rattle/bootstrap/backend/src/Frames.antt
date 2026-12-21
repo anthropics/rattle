@@ -21,25 +21,3 @@ from std.Option use Option
 abbrev pub image_depth : ℕ
 image_depth = 8
 
-abbrev pub result_depth : ℕ
-result_depth = 16
-
-abbrev pub spare_depth : (index : ℕ) → ℕ
-spare_depth index = 24 + 8 * index
-
-abbrev pub first_home : ℕ
-first_home = 64
-
-abbrev pub temporary_bytes : ℕ
-temporary_bytes = 256
-
-pub record Home : Type 0 where
-  pub depth : ℕ  -- of its first byte
-  pub size : ℕ  -- with no padding
-  pub type : Concrete
-
-pub record Plan : Type 0 where
-  pub home : Local → Option Home
-  pub homes_end : ℕ
-  pub limit : ℕ
-  pub size : ℕ

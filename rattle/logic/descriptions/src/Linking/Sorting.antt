@@ -28,32 +28,3 @@ abbrev pub merge_pairs : List (List ℕ) → List (List ℕ)
 merge_pairs [] = []
 merge_pairs [ a ] = [ a ]
 merge_pairs (a ∷ b ∷ rest) = merge a b ∷ merge_pairs rest
-
-abbrev pub all_ids : List (List ℕ) → List ℕ
-all_ids [] = []
-all_ids (ids ∷ rest) = ids ++ all_ids rest
-
-abbrev pub merge_in : (rounds : ℕ) → List (List ℕ) → List ℕ
-merge_in (suc rounds) (a ∷ b ∷ rest) = merge_in rounds (merge_pairs (a ∷ b ∷ rest))
-merge_in _ lists = all_ids lists
-
-abbrev pub merge_all : List (List ℕ) → List ℕ
-merge_all lists = merge_in (length lists) lists
-
-abbrev pub each_alone : List ℕ → List (List ℕ)
-each_alone = map λ (id : ℕ). [ id ]
-
-abbrev pub sort : List ℕ → List ℕ
-sort ids = merge_all (each_alone ids)
-
-abbrev pub has_in_order : (listed ids : List ℕ) → Bool
-has_in_order [] [] = true
-has_in_order [] (_ ∷ _) = false
-has_in_order (_ ∷ _) [] = true
-has_in_order (one ∷ listed) (id ∷ ids) = elim (eqb one id) [
-  | true ↦ has_in_order listed ids
-  | false ↦ has_in_order listed (id ∷ ids)
-]
-
-abbrev pub has_all : (sorted ids : List ℕ) → Bool
-has_all sorted ids = has_in_order sorted (sort ids)

@@ -11,16 +11,3 @@ These lemmas prove safe code, one for each rule of a derivation. `../checker` pr
 5. **Shared loans are pushed down to the leaves.** Each leaf is lent to an atom of its own, which lasts as long as any loan of it does. So a whole and a part can be shared at once, and either loan can end first.
 
 ## Reading order
-
-| | |
-|---|---|
-| `Loans`, `Values`, `Context` | What is known at a point. |
-| `Entry`, `Givens`, `Items/Stages` | From a function's goal to its first context, and what it may assume. |
-| `Rules/` | The rules. A statement starts a `Cursor` at a variable, takes a step for each projection, acts, and leaves. |
-| `Scalars`, `Rules/Vectors/Lanes` | What a goal sees of each operator and cast, on a scalar and on a vector. |
-| `Holder`, `Holders/`, `Skeleton` | What a partly lent place owns. |
-| `Cells` | How a static that holds a cell starts. Its definitions are in `../generated/src/Statics`. |
-| `Shape`, `Shapes` | The first value of a hidden type, and its crate's proof that one is owned. |
-| `ByHand` | For unsafe code that returns a `&mut`. |
-
-`compiler/proving/proof-terms/README.md` lists what is unsupported.

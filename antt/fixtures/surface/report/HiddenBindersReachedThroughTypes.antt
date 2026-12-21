@@ -11,16 +11,3 @@ abbrev KN : ℕ → Type 0
 KN m = ℕ
 
 abbrev KK : ℕ → Type 0
-KK l = ℕ
-
-data Tag2 (v : ℕ) (e : ℕ) : Type 0 where
-  tg : Tag2 v e
-
-data Lst (A : Type 0) : Type 0 where
-  nl : Lst A
-  cn : A → Lst A → Lst A
-
-abbrev h2 : (w : ℕ) (v : KN w) → (u : KN v) → (e : KK u) → Lst (Tag2 w e) → ℕ → ℕ
-h2 w v u e nl m = ?
-h2 w v u e (cn t ts) zero = ?
-h2 w v u e (cn t ts) (suc m) = suc (h2 w v u e ts m)

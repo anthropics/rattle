@@ -31,36 +31,3 @@ FredConfig-toBits c =
     +++ 0 # 2
     +++ Bits.ofBool 1 c.skipsSlot
     +++ 0 # 1
-    +++ c.level
-
-unfoldable pub FredConfig-ofBits : (x : Bits 64) → FredConfig
-FredConfig-ofBits x = record {
-  level = Bits.slice x 0 2;
-  skipsSlot = Bits.bit x 3;
-  skippedLines = Bits.slice x 6 3;
-  interruptLevel = Bits.slice x 9 2;
-  handlerPage = Bits.slice x 12 52;
-}
-
-pub record Fred : Type 0 where
-  pub config : FredConfig
-  -- A stack level for each of the first 32 vectors.
-  pub stklvls : Bits 64
-  pub rsp : Table StackLevel (Bits 64)
-  -- For stack levels 1 to 3. Level 0 uses the one saved for privilege level 0.
-  pub ssp1 : Bits 64
-  pub ssp2 : Bits 64
-  pub ssp3 : Bits 64
-
-unfoldable pub initial : Fred
-initial = record {
-  config = FredConfig-ofBits (0 # 64);
-  stklvls = 0 # 64;
-  rsp = Table.const (0 # 64);
-  ssp1 = 0 # 64;
-  ssp2 = 0 # 64;
-  ssp3 = 0 # 64;
-}
-
-unfoldable pub atLevel : (f : Fred) (level : StackLevel) → Fred
-atLevel f level = record f { config.level = level }

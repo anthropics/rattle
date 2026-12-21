@@ -20,24 +20,3 @@ from native.List use get_elem?
 from std.Option use Option
 
 abbrev pub method_id : World → (trait index : ℕ) → Option ℕ
-method_id world trait index =
-    and_then (λ (item : Header). get_elem? (methods_of item.kind) index) (world trait)
-
-mod _ (world : Reach) where
-  abbrev pub SeesMethod : (trait index : ℕ) → Type 0
-  SeesMethod trait index =
-      IsTrue (world.has trait)
-      × IfSome (method_id world.full trait index) λ id. IsTrue (world.has id)
-
-  abbrev pub SeesCallee : Callee → Type 0
-  SeesCallee (Callee.Function id _) = IsTrue (world.has id)
-  SeesCallee (Callee.Method _ trait index _) = SeesMethod trait index
-  SeesCallee (Callee.DynMethod _ trait index _) = SeesMethod trait index
-  SeesCallee _ = ⊤
-
-  pub record IsReached (body : Function) : Type 0 where
-    pub table : NamesSeen world.has body.table
-    -- The same look-ups test the table itself.
-    pub scope : IsScope world.full body.table body.generics
-    pub callees : All SeesCallee body.tables.callees
-    -- A ghost field has to be a proposition.

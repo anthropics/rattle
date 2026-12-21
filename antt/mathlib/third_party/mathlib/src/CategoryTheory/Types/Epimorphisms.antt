@@ -20,24 +20,3 @@ mod MorphismProperty where
 
   pub mod IsStableUnderBaseChange where
     pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderBaseChange use
-        mk
-
-pub mod Types where
-  pub from mathlib.CategoryTheory.Limits.Types.Pullbacks.Types use exists_of_IsPullback
-
-pub mod Types where
-  instance pub is_stable_under_base_change_epimorphisms {ℓ} :
-      MorphismProperty.IsStableUnderBaseChange (MorphismProperty.epimorphisms ⌜ U {ℓ} ⌝)
-  is_stable_under_base_change_epimorphisms =
-      MorphismProperty.IsStableUnderBaseChange.mk λ P Q R T b _ _ _ sq hr.
-        let instance a = P.coded in
-        let instance c = Q.coded in
-        let instance d = R.coded in
-        let instance e = T.coded in
-        simp Epi.iff_Surjectiveᵖ (
-          Surjective.fold λ x.
-            obtain (Surjective.unfold (simp Epi.iff_Surjectiveᵖ at hr) (⟦ b ⟧ x))
-              λ y hy. obtain (exists_of_IsPullback sq y x hy) λ z (_, hz). ∣ (z, hz) ∣₁)
-
-pub from Types use
-    is_stable_under_base_change_epimorphisms as Types-is_stable_under_base_change_epimorphisms

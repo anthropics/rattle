@@ -7,11 +7,3 @@
 -- `caps`: the tubes run along P 0 and P j, equal under j = 0 and different off it.
 
 vprojs : (B : Type 0) (P : (z : 𝕀) → Type 0) (E : (z : 𝕀) → Equiv {0} (P z) B) (i : 𝕀)
-         (t : V i (P 0) B (E 0)) (Q : B → Type 0)
-       → Q (vproj i (P 0) B (E 0) t) → Q (vproj i (P i) B (E i) t)
-vprojs = λ B P E (i : 𝕀) t Q q. q
-
-caps : (A B : Type 0) (P : (w : 𝕀) → Path (Type 0) A B) (j : 𝕀)
-       (t : hcom 0 1 (Type 0) [j = 0 ↦ z. (P 0) @ z] A) (Q : A → Type 0)
-     → Q (cap 0 1 A [j = 0 ↦ z. (P 0) @ z] t) → Q (cap 0 1 A [j = 0 ↦ z. (P j) @ z] t)
-caps = λ A B P (j : 𝕀) t Q q. q

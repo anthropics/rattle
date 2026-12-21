@@ -24,29 +24,3 @@ impl<'p, 'l> Advisor<'p, 'l> {
         if site.loops > 0 || !is_wide || summary.hint.is_always() {
             return false;
         }
-        let Some(callee) = self.plan.find(site.callee) else {
-            return false;
-        };
-        self.plan.recurses_past(self.node, callee)
-    }
-
-    /// A slow way, such as one that formats a message, would add its storage to each level's frame.
-    pub(super) fn deepens_recursion(&mut self, site: &Site, source: &Finished, price: u32) -> bool {
-        let summary = source.summary;
-        let is_aside = site.loops == 0 && (site.is_late || site.is_parting || site.is_cold);
-        let is_bulky = summary.storage_bytes >= BULKY_BYTES && price > LEAN_COST;
-        if is_aside
-            && summary.storage_bytes >= BUFFER_BYTES
-            && !summary.hint.is_always()
-            && self.plan.may_recurse(self.node)
-        {
-            return true;
-        }
-        is_aside
-            && is_bulky
-            && summary.loop_depth == 0
-            && !summary.hint.is_always()
-            && self.plan.shares_recursion(self.node)
-            && self.calls_on(site, source)
-    }
-}

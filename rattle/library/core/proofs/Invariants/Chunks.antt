@@ -19,23 +19,3 @@ pub slice-parts-WholeChunksMut-is_parametric : slice-parts-WholeChunksMut-is_par
 slice-parts-WholeChunksMut-is_parametric _ _ _ _ _ =
     (λ it. record { lower = record { is_whole = grind auto } },
       λ it. record { lower = record { is_whole = grind auto } })
-
-pub slice-back_chunks-RChunks-is_parametric : slice-back_chunks-RChunks-is_parametric-goal
-slice-back_chunks-RChunks-is_parametric _ _ _ _ _ =
-    (λ it. record { lower = record { is_sized = it.lower.is_sized } },
-      λ it. record { lower = record { is_sized = it.lower.is_sized } })
-
-pub slice-iter-Chunks-is_parametric : slice-iter-Chunks-is_parametric-goal
-slice-iter-Chunks-is_parametric _ _ _ _ _ =
-    (λ it. record { lower = record { is_sized = it.lower.is_sized } },
-      λ it. record { lower = record { is_sized = it.lower.is_sized } })
-
-pub slice-iter-Windows-is_parametric : slice-iter-Windows-is_parametric-goal
-slice-iter-Windows-is_parametric _ _ _ _ _ =
-    (λ it. record { lower = record { is_sized = it.lower.is_sized } },
-      λ it. record { lower = record { is_sized = it.lower.is_sized } })
-
-pub slice-disjoint-pairs-PairsMut-is_parametric : slice-disjoint-pairs-PairsMut-is_parametric-goal
-slice-disjoint-pairs-PairsMut-is_parametric _ _ _ _ _ _ _ =
-    (λ it. record { lower = record { counted = grind auto } },
-      λ it. record { lower = record { counted = grind auto } })

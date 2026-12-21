@@ -7,11 +7,3 @@
 mutual
   data C : Type 0 where
     c0 : C
-    c1 : D → C
-
-  data D : Type 0 where
-    d0 : D
-    d1 : C → D
-
-abbrev u : C → Unit {0}
-u x = elim x [ c0 ↦ tt | c0 ↦ tt ]

@@ -34,38 +34,3 @@ abbrev pub stack_words : List Where → ℕ
 stack_words [] = 0
 stack_words (gpr r ∷ ws) = stack_words ws
 stack_words (vec x ∷ ws) = stack_words ws
-stack_words (stack k ∷ ws) = max (suc k) (stack_words ws)
-
-abbrev pub no_rows : Run
-no_rows = record { first = 0; len = 0 }
-
-mod _ (s : Signatures) where
-  abbrev pub wheres : Run → List Where
-  wheres r = map where_of (rows s.ats r)
-
-  abbrev pub places_by : Signature → Places
-  places_by row = record {
-    params = wheres row.params;
-    results = wheres row.results;
-    words = stack_words (wheres row.params);
-    in_line = row.in_line;
-    leaves = false;
-    step = act_of row.step;
-  }
-
-  unfoldable pub places_at : ℕ → Places
-  places_at g =
-      record (places_by (
-        get_or s.of g
-          record { params = no_rows; results = no_rows; in_line = false; step = Atomic.None })) {
-            leaves = get_or s.leaves g false;
-          }
-
--- no two places are one
-abbrev pub Misses : Where → List Where → Type 0
-Misses w [] = Unit {0}
-Misses w (x ∷ xs) = ¬ (x ≡ w) × Misses w xs
-
-abbrev pub Apart : List Where → Type 0
-Apart [] = Unit {0}
-Apart (w ∷ ws) = Misses w ws × Apart ws

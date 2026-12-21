@@ -23,28 +23,3 @@ struct Floor;
 
 struct House;
 
-const IN_ROOM: usize = Room { width: 2, depth: 3 }.area();
-const IN_FLOOR: usize = size_of::<[<Room as Tiled>::Tiles; 2]>();
-const IN_HOUSE: usize = size_of::<[<Floor as Tiled>::Tiles; 2]>();
-
-impl Tiled for House {
-    type Tiles = [u8; IN_HOUSE];
-}
-
-impl Tiled for Floor {
-    type Tiles = [u8; IN_FLOOR];
-}
-
-impl Tiled for Room {
-    type Tiles = [u8; IN_ROOM];
-}
-
-fn bare<T: Tiled>() -> T::Tiles {
-    Default::default()
-}
-
-fn main() {
-    assert!(bare::<Room>() == [0; 6]);
-    assert!(bare::<Floor>() == [0; 12]);
-    assert!(bare::<House>() == [0; 24]);
-}

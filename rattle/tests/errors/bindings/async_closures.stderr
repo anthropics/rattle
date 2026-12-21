@@ -18,22 +18,3 @@ error: an `async` closure can't lend what it owns to its future yet, so capture 
 
 error: a value is dropped while it is borrowed
   --> async_closures.rs:29:1
-   |
-29 | }
-   | ^
-note: the borrow is at async_closures.rs:27:22
-   |
-27 |     let call = async || name.len();
-   |                      ^^^^^^^^^^^^^
-
-error: this value may have been moved
-  --> async_closures.rs:34:10
-   |
-34 |     drop(call());
-   |          ^^^^
-note: the move is at async_closures.rs:33:10
-   |
-33 |     drop(call());
-   |          ^^^^
-
-found 5 errors

@@ -21,25 +21,3 @@ from RattleStatements.Proofs.Calls {𝓁} use called
 from RattleStatements.Use {𝓁} use calls_function
 from RattleTyping.Givens {𝓁} use use_among
 from std.Option use none
-from std.Path use refl
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub replace_count-by_hand : goals.replace_count
-  replace_count-by_hand G B x uses met _ =
-      let has = use_among G B.callees goals.replace_count-uses uses in
-      accesses G B goals.replace_count-uses uses
-        (ids_of types.Count-head src.replace_count goals.replace_count-uses)
-        (contracts.Count-source S.declarations) contracts.impl-Drop-for-Count-members
-        (refl, (refl, (refl, (refl, tt)))) private.replace_count-contract none x 0
-        src.COUNT types.COUNT-stage 0 types.COUNT-staged.is met (λ _ _ _ _. tt) (refl, tt)
-        (record {
-          callee = _;
-          is_callable =
-              called G contracts.impl-Drop-for-Count-drop-contract (record {})
-                (callee_floor (at_exit B 0 types.COUNT-stage 0) 0)
-                (has (calls_function contracts.impl-Drop-for-Count-drop-contract) refl) tt tt;
-          is_found = refl;
-          is_for_the_type = refl;
-          has_default = ((refl, tt), refl);
-          always_returns = λ _. (λ _. omega, λ panics. panics.1.lower);
-        })

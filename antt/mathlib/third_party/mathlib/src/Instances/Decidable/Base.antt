@@ -16,20 +16,3 @@ pub mod Quotient where
   instance abbrev pub decidable_eq' {ℓ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ {s : Setoid α}
       ⦃d : let instance is = s in (a b : α) → Decidable (a ≈ᵖ b)⦄
-      → let instance is = s in DecidableEq (Quotient s)
-  decidable_eq' {s} = Quotient.decidable_eq ⦃s = s⦄
-
-pub from Quotient use decidable_eq' as Quotient-decidable_eq'
-
-pub mod List where
-  instance abbrev pub decidable_mem' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (a : α) (l : List α) → Decidable (a ∈ᵖ l)
-  decidable_mem' = List.decidable_mem
-
-  instance abbrev pub decidable_lt' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {i : Lt α} ⦃d : DecidableLt α ⦃ltα = i⦄⦄
-      → let instance j = i in DecidableLt (List α)
-  decidable_lt' {i} = List.decidable_lt ⦃ltα = i⦄
-
-pub from List use decidable_mem' as List-decidable_mem'
-pub from List use decidable_lt' as List-decidable_lt'

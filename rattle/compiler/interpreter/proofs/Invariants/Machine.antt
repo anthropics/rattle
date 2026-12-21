@@ -29,34 +29,3 @@ machine-impl-Machine-a-choose_thread = record {
 
 abbrev pub machine-impl-Machine-a-first_call : goal.machine-impl-Machine-a-first_call-given {0}
 machine-impl-Machine-a-first_call = record {
-  loop-ty = λ now. record {
-    threads : now.self.old.threads ≡ now.args.self.old.threads;
-    grown : Grows now.self-initial.old.evaluator.types now.self.old.evaluator.types;
-    fit : AllFit now.self.old.evaluator.types now.arguments;
-  };
-}
-
-abbrev pub machine-impl-Machine-a-run_to_end : goal.machine-impl-Machine-a-run_to_end-given {0}
-machine-impl-Machine-a-run_to_end = record {
-  loop-state =
-      λ now. OnOk now.state (All (CanResume now.self.old.evaluator.types) now.self.old.threads);
-}
-
-abbrev pub machine-impl-Machine-a-start : goal.machine-impl-Machine-a-start-given {0}
-machine-impl-Machine-a-start = record {
-  loop-item = λ now.
-      loops.Counted now.item-iterator-initial now.item-iterator
-        λ item-index. now.self.old.threads ≡ [];
-  loop-item-2 = λ now. now.self.old.threads ≡ [];
-}
-
-abbrev pub machine-impl-Machine-a-take_turn : goal.machine-impl-Machine-a-take_turn-given {0}
-machine-impl-Machine-a-take_turn = record {
-  loop-self = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ self-at. record {
-          inside : now.me < length now.self.old.threads;
-          resume : All (CanResume now.self.old.evaluator.types) now.self.old.threads;
-        };
-}

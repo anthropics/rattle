@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υn
-
-δn : ℕ
-δn = suc zero
-
-sealed n : Sub ℕ [Υ υn ↦ δn]
-
-g1 : Path ℕ (hcom 0 1 ℕ [Υ υn ↦ z. n] (suc zero)) (suc (hcom 0 1 ℕ [Υ υn ↦ z. zero] zero))
-g1 = ⟨_⟩ suc (hcom 0 1 ℕ [Υ υn ↦ z. zero] zero)

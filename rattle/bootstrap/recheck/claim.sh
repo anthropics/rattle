@@ -26,31 +26,3 @@ library() {
 
 # crate_library CRATE PART: its sources are in place already.
 crate_library() {
-  below+="\"Rattle.$1.${2//-/.}\": \".\""
-  library "Rattle-$1-$2" "$out/Rattle-$1-$2/src"
-  below=${below%\".\"}"\"$out/Rattle-$1-$2\","
-}
-
-# The compiler makes these from a crate's source. Here they are written out, to be read beside it.
-written() {
-  [ -e "$here/types/$1-$2.antt" ] || return 0
-  install -D -m 644 "$here/types/$1-$2.antt" "$out/Rattle-$1-$2/src/Lib.antt"
-  crate_library "$@"
-}
-
-below=
-while read -r crate folder; do
-  written "$crate" types
-  mkdir -p "$out/Rattle-$crate-specs"
-  cp -rL "$root/$folder/specs" "$out/Rattle-$crate-specs/src"
-  [ ! -d "$root/$folder/lemmas" ] || cp -rLT "$root/$folder/lemmas" "$out/Rattle-$crate-specs/src/Lemmas"
-  crate_library "$crate" specs
-  written "$crate" crate-declarations
-done < <(tac "$here/claims/$1.crates")
-
-mkdir -p "$out/Claim/src"
-cp "$here/claims/$1.antt" "$out/Claim/src/Wanted.antt"
-printf 'pub mod Wanted\npub mod All\n' > "$out/Claim/src/Lib.antt"
-echo 'use Claim.Wanted' > "$out/Claim/src/All.antt"
-below=${below%,}
-library Claim "$out/Claim/src"

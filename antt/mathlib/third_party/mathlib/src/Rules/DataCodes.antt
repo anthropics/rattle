@@ -32,37 +32,3 @@ pub mod Unit where
   coded = of_prop hlevel
 
 pub ruleset data_codes =
-    (codes, Sum.coded, Unit.coded, ℤ_coded, ℚ_coded, Fin.coded, List.coded, Option.coded)
-
-pub data Shape {ℓ} : Type (ℓ + 1) where
-  tag : ℕ → Shape
-  atom : V⁰ {ℓ} → Shape
-  ◌⋄◌ : Shape → Shape → Shape
-
-infixl 30 ◌⋄◌
-abbrev drawn {ℓ} : Shape {ℓ} → V⁰ {ℓ}
-drawn (tag n) = ind_tag 0 (leaf n)
-drawn (atom x) = ind_tag 1 x
-drawn (a ⋄ b) = ind_tag 2 (ind_pair (drawn a) (drawn b))
-
-drawn_inj {ℓ} : (a b : Shape {ℓ}) → Prf (drawn a ≡ drawn b) → Id Shape a b
-drawn_inj (tag m) (tag n) p = Id.cong tag (leaf_inj (untag p))
-drawn_inj (atom x) (atom y) p = Id.of_path _ _ _ (ap atom (V⁰-out (untag p)))
-drawn_inj (a ⋄ b) (a' ⋄ b') p =
-    Id.cong₂ ◌⋄◌ (drawn_inj a a' (first_of (untag p))) (drawn_inj b b' (rest_of (untag p)))
-drawn_inj _ _ p = tags_apart p tt
-
-pub coded_by_shape {ℓ} :
-    {A : Type ℓ} (f : A → Shape {ℓ}) → ((x y : A) → f x ≡ f y → x ≡ y) → Coded A
-coded_by_shape f h =
-    by_paths (λ x. drawn (f x)) λ x y p. h x y (Id.to_path _ _ _ (drawn_inj _ _ (prf p)))
-
--- a field that does not recur
-abbrev pub item {ℓ (τ ≥ ℓ)} : {A : Type ℓ} ⦃c : Coded A⦄ → A → Shape {τ}
-item x = atom (leaf {ℓ, τ} x)
-
-pub item_inj {ℓ τ} : {A : Type ℓ} {c : Coded A} {x y : A}
-    → ind_field {ℓ, τ} A c x ≡ ind_field {ℓ, τ} A c y
-    → (x ≡ y) × Unit {0}
-item_inj {A} {c} {x} {y} p =
-    (Coded.to_path c x y (V⁰-out (same_unfield {ℓ, τ} A c x y (prf p))), tt)

@@ -34,39 +34,3 @@ mod _ {O C : Type 0} (τ : Target O C) where
       id = refl;
       outgoing = refl;
       area = refl;
-      blocks = elim [
-        | zero ↦ λ code found. rw (← some-injective _ code found) (_, refl,
-            end (
-              branches test here (
-                ahead _
-                  (λ _ bare. omega (ap (λ (c : Code O C). length c.0) (some-injective _ _ bare)))
-                  (skips refl stays) refl)))
-        | suc zero ↦ λ code found.
-            rw (← some-injective _ code found)
-              (_, refl, line first (on _ refl (line last (end (same ret)))))
-        | suc (suc zero) ↦ λ code found.
-            rw (← some-injective _ code found) (_, refl, on _ refl (line last (end (same ret))))
-        | suc (suc (suc _)) ↦ λ code never. absurd (none-ne-some code never)
-      ];
-    }
-
-    pub a_tail_is_shared : (π : ℕ → Places) → meaning π apart ⊑ meaning π shared
-    a_tail_is_shared π = merged_refines π apart shared merged
-
-  -- A jump may go straight into an endless loop, past the empty block before it.
-  pub a_jump_into_a_loop :
-      Merged
-        (graph_of [ ([], jmp 1), ([], jmp 2), ([], jmp 2) ])
-        (graph_of [ ([], jmp 2), ([], jmp 2), ([], jmp 2) ])
-  a_jump_into_a_loop = record {
-    id = refl;
-    outgoing = refl;
-    area = refl;
-    blocks = elim [
-      | zero ↦ λ code found.
-          rw (← some-injective _ code found) (_, refl, end (jumps (past _ refl here refl)))
-      | suc zero ↦ λ code found. rw (← some-injective _ code found) (_, refl, end (same _))
-      | suc (suc zero) ↦ λ code found. rw (← some-injective _ code found) (_, refl, end (same _))
-      | suc (suc (suc _)) ↦ λ code never. absurd (none-ne-some code never)
-    ];
-  }

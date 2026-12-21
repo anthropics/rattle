@@ -21,25 +21,3 @@ pub struct Footprint {
 }
 
 impl Encode for Footprint {
-    ghost format = { format_of_Footprint };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        self.size.encode(out);
-        self.align.encode(out);
-        self.niche_offset.encode(out);
-        self.niche_size.encode(out);
-        self.niche_count.encode(out);
-    }
-
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        Ok(Footprint {
-            size: u32::decode(input)?,
-            align: u32::decode(input)?,
-            niche_offset: u32::decode(input)?,
-            niche_size: u32::decode(input)?,
-            niche_count: u32::decode(input)?,
-        })
-    }
-}

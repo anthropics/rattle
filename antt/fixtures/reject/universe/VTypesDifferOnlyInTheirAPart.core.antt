@@ -11,16 +11,3 @@ data One : Type 0 where
 fromUnit : Equiv {0} ({} → {}) {}
 fromUnit = record
   { 0 = λ _. record {}
-  ; 1 = λ y. record
-      { 0 = record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} }
-      ; 1 = λ f. ⟨_⟩ record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} } } }
-
-fromOne : Equiv {0} (One → {}) {}
-fromOne = record
-  { 0 = λ _. record {}
-  ; 1 = λ y. record
-      { 0 = record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} }
-      ; 1 = λ f. ⟨_⟩ record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} } } }
-
-bad : (i : 𝕀) → V i ({} → {}) {} fromUnit → V i (One → {}) {} fromOne
-bad = λ (i : 𝕀) t. t

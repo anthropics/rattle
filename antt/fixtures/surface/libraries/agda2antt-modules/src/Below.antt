@@ -16,20 +16,3 @@ mod Defs
 abbrev pub flip : (x : Coin) → Coin
 flip penny = pound
 flip pound = penny
-
--- @generated label
-abbrev pub label : {Purse : ℕ} → {unit : ℕ} → (x : Base⋅.◌≡◌ {A = ℕ} Purse package.agda2antt-modules.Below.Defs.Purse.P) → (x' : Base⋅.◌≡◌ {A = ℕ} unit package.agda2antt-modules.Below.Defs.unit) → ℕ
-label {Purse = Purse'} {unit = unit'} x x' = plus Purse' unit'
-
--- @generated label-is
-abbrev pub label-is : Base⋅.◌≡◌ {A = ℕ} (label {Purse = Purse.P} {unit = unit} refl refl) (plus (Purse.worth (flip pound)) Purse)
-label-is = refl
-
--- @generated rich-is
-abbrev pub rich-is : Base⋅.◌≡◌ {A = ℕ} (Pair.rich (Pair.swap record { fst = one ; snd = zero })) (plus two three)
-rich-is = refl
-
--- @generated under-is
-abbrev pub under-is : Base⋅.◌≡◌ {A = ℕ} (Purse.under {P = Purse.P} refl) (suc three)
-under-is = refl
-

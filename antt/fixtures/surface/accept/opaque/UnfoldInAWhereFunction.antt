@@ -15,19 +15,3 @@ refl {a = a} = λ _. a
 
 infixl 6 ◌+◌
 ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-data D : ℕ → Type 0 where
-  mk : (n : ℕ) → D n
-
-helped : ℕ → ℕ
-helped zero = zero
-helped (suc n) = h (helped n)
-  where
-    h : ℕ → ℕ
-    h m = unfold ◌+◌ in (zero + m)
-
-helped-is : helped (suc zero) ≡ zero
-unfolding helped ◌+◌
-helped-is = refl

@@ -35,39 +35,3 @@ async fn digit(code: Code) -> u64 {
     }
 }
 
-async fn number(codes: &[Code]) -> u64 {
-    let mut digits: u64 = 0;
-    for code in codes {
-        digits = digits * 10 + digit(*code).await;
-    }
-    digits
-}
-
-fn run<F: Future<Output = u64> + Drop>(mut future: F) -> u64 {
-    let mut context = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(digits) = F::poll(&pin mut future, &mut context) {
-            return digits;
-        }
-    }
-}
-
-fn main() -> u8 {
-    let codes = [
-        Code::J,
-        Code::I,
-        Code::H,
-        Code::G,
-        Code::F,
-        Code::E,
-        Code::D,
-        Code::C,
-        Code::B,
-        Code::A,
-    ];
-    if run(number(&codes)) == 9876543210 {
-        0
-    } else {
-        1
-    }
-}

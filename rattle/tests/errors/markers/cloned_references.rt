@@ -6,10 +6,3 @@
 struct Node(Option<Box<Node>>);
 
 impl<'a> Clone for &'a Node {
-    fn clone(&self) -> Self {
-        match &self.0 {
-            Some(next) => next,
-            None => self,
-        }
-    }
-}

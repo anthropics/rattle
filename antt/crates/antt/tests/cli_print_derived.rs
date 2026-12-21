@@ -22,27 +22,3 @@ fn prints(text: &str, printed: &str) {
     std::fs::remove_dir_all(&dir).expect("removed");
     let said = String::from_utf8_lossy(&out.stdout);
     let differs = said.lines().zip(printed.lines()).find(|(a, b)| a != b);
-    assert_eq!(differs, None, "printed, and wanted");
-    assert_eq!(
-        said.len(),
-        printed.len(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
-
-#[test]
-fn of_plain_types_families_and_records() {
-    prints(
-        include_str!("data/derived_plain.txt"),
-        include_str!("data/derived_plain.printed.txt"),
-    );
-}
-
-#[test]
-fn of_blocks_and_dependent_fields() {
-    prints(
-        include_str!("data/derived_blocks.txt"),
-        include_str!("data/derived_blocks.printed.txt"),
-    );
-}

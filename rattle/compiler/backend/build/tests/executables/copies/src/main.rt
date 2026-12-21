@@ -24,28 +24,3 @@ fn main() {
     println!("copies: {}", occurrences(&bytes, SLOTS.as_bytes()));
 
     let is_written = std::fs::write(&format!("{folder}/exposed"), &bytes).is_ok();
-    println!("written: {is_written}");
-
-    pointers::check(&folder, &mut workers, &pool);
-
-    for program in with_many_parts(&pool) {
-        let o3 = Config::o3(Scope::WholeProgram);
-        let built = backend::build(input_of(&program), o3, &mut workers, &pool).expect("it builds");
-        let (name, bytes) = (&program.name, built.bytes.to_vec());
-        let by_link = built
-            .fallbacks
-            .iter()
-            .filter(|it| it.cause.pass == "the link");
-        let copies = occurrences(&bytes, SLOTS.as_bytes());
-        let is_written = std::fs::write(&format!("{folder}/{name}"), &bytes).is_ok();
-        println!("{name}: copies {copies}, notes {}, written {is_written}", by_link.count());
-    }
-}
-
-fn occurrences(bytes: &[u8], part: &[u8]) -> usize {
-    let mut count = 0;
-    for start in 0..bytes.len() {
-        count += bytes[start..].starts_with(part) as usize;
-    }
-    count
-}

@@ -35,39 +35,3 @@ pub fn replies(question: &[u8], is_stream: bool) -> Vec<Vec<u8>> {
     let (is_alone, is_in_first_domain) = (domain[0] == 0, domain.starts_with(b"\x01a"));
     match label {
         b"both" => vec![found],
-        b"four" if kind == IPV6 => vec![message(question, [0x81, 0x80], &[])],
-        b"four" => vec![found],
-        b"short" if question.len() < 30 => vec![message(question, [0x81, 0x83], &[])],
-        b"short" => vec![found],
-        b"alias" => {
-            let alias = record(&ASKED, ALIAS, b"\x01X\x00");
-            let records = [alias, record(b"\x01y\x00", kind, address), record(b"\x01x\x00", kind, address)];
-            vec![message(question, [0x81, 0x80], &records)]
-        }
-        b"mixed" => {
-            let records = [record(&ASKED, IPV4, &[10, 0, 0, 2]), record(&ASKED, IPV6, &[1; 16])];
-            vec![message(question, [0x81, 0x80], &records)]
-        }
-        b"half" if kind == IPV6 => Vec::new(),
-        b"half" => vec![found],
-        b"long" if is_stream => vec![found],
-        b"long" => vec![message(question, [0x83, 0x80], &[])],
-        b"forged" => {
-            let mut other_id = found.clone();
-            other_id[0] ^= 1;
-            let mut other_name = found.clone();
-            other_name[13] = b'x';
-            vec![other_id, other_name, question.to_vec(), Vec::new(), message(question, [0x81, 0x83], &[])]
-        }
-        b"loop" => vec![message(question, [0x81, 0x80], &[record(&after_question, kind, address)])],
-        b"cut" => vec![found[..found.len() - 1].to_vec()],
-        b"failing" => vec![message(question, [0x81, 0x82], &[])],
-        b"silent" => Vec::new(),
-        b"fails-first" if is_in_first_domain => vec![message(question, [0x81, 0x82], &[])],
-        b"refused-first" if is_in_first_domain => vec![message(question, [0x81, 0x85], &[])],
-        b"lost-first" | b"alone" if is_in_first_domain => Vec::new(),
-        b"fails-first" | b"refused-first" | b"lost-first" if !is_alone => vec![found],
-        b"alone" if is_alone => vec![found],
-        _ => vec![message(question, [0x81, 0x83], &[])],
-    }
-}

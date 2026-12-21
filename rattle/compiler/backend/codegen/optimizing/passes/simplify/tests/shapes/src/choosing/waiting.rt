@@ -35,39 +35,3 @@ fn field_for_two_arms(f: &mut Func, stores: bool) {
     store(f, Width::W64, at(value, 0), reg(first));
     give(f, one, reg(first));
 
-    build::start(f, rest);
-    branch(f, rest, words(Cond::Eq, other, imm(2)), two, none);
-
-    build::start(f, two);
-    bin(f, BinOp::Xor, second, reg(field), reg(kind));
-    store(f, Width::W32, at(value, 0), reg(second));
-    give(f, two, reg(second));
-
-    build::start(f, none);
-    give(f, none, imm(0));
-}
-
-/// How many rows of the entry load, and how many of the other blocks.
-fn loads_by_place(f: &Func) -> (u32, u32) {
-    let mut counts = (0, 0);
-    for b in 0..f.nblocks {
-        let insts = f.blocks[b].insts;
-        for row in insts.first..insts.first + insts.len {
-            if let Inst::Load { .. } = f.insts[row as usize] {
-                if b == 0 {
-                    counts.0 += 1;
-                } else {
-                    counts.1 += 1;
-                }
-            }
-        }
-    }
-    counts
-}
-
-pub fn fields_in_arms(r: &mut Run) {
-    field_for_two_arms(&mut r.f, false);
-    assert!(loads_by_place(r.simplified(false)) == (0, 2));
-    field_for_two_arms(&mut r.f, true);
-    assert!(loads_by_place(r.simplified(false)) == (1, 0));
-}

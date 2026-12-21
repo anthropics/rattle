@@ -19,23 +19,3 @@ at-its-field-and-applied : (A : Type 0) → [0 = 1] → A
 at-its-field-and-applied = λ A. λ [0 = 1]. (suc zero) zero
 
 with-no-field-and-applied : (A : Type 0) → [0 = 1] → A
-with-no-field-and-applied = λ A. λ [0 = 1]. (zero) zero
-
-no-constructors-name : (A : Type 0) → [0 = 1] → A
-no-constructors-name = λ A. λ [0 = 1]. (ℕ).f
-
-a-constructors-name : (A : Type 0) → [0 = 1] → A
-a-constructors-name = λ A. λ [0 = 1]. (ℕ).zero
-
-a-constructors-name-applied : (A : Type 0) → [0 = 1] → A
-a-constructors-name-applied = λ A. λ [0 = 1]. (ℕ).suc zero
-
-a-path-constructors-name : (A : Type 0) → [0 = 1] → A
-a-path-constructors-name = λ A. λ [0 = 1]. (S¹).loop
-
--- (for every other head parentheses make no difference)
-plus : ℕ → ℕ → ℕ
-plus = λ m n. m
-
-all-one : ℕ
-all-one = ((plus) zero) (suc zero)

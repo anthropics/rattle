@@ -6,11 +6,3 @@
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : (x y : ℕ) → Id ℕ x y → (z : ℕ) → ℕ
-f x y refl z = y
-  where
-    h : ℕ
-    h = zero
-
-ok : Id ℕ (f zero zero refl n1) zero
-ok = refl

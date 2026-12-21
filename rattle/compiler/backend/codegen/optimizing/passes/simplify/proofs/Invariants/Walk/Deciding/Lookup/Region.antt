@@ -19,23 +19,3 @@ walk-deciding-lookup-region-add_arms = record {
           end : k-at ≤ arms now.f.now now.from.at;
           few : arms now.f.now now.from.at ≤ 3;
           fit : WaysIn now.f.now now.pending.old;
-          len : length now.pending.old ≡ length now.args.pending.old + k-at;
-          work : work now.pending.old ≡ work now.args.pending.old + k-at * most now.from.depth;
-        };
-}
-
-abbrev pub walk-deciding-lookup-region-arms_pick :
-    goal.walk-deciding-lookup-region-arms_pick-given {0}
-walk-deciding-lookup-region-arms_pick = record {
-  loop-pending = λ now. WaysIn now.f.now now.pending;
-  loop-pending-measure = λ now. work now.pending;
-}
-
-abbrev pub walk-deciding-lookup-region-first_meeting :
-    goal.walk-deciding-lookup-region-first_meeting-given {0}
-walk-deciding-lookup-region-first_meeting = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. now.at.id < now.f.now.nblocks;
-}

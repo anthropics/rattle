@@ -34,38 +34,3 @@ mod _ (old new : Known) (grown : Grows old new) where
       → Fits new last
       → All (Fits new) (values ++ [ last ])
   pushed_fit values last fit fits =
-      All-push (Fits new) values last (λ k d inside named. grown _ (fit k d inside named)) fits
-
-  pub pushed_settled : (values : List Value) (last : Value)
-      → All (IsSettled old) values
-      → IsSettled new last
-      → All (IsSettled new) (values ++ [ last ])
-  pushed_settled values last settled =
-      All-push (IsSettled new) values last λ k d inside named. grown _ (settled k d inside named)
-
-  pub keeps_encoding : (whole : Encoding) (index : ℕ) (encoded : Vec Byte)
-      → IsEncoding old whole
-      → length encoded ≡ length whole.encoded
-      → IsEncoding new (record whole { index = index; encoded = encoded })
-  keeps_encoding _ _ _ so_far same = record {
-    shaped = grown _ so_far.shaped;
-    sized = rw same (grown _ so_far.sized);
-    counted = grown _ so_far.counted;
-    fit = λ k d inside named. grown _ (so_far.fit k d inside named);
-  }
-
-  pub decodes_next : (whole : Decoding) (fields : Vec Value) (last : Value)
-      → Decodes old whole 1
-      → fields ≡ whole.fields ++ [ last ]
-      → Fits new last
-      → IsSettled new last
-      → Decodes new (record whole { fields = fields }) 0
-  decodes_next whole _ last so_far pushed fits settled = record {
-    owned = grown _ so_far.owned;
-    shaped = grown _ so_far.shaped;
-    sized = grown _ so_far.sized;
-    fit = rw pushed (pushed_fit whole.fields last so_far.fit fits);
-    settled = rw pushed (pushed_settled whole.fields last so_far.settled settled);
-    counted = grown _ so_far.counted;
-    within = rw pushed (omega only (so_far.within, length-push whole.fields last));
-  }

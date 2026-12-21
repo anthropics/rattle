@@ -28,32 +28,3 @@ for_lengths!(Generic);
 impl<const N: usize> Generic for [u16; N] {}
 impl Generic for [u16; 4] {}
 
-for_lengths!(OtherElement);
-impl OtherElement for [u16; 3] {}
-impl<const N: usize> OtherElement for [u32; N] {}
-
-struct Count<const N: usize>;
-
-trait Counted {}
-impl Counted for Count<1> {}
-impl Counted for Count<2> {}
-impl Counted for Count<3> {}
-impl Counted for Count<4> {}
-impl Counted for Count<5> {}
-impl Counted for Count<6> {}
-impl Counted for Count<7> {}
-impl Counted for Count<8> {}
-impl Counted for Count<9> {}
-impl Counted for Count<10> {}
-impl Counted for Count<THREE> {}
-
-fn other_element<T: OtherElement>() {}
-
-fn searches<const N: usize>() {
-    other_element::<[u8; THREE]>();
-    other_element::<[u16; 3]>();
-    other_element::<[u32; 77]>();
-    other_element::<[u32; N]>();
-    other_element::<[u8; 11]>();
-    other_element::<[u8; N]>();
-}

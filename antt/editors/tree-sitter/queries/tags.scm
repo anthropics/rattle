@@ -3,7 +3,3 @@
 
 (signature name: (name) @name) @definition.function
 (data_declaration name: (name) @name) @definition.class
-(record_declaration name: (name) @name) @definition.class
-(module_declaration name: (name) @name) @definition.module
-(mod_declaration name: (name) @name) @definition.module
-(ruleset_declaration name: (name) @name) @definition.constant

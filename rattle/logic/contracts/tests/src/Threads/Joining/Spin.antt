@@ -34,38 +34,3 @@ from std.List use [], ◌∷◌
 from std.Path use refl
 
 abbrev pub spin_id : ℕ
-spin_id = 1900
-
-abbrev pub spin : Function
-spin = fn [ raw_pointer ] Ty.unit [] λ _. loop skip ⨟ skip
-
-abbrev pub null : Pointer
-null = record { address = 0; provenance = no_provenance }
-
-abbrev pub may_run_on : Fold
-may_run_on = record partial_fold { may_abort = false }
-
-abbrev pub spin_contract : Contract
-spin_contract =
-    contract [ raw_pointer_type ] unit_type (Unit {0}) (λ _. [ ptr null ])
-      (λ _. any_caller may_run_on) (λ _. []) (λ _. ftrue) λ _ _. ffalse
-
-pub data SpinDeclares : Callee → Row → Type (𝓁 + 1) where
-  spin_declared : SpinDeclares (plain_callee spin_id) (row_of spin_contract)
-
-abbrev pub spin_exports : Exports
-spin_exports = record no_exports { specs = one_triple_each SpinDeclares }
-
-abbrev pub spin_crate : Crate
-spin_crate = crate spin_exports [ (spin_id, spin) ]
-
-pub spin_proved : ⦃R : Resources⦄ ⦃S : Setting⦄ → Proved spin_crate
-spin_proved _ _ spin_declared =
-    implementing spin [] spin_contract nothing_known refl refl λ _ τ t _ suits. do
-      _ ←
-          looping_freely (λ is_total. is_total) (record unchanging { holds = λ _. on_thread t })
-            (λ _. thread_is_free t suits.0) tt [ "thread" ] "thread" refl itself
-      repeating tt [ "thread" ] refl itself itself tt
-
-abbrev pub spin_call : Invocation
-spin_call = Invocation.call (plain_callee spin_id) [ ptr null ] unit_type

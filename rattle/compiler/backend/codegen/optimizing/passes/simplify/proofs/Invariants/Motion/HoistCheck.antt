@@ -32,36 +32,3 @@ abbrev pub motion-hoist_check-holds : goal.motion-hoist_check-holds-given {0}
 motion-hoist_check-holds = record {
   loop-i = λ now.
       loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.a.now.graph.norder)
-          × ((j : ℕ)
-              → j < i-at
-              → Raises now.source.now now.target.now now.a.now now.roles.now (nth now.a.now.dom j));
-}
-
-abbrev pub motion-hoist_check-note_block : goal.motion-hoist_check-note_block-given {0}
-motion-hoist_check-note_block = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. (now.row-initial ≤ row-at) × (row-at ≤ now.row-end);
-}
-
-abbrev pub motion-hoist_check-note_writes : goal.motion-hoist_check-note_writes-given {0}
-motion-hoist_check-note_writes = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. i-at ≤ now.a.now.graph.norder;
-}
-
-abbrev pub motion-hoist_check-same_cases : goal.motion-hoist_check-same_cases-given {0}
-motion-hoist_check-same_cases = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (k-at ≤ now.run.len)
-          × (now.run2.len ≡ now.run.len)
-          × ((j : ℕ)
-              → j < k-at
-              → (key_at now.target.now now.run2 j ≡ key_at now.source.now now.run j)
-                × (goes_at now.target.now now.run2 j ≡ goes_at now.source.now now.run j));
-}

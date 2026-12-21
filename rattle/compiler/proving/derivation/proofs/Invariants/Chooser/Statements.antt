@@ -28,32 +28,3 @@ chooser-statements-impl-Chooser-is_last_use_of_reference = record {
 }
 
 abbrev pub chooser-statements-impl-Chooser-positions_used_by_drop :
-    goal.chooser-statements-impl-Chooser-positions_used_by_drop-given {0}
-chooser-statements-impl-Chooser-positions_used_by_drop = record {
-  loop-position = λ now.
-      loops.Numbered (2 ^ usize_bits) now.position-iterator-initial.source
-        now.position-iterator.source now.position-iterator.count
-        (Grows now.args.self.old now.self.old);
-}
-
-abbrev pub chooser-statements-impl-Chooser-set_flags :
-    goal.chooser-statements-impl-Chooser-set_flags-given {0}
-chooser-statements-impl-Chooser-set_flags = record {
-  loop-walk =
-      λ now. Grows now.args.self.old now.self.old × All (HasPlace (body_of now.input.now)) now.walk;
-}
-
-abbrev pub chooser-statements-impl-Chooser-set_parameter_flags :
-    goal.chooser-statements-impl-Chooser-set_parameter_flags-given {0}
-chooser-statements-impl-Chooser-set_parameter_flags = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Grows now.args.self.old now.self.old;
-}
-
-abbrev pub chooser-statements-impl-Chooser-unpack :
-    goal.chooser-statements-impl-Chooser-unpack-given {0}
-chooser-statements-impl-Chooser-unpack = record {
-  loop-next = λ now.
-      Grows now.self-initial.old now.self.old × IfSome now.next (HasPlace (body_of now.input.now));
-}

@@ -11,16 +11,3 @@ pub trait LooseRangeBounds<T>: RangeBounds<T> {
         T: LoosePartialOrd,
     {
         let has_started = match self.start_bound() {
-            Included(start) => T::le(start, item),
-            Excluded(start) => T::lt(start, item),
-            Unbounded => true,
-        };
-        has_started && match self.end_bound() {
-            Included(end) => T::le(item, end),
-            Excluded(end) => T::lt(item, end),
-            Unbounded => true,
-        }
-    }
-}
-
-impl<T, R: RangeBounds<T>> LooseRangeBounds<T> for R {}

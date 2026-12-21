@@ -9,14 +9,3 @@ impl PartialEq<Vacant> for [Option<char>; 2] {
     fn eq(&self, _: &Vacant) -> bool {
         self[0].is_none() && self[1].is_none()
     }
-}
-
-fn main() {
-    let mut seats = [Some('a'), None];
-    assert!(seats != Vacant);
-
-    seats[0] = None;
-    assert!(seats == Vacant);
-    assert!(seats == [None, None]);
-    assert!([None, None] == seats);
-}

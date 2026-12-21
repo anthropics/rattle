@@ -16,21 +16,3 @@ impl Tables {
     fn want_both(&mut self, f: &Func, x: Both) {
         self.want(f, reg(x.low), reg(x.high));
     }
-
-    pub fn pair_blocks(&mut self, f: &Func, first: Inst, second: Inst) -> bool {
-        let Inst::Block { dst, a, b, c, .. } = first else {
-            return false;
-        };
-        let Inst::Block { dst: high, .. } = second else {
-            return false;
-        };
-        if !self.may_move(f, dst) || !self.may_move(f, high) {
-            return false;
-        }
-        self.want_both(f, a);
-        self.want_both(f, b);
-        self.want_both(f, c);
-        self.join(dst, high);
-        true
-    }
-}

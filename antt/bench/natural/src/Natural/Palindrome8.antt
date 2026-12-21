@@ -20,25 +20,3 @@ palindrome-upto xs j = λ i.
 abbrev xs : List ℕ
 xs = downFrom 8
 
-there : rev (xs ++ rev xs) ≡ xs ++ rev xs
-there = palindrome xs
-
-there-is-∙ : there ≡ rev-++ xs (rev xs) ∙ ap (λ l. l ++ rev xs) (rev-rev xs)
-unfolding ++-[] ++-assoc rev-++ rev-rev palindrome there
-there-is-∙ = refl
-
-there-refl : there ≡ refl
-unfolding ++-[] ++-assoc rev-++ rev-rev palindrome there
-there-refl = refl
-
-start : palindrome-upto xs 0 ≡ rev-++ xs (rev xs)
-unfolding palindrome-upto
-start = refl
-
-lengths : ap length there ≡ refl
-unfolding ++-[] ++-assoc length rev-++ rev-rev palindrome there
-lengths = refl
-
--- reversing the palindrome's proof and composing: a loop at the list
-loop-at : xs ++ rev xs ≡ xs ++ rev xs
-loop-at = λ i. hcom 0 1 (there i) [ i = 0 ↦ j. there j | i = 1 ↦ _. xs ++ rev xs ]

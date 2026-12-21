@@ -15,19 +15,3 @@ pub struct Ticket(pub u8);
 impl Drop for Ticket {
     fn drop(&mut self) {
         LAST.replace(self.0);
-    }
-}
-
-pub trait Named {
-    fn number(&self) -> u8;
-}
-
-pub trait Counted: Named {}
-
-impl Named for Ticket {
-    fn number(&self) -> u8 {
-        LAST.replace(self.0)
-    }
-}
-
-impl Counted for Ticket {}

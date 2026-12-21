@@ -17,22 +17,3 @@ pub fn are_small(bytes: &[u8]) -> bool
 {
     bytes.iter().all(|it| -> bool ensures { result ≡ ltb it.now 10 } { *it < 10 })
 }
-
-pub fn has_zero(bytes: &[u8]) -> bool
-    ensures { result ≡ specs.any (eqb 0) bytes.now }
-{
-    bytes.iter().any(|it| -> bool ensures { result ≡ eqb 0 it.now } { 0 == *it })
-}
-
-pub fn counted(bytes: &[u8]) -> usize
-    ensures { result ≡ length bytes.now }
-{
-    bytes.iter().count()
-}
-
-pub fn below(limit: u8, bytes: &[u8]) -> usize
-    requires { specs.IsPartitioned (λ it. ltb it limit) bytes.now }
-    ensures { specs.SplitsAt (λ it. ltb it limit) bytes.now result }
-{
-    bytes.partition_point(move |it| -> bool ensures { result ≡ ltb it.now limit } { *it < limit })
-}

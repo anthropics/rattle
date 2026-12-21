@@ -25,29 +25,3 @@ edge _ _ count = count
 abbrev pub next_start : Way → (size count more : ℕ) → ℕ
 next_start down size count more = size - (count + more)
 next_start _ _ count _ = count
-
-pub next_joins : (way : Way) (size count more : ℕ)
-    → count + more ≤ size
-    → Joins
-        (low_end way size count)
-        (high_end way size count)
-        (next_start way size count more)
-        more
-        (low_end way size (count + more))
-        (high_end way size (count + more))
-      × (next_start way size count more + more ≤ size)
-next_joins up _ _ _ fits = omega only fits
-next_joins down _ _ _ fits = omega only fits
-next_joins fill _ _ _ fits = omega only fits
-
-pub starts_empty : (way : Way) (size : ℕ) → high_end way size 0 ≤ low_end way size 0
-starts_empty up _ = omega only
-starts_empty down _ = omega only
-starts_empty fill _ = omega only
-
-pub ends_whole : (way : Way) (size count : ℕ)
-    → count ≡ size
-    → (low_end way size count ≡ 0) × (high_end way size count ≡ size)
-ends_whole up _ _ is_all = omega only is_all
-ends_whole down _ _ is_all = omega only is_all
-ends_whole fill _ _ is_all = omega only is_all

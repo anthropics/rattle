@@ -31,35 +31,3 @@ impl Scale for u8 {
 
     fn shrink(&self, x: u8) -> u8 {
         if *self == 0 {
-            core::process::abort();
-        }
-        x
-    }
-
-    fn zero(&self) -> u8 {
-        0
-    }
-}
-
-pub fn factor_of<S: Scale>(scale: &S) -> u8
-    ensures { result ≡ S-Scale.factor scale.now }
-    total_if { ⊤ }
-    panics_only_if { ⊥ }
-{
-    scale.get()
-}
-
-pub fn checked<S: Scale>(scale: &S) -> u8
-    ensures { 0 < S-Scale.factor scale.now }
-{
-    scale.shrink(1)
-}
-
-#[total]
-pub fn three() -> u8
-    ensures { result ≡ 3 }
-{
-    let scale: u8 = 3;
-    let own = scale.get();
-    factor_of(&scale)
-}

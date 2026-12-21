@@ -28,32 +28,3 @@ None says what a particular instruction does, nor that floating-point rounding i
 
 ## Statements about runs
 
-These bound what a client can prove with `Defined`, `Fair` and `Outcome`. No theorem says that the machine has a fair run. No example proves `Defined` of the machine; `../../x86-demo` does so for a process.
-
-- A device can always overwrite code or reset a processor, so `Defined` is meant for `closed` machines, where no port or MSR access sets a device going. A processor's counters, sensors, error reports and power feedback count as devices, as do firmware and a hypervisor (A35, A37), from which a `closed` run keeps nothing secret.
-- Nothing shows what processors have cached or remember. A proof must cover every such state that the system may start in. Some are stuck at the first fetch, so a client must assume what is cached, or start as below. Others spoil an instruction until software resets the record: under `initKeepsCr8` MOV to CR8 may be lost before a WRMSR to TPR. A kernel needs a gate for the spurious vector unless the bound on `priorityRaced` rules it out. `Machine.reset` is stuck on a real board.
-- `CLAIM.md` says under Statement what software can do so that the caches count as empty (A27). It takes code written for the purpose.
-  - Page flags must be set and stores landed first. Then no page table may be written, nor RAM that has an executable mapping or that a processor may run before it is sure to serialize in the run, nor any RAM if a running processor has paging off.
-  - Every running processor changes CR4.PGE twice with a barrier between, then waits without data, as on x2APIC registers, which may leave a vector requested. The proof starts inside that wait.
-  - A processor that waits for a startup signal may still hold translations and stores.
-  - `Fresh` also asks that VMX is off, GIF is set, no entry to a guest was tried since reset, NMIs are unblocked, and shootdowns and messages are done.
-- Two programs with the same set of results may still differ on a chip, which may pick a different one for each, as XGETBV shows after VZEROUPPER. They agree if only one result is allowed.
-- A machine is not `halted` while a processor is in MWAIT or still has a store to write to memory (HLT doesn't wait for stores), while a timer is held off only by its priority or an illegal vector, or while an interrupt that `Fair` does not promise may come, such as a spurious one.
-
-What `Fair` does not promise:
-
-- **Interrupts.** One that is pending and enabled may wait for any number of instructions. `Fair` promises it only if it stays the most urgent. Under `earlierVectorFirst` an earlier vector of its class may go first.
-  - Nothing is owed to code that blocks it again and again, as a periodic handler, a system call, a load of SS (SDM 3A §7.8.3), STI or an exception does. Some hold off NMIs or INIT too.
-  - Nothing is owed to an idle loop that follows MWAIT with CLI, or to code that is patched without end just after STI or a load of SS. A vector that recurs may starve all lower ones.
-  - A kernel or hypervisor that must preempt such code needs a stronger premise, which must allow for chips that miss the short window that a write to CR8 or an end of interrupt opens, and that hold any event while a debug trap is due.
-- **Messages.** They have no order or deadline. A proof that INIT and startup signals start a processor needs `withOrderedStartup`, and code that resends the startup signal until the processor answers.
-- **Clocks.** They and the timers have no upper rate, so a processor's own timer may keep a program from running. On Intel a deadline may pass early (`deadlineWriteInterrupts`), and code that keeps writing the divisor may never see its count end. A loop that waits on the time-stamp counter ends unless a read comes so late that the counter has wrapped.
-- **Devices.** A system with a device that never answers a port access has no fair run, though nothing is stuck.
-- **Waits.** Under `Fair` the APIC timer runs during MWAIT, and a write that entry 42 of `MEMORY.md` counts (the line is physical; the APM says linear) ends it if the load before it read memory during the run. Ice Lake-SP (ICX143), Lunar Lake and Zen 1 can miss the store, and Linux works around this only on Lunar Lake.
-- **Stores.** An unfenced non-temporal store may stay buffered.
-- **Retries.** These need not end:
-  - a loop that retries RDRAND, or TPAUSE or UMWAIT while they set CF, or code that keeps hitting a data breakpoint;
-  - on AMD a loop that reads a page entry until two loads agree or it sees an accessed flag that its own walk set;
-  - on Intel one that reads TPR or PPR until it shows a MOV to CR8, or retries URDMSR or UWRMSR after #GP while a stale translation refuses their bitmap.
-
-  Under `legacyFormRestarts` an SSE string comparison such as PCMPISTRI may start again for as long as its loads disagree, and just after STI or a load of SS nothing is owed to it.

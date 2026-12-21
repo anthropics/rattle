@@ -29,33 +29,3 @@ pub fn child_sides(shape: &dyn Shape) -> u8 {
         total = total.wrapping_add(child.sides());
     }
     total
-}
-
-/// It leaves two scopes by a `return`, and by a `break`.
-pub fn last_piece(shape: &mut dyn Shape, other: &dyn Shape) -> u8
-    ensures { result ≤ 8 }
-{
-    loop {
-        let twin = other.clone();
-        let Some(piece) = shape.split_off() else {
-            break;
-        };
-        if piece.children().is_empty() {
-            return twin.sides();
-        }
-    }
-    0
-}
-
-pub trait Maker<T> {
-    type Made: Shape;
-
-    fn make(&self, from: T) -> Self::Made;
-}
-
-/// The `dyn` doesn't say what it makes.
-pub fn made_sides(maker: &dyn Maker<bool>) -> u8
-    ensures { result < 9 }
-{
-    maker.make(true).sides()
-}

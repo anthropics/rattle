@@ -14,19 +14,3 @@ data ℕ : Type 0 where
   suc  : ℕ → ℕ
 
 data X : ℕ → Type 0 where
-  z   : (n : ℕ) → X n
-  s   : (n : ℕ) → X n → X (suc n)
-  seg : (n : ℕ) → (i : 𝕀) → X (suc n) [i = 0 ↦ s n (z n) | i = 1 ↦ s n (z n)]
-
-E : (P : (n : ℕ) → X n → Type 0)
-  → (mz : (n : ℕ) → P n (z n))
-  → (ms : (n : ℕ) (x : X n) → P n x → P (suc n) (s n x))
-  → (mseg : (n : ℕ) → PathP (i. P (suc n) (seg n i)) (ms n (z n) (mz n)) (ms n (z n) (mz n)))
-  → (n : ℕ) (x : X n) → P n x
-E = elim X {0}
-
-count : (n : ℕ) → X n → ℕ
-count = λ n x. elim X {0} (λ _ _. ℕ) (λ _. zero) (λ _ _ ih. suc ih) (λ n. ⟨_⟩ suc zero) n x
-
-seg-β : (n : ℕ) (i : 𝕀) → Path ℕ (count (suc n) (seg n i)) (suc zero)
-seg-β = λ n (i : 𝕀). ⟨_⟩ suc zero

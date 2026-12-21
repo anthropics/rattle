@@ -10,15 +10,3 @@ data ℕ : Type 0 where
 
 data W {ℓ} (A : Type ℓ) : Type ℓ where
   w : W A
-
-data Big : Type 2 where
-  big : Type 1 → Big
-
-abbrev g {a b} : (B : Type (a ⊔ b)) → W {a ⊔ b} B → ℕ
-g B x = zero
-
-abbrev mk : {A : Type 1} → W {1} A
-mk = w
-
-abbrev uses : ℕ
-uses = g Big mk

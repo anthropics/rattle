@@ -13,17 +13,3 @@ terms-slots-impl-Slots-free-invariant_of-result known =
       (record { invariant = none_tagged known.args.len })
 
 pub terms-slots-impl-Slots-put-invariant_of-self :
-    goal.terms-slots-impl-Slots-put-invariant_of-self-goal
-terms-slots-impl-Slots-put-invariant_of-self known =
-    rw (known.put.ensures.items, known.put-2.ensures.items)
-      (record {
-        invariant =
-            one_more_tagged _ _ known.args.slot known.invariant_of-self.invariant
-              known.put.ensures.in_range _ _ known.requires.1 known.tag_of.ensures.value;
-      })
-
-pub terms-slots-impl-Slots-tag-returns-clause-free :
-    goal.terms-slots-impl-Slots-tag-returns-clause-free-goal
-terms-slots-impl-Slots-tag-returns-clause-free known = rw known.fields_of-self.is (
-    untagged_is_free _ _ known.args.slot known.invariant_of-self.invariant
-      (rw known.fields_of-self.is at known.requires) _ known.item.ensures.value)

@@ -20,24 +20,3 @@ pub from mathlib.Probability.Process.LimitProcess.Filtration use
     HasLimitProcess, MemLp-limit_process_of_e_lp_norm_bdd, StronglyMeasurable-limit_process,
     StronglyMeasurable-limit_process', limit_process-add, limit_process-ae-eq, limit_process-const,
     limit_process-div', limit_process-fun-add, limit_process-fun-div', limit_process-fun-mul,
-    limit_process-fun-neg, limit_process-fun-smul, limit_process-fun-sub, limit_process-mul,
-    limit_process-neg, limit_process-prod_mk, limit_process-smul, limit_process-sub,
-    limit_process-zero, limit_process_congr
-unfoldable pub from mathlib.Probability.Process.LimitProcess.Filtration use
-    HasLimitProcessᵖ, limit_process
-pub from mathlib.Probability.Process.Predictable.Filtration use predictable
-pub mod HasLimitProcess where
-  pub from mathlib.Probability.Process.LimitProcess.Filtration.HasLimitProcess use
-      add, ae-Tendsto-limit_process, comp, comp₂, congr, congr_iff, div', fold, inv, inv_iff,
-      limit_process-comp, limit_process-comp₂, limit_process-fun-comp, limit_process-fun-vadd,
-      limit_process-vadd, mul, neg, neg_iff, of_inv, of_neg, of_smul, of_smul₀, of_vadd, prod_mk,
-      smul, smul_iff, smul_iff₀, sub, «unfold», vadd, vadd_iff
-pub mod IsRightContinuous where
-  pub from mathlib.Probability.Process.Filtration.Filtration.IsRightContinuous use
-      encodes, eq, measurable_set, mere, mk, rc
-
--- ── rulesets
-pub ruleset simps = (mathlib.Probability.Process.Filtration.Filtration.right_cont-eq_self,
-    mathlib.Probability.Process.Filtration.Filtration.right_cont_self)
-
-pub ruleset gcongr = (mathlib.Probability.Process.LimitProcess.Filtration.limit_process_congr)

@@ -12,17 +12,3 @@ genrule(
     ],
     cmd = r"""
         printf '\0\0\0\0\0\0%b' '\xf0\x3f' '\x14\xc0' '\x18\x40' > $(location input)
-        printf '\0\0\0\0\0\0%b' '\x08\x40' > $(location output)
-    """,
-)
-
-program_test(
-    name = "solve",
-    input = "input",
-    optimize_too = True,
-    output = "output",
-    deps = [
-        "//library/std",
-        "//tests/programs/quadratic/roots",
-    ],
-)

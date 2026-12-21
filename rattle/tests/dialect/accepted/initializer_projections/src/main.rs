@@ -14,19 +14,3 @@ struct Thermometer;
 impl Gauge for Barometer {
     type Reading = u16;
 }
-
-impl Gauge for Thermometer {
-    type Reading = i64;
-}
-
-const fn readings_in<G: Gauge>(bytes: usize) -> usize {
-    bytes / size_of::<G::Reading>()
-}
-
-const PRESSURES: usize = readings_in::<Barometer>(40);
-static TEMPERATURES: usize = readings_in::<Thermometer>(40);
-
-fn main() {
-    assert!(PRESSURES == 20);
-    assert!(TEMPERATURES == 5);
-}

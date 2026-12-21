@@ -19,23 +19,3 @@ macro_rules! ones {
             pub const fn highest_one(self) -> Option<u32>
                 ensures {
                     $at usize_bits λ bits.
-                      let n = specs.int.unsigned bits self in specs.unsigned.IsLog result (0 < n) 2 n
-                }
-            {
-                self.cast_unsigned().highest_one()
-            }
-
-            #[inline]
-            pub const fn isolate_lowest_one(self) -> $T {
-                self.cast_unsigned().isolate_lowest_one().cast_signed()
-            }
-
-            #[inline]
-            pub const fn isolate_highest_one(self) -> $T {
-                self.cast_unsigned().isolate_highest_one().cast_signed()
-            }
-        }
-    )*};
-}
-
-each_signed!(ones);

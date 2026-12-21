@@ -12,16 +12,3 @@ pub data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 pub record R : Type 0 where
-  pub a : ℕ
-  pub b : ℕ
-
-abbrev foo : (n : ℕ) → Id ℕ n n → ℕ
-foo n p = n
-
-abbrev w : ℕ → ℕ
-w zero = zero
-w (suc n) = let p : Id ℕ g.b (foo n h) = refl in g.a where
-  g : R
-  g = record { a = n ; b = _ }
-  h : Id ℕ g.a n
-  h = refl

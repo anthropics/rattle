@@ -35,39 +35,3 @@ mod _ (c : Context) (depth : ℕ) where
   Stops values left all (Some wanted) =
       (part : Option ℕ)
       → IsTrueIn c (Fact.Part wanted.0 wanted.1 depth part)
-      → LeadsTo (values ++ [ part ]) left all
-
-abbrev pub StopsInOrder :
-    (count : ℕ) → List (Option ℕ) → (left : List Term) → Option (ℕ × ℕ) → Type 0
-StopsInOrder count values _ None = length values ≡ count
-StopsInOrder count values left (Some _) =
-    (suc (length values) + length left ≡ count) × AreInOrder (suc (length values)) left
-
-abbrev pub fact_of : Part → Option ℕ → Fact
-fact_of it = Fact.Part it.witness it.index it.depth
-
-pub record HasFound (old : Known) (wanted : Part) (new : Known) (part : Option ℕ) : Type 0 where
-  pub learns : Learns old new λ c. IsTrueIn c (fact_of wanted part)
-  pub items : KeepsItems old new
-  pub accepting : StaysAccepting old new
-  pub has : IfSome part λ term. term < count_of new
-
-pub record IsFinding (now : Known) (it : Finding) : Type 0 where
-  pub depth : 0 < it.wanted.depth
-  pub values : AreFoundBelow (count_of now) it.values
-  pub in_order : AreInOrder (length it.values) it.left
-  pub position : it.position < length it.values + length it.left
-  pub leads : Knows now λ c.
-      (all : Environment) × LeadsTo c (it.wanted.depth - 1) it.values it.left all
-      × (bind
-            (value_of c it.wanted.witness)
-            (λ witness. parts_within c it.wanted.depth witness it.wanted.index)
-          ≡ lookup all it.position)
-
-abbrev pub finding : Pieces Known Part Finding (Option ℕ)
-finding = record {
-  Pre = λ now it. it.witness < count_of now;
-  Post = HasFound;
-  Resumes = λ now it given. IsFinding now (record it { values = it.values ++ [ given ] });
-  After = λ old it _. HasFound old it.wanted;
-}

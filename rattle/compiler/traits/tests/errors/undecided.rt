@@ -12,17 +12,3 @@ impl<T> Drop for Owner {
         let Owner(_) = *self;
     }
 }
-
-impl<T> Deref for Owner {
-    type Target = u8;
-
-    fn deref(&self) -> &u8 {
-        &self.0
-    }
-}
-
-fn drops(owner: Owner) {}
-
-fn derefs(owner: &Owner) -> u8 {
-    **owner
-}

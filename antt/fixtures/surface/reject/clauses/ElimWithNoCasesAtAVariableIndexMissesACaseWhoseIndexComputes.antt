@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-data G : ℕ → Type 0 where
-  g0 : (n : ℕ) → G (dbl n)
-
-f : (n : ℕ) → G n → ℕ
-f n v = elim v [ ]

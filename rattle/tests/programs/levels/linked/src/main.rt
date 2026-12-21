@@ -9,13 +9,3 @@ async fn low() {
     call::<0, _>(|_x: u8| {}).await;
 }
 
-async fn high() {
-    call::<1, _>(|_x: u8| {}).await;
-}
-
-fn main() -> u8
-    ensures { result ≡ 3 }
-{
-    let _futures = (low(), high());
-    worth::<_, 1>(1).score() + worth::<_, 2>(2).score() + down::<1>(5)
-}

@@ -14,18 +14,3 @@ abbrev mid : R → Type 0
 mid r = r.p 0
 
 abbrev get : (r : R) → mid r
-get r = r.g
-
-record U : Type 0 where
-
-abbrev want : (k : 𝕀) ⦃c : (N → U) [ k = 0 ↦ λ _. record {} ]⦄ → N → U
-want k ⦃c⦄ = c
-
-data Q (n : N) : Type 0 where
-
-mod _ (f : _) where
-  instance i : mid f
-  i = get f
-
-  t : Q f → (k : 𝕀) → U
-  t x k = want k z

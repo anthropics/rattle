@@ -19,24 +19,3 @@ from mathlib.Prelude.Basic use
 from mathlib.Topology.Defs.Basic use TopologicalSpace
 
 pub mod TopologicalSpace where
-  abbrev pub via_quotient_group {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {a : Subgroup α}
-      (x : TopologicalSpace (Quotient (QuotientGroup.left_rel a)))
-      → TopologicalSpace (α ⧸ a)
-  via_quotient_group x = record {
-    IsOpen = λ s. x.IsOpen (⇑ λ a. ⇓ s (⇑ a));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold HasQuotient-Quotient Set in x.is_open_inter';
-    is_open_s_union' = unfold HasQuotient-Quotient Set in x.is_open_s_union';
-  }
-
-  abbrev pub via_quotient_add_group {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {a : AddSubgroup α}
-      (x : TopologicalSpace (Quotient (QuotientAddGroup.left_rel a)))
-      → TopologicalSpace (α ⧸ a)
-  via_quotient_add_group x = record {
-    IsOpen = λ s. x.IsOpen (⇑ λ a. ⇓ s (⇑ a));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold HasQuotient-Quotient Set in x.is_open_inter';
-    is_open_s_union' = unfold HasQuotient-Quotient Set in x.is_open_s_union';
-  }

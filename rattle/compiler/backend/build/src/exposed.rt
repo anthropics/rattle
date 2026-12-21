@@ -32,36 +32,3 @@ fn cloned(exposed: &[Named<PackedFunction>]) -> Vec<Named<PackedFunction>>
     for it in exposed {
         all.push(Named::new(it.id(), it.name().clone(), it.item().clone()));
     }
-    all
-}
-
-pub(crate) fn ids(exposed: &[Named<PackedFunction>]) -> Vec<ItemId>
-    ensures { result ≡ ids_of exposed.now }
-{
-    let mut found = Vec::with_capacity(exposed.len());
-    for it in exposed {
-        found.push(it.id());
-    }
-    found
-}
-
-/// Those whose code is among the parts.
-pub(crate) fn usable(
-    copies: &[Named<PackedFunction>],
-    parts: &[Arc<Unit>],
-    limits: CompilationConfig,
-) -> Usable {
-    let mut ids = HashSet::new();
-    'parts: for part in parts {
-        'functions: for it in part.functions() {
-            ids.insert(it.id().to_bits());
-        }
-    }
-    let mut present = Vec::new();
-    'copies: for it in copies {
-        if ids.contains(&it.id().to_bits()) {
-            present.push(it);
-        }
-    }
-    Usable::new(&present, limits)
-}

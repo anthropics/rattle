@@ -3,8 +3,3 @@
 
 from fx.Prelude use ℕ, zero, suc, Pr, pc, pn
 
-abbrev pub h : (a b : ℕ) → Pr a b → ℕ
-h zero b r = zero
-h (suc u) zero r = zero
-h (suc u) (suc w) (pc _) = h u (suc w) (pn u (suc w))
-h (suc u) (suc w) (pn _ _) = zero

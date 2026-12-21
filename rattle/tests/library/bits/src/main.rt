@@ -14,18 +14,3 @@ fn counts() -> bool {
         & (1u16.leading_zeros() == 15)
         & (0u64.leading_zeros() == 64)
         & (0u16.trailing_zeros() == 16)
-        & (0u32.trailing_zeros() == 32)
-        & (0x100usize.trailing_zeros() == 8)
-}
-
-fn rotations() -> bool {
-    (0x81u8.rotate_left(9) == 0x03)
-        & (0x8001u16.rotate_right(1) == 0xc000)
-        & (0x8000_0001u32.rotate_left(32) == 0x8000_0001)
-        & (1u64.rotate_left(u32::MAX) == 0x8000_0000_0000_0000)
-        & (1usize.rotate_right(u32::MAX) == 2)
-}
-
-fn main() -> u8 {
-    if counts() & rotations() & (AT_COMPILE_TIME == 0) { 0 } else { 1 }
-}

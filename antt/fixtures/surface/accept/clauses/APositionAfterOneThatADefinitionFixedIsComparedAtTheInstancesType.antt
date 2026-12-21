@@ -19,23 +19,3 @@ abbrev F : ℕ → Type 0
 F zero = ℕ → ℕ
 F (suc n) = ℕ
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
-
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-abbrev pty : (m a : ℕ) → ℕ → F (sel m a)
-pty zero a y = y
-pty (suc m) a y = λ k. k
-
-abbrev f : (n : ℕ) → (y : F n) → (w : ℕ) → Id ℕ («use» n y) w → ℕ → ℕ
-f zero g w e k = zero
-f (suc a) y w refl zero = zero
-f (suc a) y w refl (suc k) = let q : ℕ = _ in let r : ℕ = f (sel q a) (pty q a y) («use» (sel q a) (pty q a y)) refl k in let e : Eq ℕ q zero = rfl in r

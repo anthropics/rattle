@@ -20,25 +20,3 @@ from std.Path use refl
 pub draft-variables-impl-Variables-clear-returns : draft-variables-impl-Variables-clear-returns-goal
 draft-variables-impl-Variables-clear-returns known =
     bridge.but known.args.self.new (simp known.end-self (grind bounds, refl))
-
-pub draft-variables-impl-Variables-get-returns : draft-variables-impl-Variables-get-returns-goal
-draft-variables-impl-Variables-get-returns known = grind bounds
-
-pub draft-variables-impl-Variables-new-returns : draft-variables-impl-Variables-new-returns-goal
-draft-variables-impl-Variables-new-returns known = grind bounds
-
-pub draft-variables-impl-Variables-start_by-returns-clause-places :
-    draft-variables-impl-Variables-start_by-returns-clause-places-goal
-draft-variables-impl-Variables-start_by-returns-clause-places known =
-    let places = exact_copies _ _ _ known.vec!from_elem-places.ensures.elements grind_qf in
-    grind (usual, bounds)
-
-pub draft-variables-set_growing-loop-all-preserved :
-    draft-variables-set_growing-loop-all-preserved-goal
-draft-variables-set_growing-loop-all-preserved known =
-    bridge.but known.len.result (simp known.len.ensures.value (grind bounds, refl))
-
-pub draft-variables-set_growing-returns : draft-variables-set_growing-returns-goal
-draft-variables-set_growing-returns known =
-    bridge.but known.len.result
-      (simp (known.len.ensures.value, known.end-value) (grind bounds, refl))

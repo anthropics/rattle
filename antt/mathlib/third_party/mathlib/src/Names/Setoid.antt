@@ -33,37 +33,3 @@ pub from mathlib.Order.Setoid.Partition.Setoid use
     Finite-classes-ker, IsPartition, Nonempty-of_mem-IsPartition, Quotient-Equiv-classes-mk-eq,
     card-classes-ker-le, classes-eqv-classes, classes-ker-subset_fiber_Set, classes-mk_classes,
     classes_inj, empty-not_mem-classes, eq-eqv_class_of_mem, eq_iff_classes-eq, eq_of_mem-classes,
-    eq_of_mem-eqv_class, eqv-classes_disjoint, eqv-classes_of_disjoint_union, eqv_class_mem,
-    eqv_class_mem', exists_of_mem-IsPartition, mem-classes, mk_classes, mk_classes-classes,
-    rel_iff_exists_classes, s_union-classes, setoid_of_disjoint_union
-unfoldable pub from mathlib.Order.Setoid.Partition.Setoid use
-    IsPartitionᵖ, Partitions, Quotient-Equiv-classes, classes
-pub mod IsPartition where
-  pub from mathlib.Order.Setoid.Partition.Card.Setoid.IsPartition use ncard-eq-finsum
-  pub from mathlib.Order.Setoid.Partition.Setoid.IsPartition use
-      classes, finpartition-parts, fold, pairwise_disjoint, s_union-eq-univ, «unfold»
-  unfoldable pub from mathlib.Order.Setoid.Partition.Setoid.IsPartition use finpartition
-pub mod Partition where
-  pub from mathlib.Order.Setoid.Partition.Setoid.Partition use complete_lattice, le, partial_order
-  unfoldable pub from mathlib.Order.Setoid.Partition.Setoid.Partition use order_iso
-pub mod Partitions where
-  pub from mathlib.Order.Setoid.Partition.Setoid.Partitions use ext_iff, ext_iffᵖ, is_partition
-  unfoldable pub from mathlib.Order.Setoid.Partition.Setoid.Partitions use
-      coded, to_set, unwrap, wrap
-
--- ── rulesets
-pub ruleset simps = (mathlib.Core.Core.Setoid.refl, mathlib.Core.Core.Setoid.reflᵖ,
-    mathlib.Logic.Function.Const.Setoid.ker-eq-top,
-    mathlib.Order.Setoid.Basic.Setoid.EqvGen-of_setoid,
-    mathlib.Order.Setoid.Basic.Setoid.ker-eq-bot_iff, mathlib.Order.Setoid.Basic.Setoid.ker-mk-eq,
-    mathlib.Order.Setoid.Basic.Setoid.ker_lift-mk, mathlib.Order.Setoid.Basic.Setoid.map-id,
-    mathlib.Order.Setoid.Basic.Setoid.mk-eq-bot, mathlib.Order.Setoid.Basic.Setoid.mk-eq-top,
-    mathlib.Order.Setoid.Basic.Setoid.pi_quotient_equiv_apply,
-    mathlib.Order.Setoid.Basic.Setoid.pi_quotient_equiv_symm_apply,
-    mathlib.Order.Setoid.Basic.Setoid.prod_quotient_equiv_apply,
-    mathlib.Order.Setoid.Basic.Setoid.prod_quotient_equiv_symm_apply,
-    mathlib.Order.Setoid.Basic.Setoid.quotient_ker_equiv_of_right_inverse_apply,
-    mathlib.Order.Setoid.Basic.Setoid.quotient_ker_equiv_of_right_inverse_symm_apply,
-    mathlib.Order.Setoid.Basic.Setoid.range-ker_lift-eq-range,
-    mathlib.Order.Setoid.Partition.Setoid.Quotient-Equiv-classes-mk-eq,
-    mathlib.Order.Setoid.Partition.Setoid.s_union-classes)

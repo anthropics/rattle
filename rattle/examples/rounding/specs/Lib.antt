@@ -13,17 +13,3 @@ from RattleIeee.Float use Float, binary32
 from native.Bool use eqb
 from reals.Rational.Rat use abs, ◌//◌, ◌≤◌
 from std.Bool use cond
-
--- The `f32` nearest to the value, or the even one at a tie.
-abbrev pub Nearest : Outcome → Float → Type 0
-Nearest = Gives (Rounds binary32)
-
--- A little more than a turn each way. A NaN or an infinity counts too.
-abbrev pub IsSmallAngle : Float → Type 0
-IsSmallAngle x = abs (val x) ≤ 13 // 2
-
-abbrev pub listed : (bits : ℕ) → Float
-listed = of_bits binary32
-
-abbrev pub mend : (x near : Float) (at nearest : ℕ) → Float
-mend x near at nearest = cond (eqb (to_bits binary32 x) at) (listed nearest) near

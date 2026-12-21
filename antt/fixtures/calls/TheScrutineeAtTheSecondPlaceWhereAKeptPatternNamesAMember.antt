@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 data L : Type 0 where
-  lnil : L
-  lcons : ℕ → L → L
-
-data P : Type 0 where
-  mk : ℕ → ℕ → P
-
-abbrev q : (n : ℕ) → (p : P) → Id P (mk n n) p → L → ℕ
-q n p refl lnil = n
-q n p refl (lcons x xs) = elim x [ zero ↦ q _ (mk _ x) refl xs | suc k ↦ zero ]

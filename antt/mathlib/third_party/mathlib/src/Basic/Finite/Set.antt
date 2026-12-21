@@ -26,30 +26,3 @@ pub mod Finite where
   pub from mathlib.Data.Fintype.EquivFin.Finite use of_Injective
 mod Set where
   pub from mathlib.Data.Set.Operations.Set use mem-range_self, range
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range_factorization
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use cod_restrict
-
-mod Root where
-  pub from mathlib.Data.Set.Defs use Set
-
-  pub mod Set where
-    pub from mathlib.Data.Set.Operations.Set use range, range_factorization, mem-range_self
-
-pub mod Finite where
-  pub mod Set where
-    pub Finite-of_Finite-image {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (s : Root.Set α) {f : α → β}
-        (h : InjOn f s) ⦃finfs : Finite (↥ (f '' s))⦄
-        → Finite (↥ s)
-    Finite-of_Finite-image s h =
-        of_equiv _ (Equiv.symm (Equiv.of_bijective _ (BijOn.bijective (InjOn.BijOn-image h))))
-
-  pub of_Injective-Finite-range {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → α} (hf : Injective f)
-      ⦃finf : Finite (↥ (Root.Set.range f))⦄
-      → Finite ι
-  unfolding mathlib.Data.Set.Restrict.Set.cod_restrict
-      mathlib.Data.Set.Operations.Set.range_factorization
-  of_Injective-Finite-range {f} hf =
-      of_Injective (Root.Set.range_factorization f)
-        (Injective.cod_restrict Root.Set.mem-range_self hf)

@@ -22,27 +22,3 @@ mod Root where
 
 pub mod IsCompact where
   mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} where
-    pub nhds_ker_iff : IsCompact (Root.nhds_ker s) ↔ IsCompact s
-    nhds_ker_iff =
-        (λ hc. iff_finite_subcover.1 λ ι U hU hs.
-            ∥∥₁_map
-              (iff_finite_subcover.0 hc ι U hU
-                ((IsOpen.nhds_ker-subset (IsOpen.i_union ⦃cι = ι.coded⦄ hU)).1 hs))
-              λ (tt, hk). (tt,
-                (IsOpen.nhds_ker-subset
-                    (IsOpen.i_union ⦃cι = ι.coded⦄ λ i. IsOpen.i_union λ _. hU i)).0
-                  hk),
-          λ hc. iff_finite_subcover.1 λ ι U hU hs.
-            ∥∥₁_map
-              (iff_finite_subcover.0 hc ι U hU
-                ((IsOpen.nhds_ker-subset (IsOpen.i_union ⦃cι = ι.coded⦄ hU)).0 hs))
-              λ (tt, hk). (tt,
-                (IsOpen.nhds_ker-subset
-                    (IsOpen.i_union ⦃cι = ι.coded⦄ λ i. IsOpen.i_union λ _. hU i)).1
-                  hk))
-
-    pub of_nhds_ker : IsCompact (Root.nhds_ker s) → IsCompact s
-    of_nhds_ker h = nhds_ker_iff.0 h
-
-    pub nhds_ker : IsCompact s → IsCompact (Root.nhds_ker s)
-    nhds_ker h = nhds_ker_iff.1 h

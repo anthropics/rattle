@@ -20,24 +20,3 @@ abbrev pub r {ℓ} :
     → ◌≡◌ {ℓ}
         {A = ◌≡◌ {ℓ} {A = A}
           (f' {ℓ} {A = A} n h x y n' h' x' y' f'' north)
-          (f' {ℓ} {A = A} n h x y n' h' x' y' f'' south)}
-        (◌∙◌ {ℓ} {A = A} {x = f' {ℓ} {A = A} n h x y n' h' x' y' f'' north}
-          {y = (h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).0}
-          {z = f' {ℓ} {A = A} n h x y n' h' x' y' f'' south}
-          (sym {ℓ} {A = A} {x = (h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).0}
-            {y = f' {ℓ} {A = A} n h x y n' h' x' y' f'' north}
-            ((h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).1 north))
-          ((h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).1 south))
-        (f'' s)
-r {A = A} n h x y n' h' x' y' f'' s =
-    let top : A = (h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).0 in
-    let c : (z : Susp {0} (S₊ (suc n')))
-        → ◌≡◌ {ℓ} {A = A} top (f' {ℓ} {A = A} n h x y n' h' x' y' f'' z) =
-      (h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).1 in
-    let E : (i j : 𝕀) → A =
-      λ i j. hcom i 1 (c (merid s j) i) [ j = 0 ↦ k. c north k | j = 1 ↦ k. c south k ] in
-    let W : (m j : 𝕀) → A = λ m j.
-      hcom 0 1 (hcom 0 m top [ j = 0 ↦ k. c north k | j = 1 ↦ _. top ])
-        [ j = 0 ↦ k. join {A = A} (λ k'. c north k') m k | j = 1 ↦ k. c south k ] in
-    λ i j.
-      hcom 0 1 (E i j) [ i = 0 ↦ m. W m j | i = 1 ↦ _. f'' s j | j = 0 ↦ _. x' | j = 1 ↦ _. y' ]

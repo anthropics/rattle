@@ -11,16 +11,3 @@ data ℕ : Type 0 where
   suc  : ℕ → ℕ
 
 mutual
-  data Tree (A : Type 0) : Type 0 where
-    node : A → Forest A → Tree A
-  data Forest (A : Type 0) : Type 0 where
-    fnil  : Forest A
-    fcons : Tree A → Forest A → Forest A
-
-mod _ (A B : Type 0) where
-  abbrev mutual
-    sizeT : Tree A → ℕ
-    sizeT (node a f) = suc (sizeF f)
-    sizeF : Forest B → ℕ
-    sizeF fnil        = zero
-    sizeF (fcons t f) = sizeT t

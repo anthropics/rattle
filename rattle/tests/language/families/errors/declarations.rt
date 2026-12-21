@@ -19,23 +19,3 @@ trait Twice {
 }
 
 impl Lend for u8 {}
-
-impl Lend for u16 {
-    type Item = u8;
-}
-
-impl Lend for u32 {
-    type Item<T> = u8;
-}
-
-impl Family for u8 {
-    type Of<T> = T;
-}
-
-impl Family for u16 {
-    type Of<T: Value + Clone> = T;
-}
-
-type NoArguments<L: Lend> = L::Item;
-
-type OnlyInResult<L: Lend> = for<'a> fn(L::Item<'a>) -> &'a u8;

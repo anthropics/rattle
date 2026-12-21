@@ -19,23 +19,3 @@ idf A x = x
 abbrev F : ℕ → Type 0
 F zero = ℕ → ℕ
 F (suc n) = ℕ
-
-abbrev G : ℕ → Type 0
-G zero = ℕ → ℕ
-G (suc n) = ℕ
-
-abbrev pick : (n : ℕ) → Vec ℕ n → G n
-pick _ nil = λ x. x
-pick _ (cons a v) = a
-
-abbrev atATypeArgument : ℕ
-atATypeArgument = let b : ℕ → ℕ = idf ? (suc zero) in let v : Vec ℕ (b zero) = nil in zero
-
-abbrev atALetBoundType : ℕ
-atALetBoundType = let T : Type 0 = ? in let z : T = suc zero in let b : ℕ → ℕ = z in let v : Vec ℕ (b zero) = nil in zero
-
-abbrev underAFunctionIntoType : ℕ
-underAFunctionIntoType = let n : ℕ = ? in let z : F n = suc zero in let b : ℕ → ℕ = z in let v : Vec ℕ (b zero) = nil in zero
-
-abbrev atAnIndex : ℕ
-atAnIndex = let n : ℕ = ? in let v : Vec ℕ n = cons zero nil in let w : Vec ℕ zero = v in let u : Vec ℕ (pick zero w zero) = nil in zero

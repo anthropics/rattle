@@ -24,28 +24,3 @@ pub record IsSimpleRing {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnita
     : Type ℓ where
   pub simple : IsSimpleOrder (TwoSidedIdeal R)
 
-abbrev pub IsSimpleRingᵖ {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ → Ω
-IsSimpleRingᵖ R = ⟪ IsSimpleRing R ⟫
-
-pub mod IsSimpleRing where
-  instance abbrev pub encodes {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ → Enc (IsSimpleRing R)
-  encodes = by_prf λ x _ _. x
-
-  pub mk {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄
-      (simple : IsSimpleOrder (TwoSidedIdeal R))
-      → IsSimpleRing R
-  mk simple = record { simple = simple }
-
-pub from IsSimpleRing use encodes as IsSimpleRing-encodes
-
-instance pub IsSimpleRing-simple {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ ⦃i : IsSimpleRing R⦄
-    → IsSimpleOrder (TwoSidedIdeal R)
-IsSimpleRing-simple ⦃i⦄ = i.simple
-
-pub mod IsSimpleRing where
-  pub iff {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄
-      → IsSimpleRing R ↔ IsSimpleOrder (TwoSidedIdeal R)
-  iff R = grind

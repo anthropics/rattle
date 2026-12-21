@@ -10,15 +10,3 @@ from std.List use List
 from std.Path use ◌≡◌
 
 mod _ {T : Type 0} where
-  abbrev pub visited : Visit T → T
-  visited (Visit.Part whole _) = whole
-  visited (Visit.End whole _) = whole
-
-  abbrev pub IsAmong : List T → T → Type 0
-  IsAmong all it = (k : ℕ) × (k < length all) × (get_or all k it ≡ it)
-
-  -- All but the first few.
-  abbrev pub KeepsSome : (old new : List T) → Type 0
-  KeepsSome old new =
-      (left : ℕ) × (length new + left ≤ length old)
-      × ((k : ℕ) (default : T) → get_or new k default ≡ get_or old (k + left) default)

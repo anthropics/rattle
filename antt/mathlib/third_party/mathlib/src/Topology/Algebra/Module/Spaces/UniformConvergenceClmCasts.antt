@@ -12,16 +12,3 @@ use mathlib.Data.Set.Defs.Set
 from mathlib.Topology.Defs.Basic use TopologicalSpace
 from mathlib.Topology.UniformSpace.UniformConvergenceTopology use
     UniformOnFun, UniformOnFun-unwrap-cast, ◌→ᵤ⟨◌⟩◌
-
--- ### 𝔖-Topologies
-
-pub mod TopologicalSpace where
-  abbrev pub via_uniform_on_fun_to_fun {ℓ κ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {a : Set (Set α₁)} (x : TopologicalSpace (α₁ →ᵤ⟨ a ⟩ α₂))
-      → TopologicalSpace (α₁ → α₂)
-  via_uniform_on_fun_to_fun x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇓ a''));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Set UniformOnFun in x.is_open_inter';
-    is_open_s_union' = unfold Set UniformOnFun in x.is_open_s_union';
-  }

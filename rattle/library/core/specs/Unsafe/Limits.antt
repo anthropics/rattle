@@ -7,11 +7,3 @@ from RattleDenotation.Operations use Builtin
 from RattleDescriptions.Rows use Rows
 from RattleTriples.Fold use Allows, allowing, partial_fold
 from std.Bool use Bool, false
-
-pub record IsUnlimited (may : Builtin → Bool) : Type 0 where
-  pub lets : (operation : Builtin)
-      → Allows (record partial_fold { may_abort = false }) operation
-      → Allows (allowing may partial_fold) operation
-
-abbrev pub without_limit {𝓁} : Rows {𝓁} → Rows {𝓁}
-without_limit rows asked row = IsUnlimited asked.wanted.may × rows asked row

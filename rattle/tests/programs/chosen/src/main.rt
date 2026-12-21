@@ -20,25 +20,3 @@ impl Drop for Last {
         drop(Box::new(*self.0));
     }
 }
-
-thread_local! {
-    #[uses(Global)]
-    static LAST: Option<Last> = None;
-}
-
-fn boxed(value: u8) -> Box<u8>
-    ensures { result ≡ value }
-{
-    LAST.replace(Some(Last(Box::new(value))));
-    Box::new(value)
-}
-
-fn main() -> u8
-    ensures { result ≡ 42 }
-{
-    let (there, here) = thread::join(
-        || ensures { result ≡ 24 } { boxed(24) },
-        || ensures { result ≡ 18 } { boxed(18) },
-    );
-    *there + *here
-}

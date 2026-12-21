@@ -19,23 +19,3 @@ from std.Logic use ◌⊎◌
 from std.Option use Option
 from std.Path use ◌≡◌
 
--- the lane that the place names
-abbrev pub held : Regs → Place → ℕ
-held ρ p = lane Width.W32 (operand ρ p.word) (cond p.high 1 0)
-
--- the place of lane nth of the line's two words
-pub record PlaceOf (l : Line) (nth : ℕ) (p : Place) : Type 0 where
-  pub side : (p.word ≡ l.lhs) ⊎ (p.word ≡ l.rhs)
-  pub gives : (ρ : Regs) → of_four (operand ρ l.lhs) (operand ρ l.rhs) nth ≡ held ρ p
-
--- the place holds the lane that stands at a
-abbrev pub PickedFrom : Walk → Place → Option Place → Type 0
-PickedFrom w a Option.none = Unit {0}
-PickedFrom w a (Option.some p) =
-    Under_scope w a.word p.word × Wherever w (Holding a.word) λ area ρ m. held ρ a ≡ held ρ p
-
--- what picks::after_lower leaves
-abbrev pub AfterLower : Walk → Walk → Reg → Line → Option Operand → Type 0
-AfterLower w w' dst l Option.none = w' ≡ w
-AfterLower w w' dst l (Option.some r) =
-    Valued w w' (Dest.Reg dst) (Both l.lhs l.rhs) (lanes_word l) r

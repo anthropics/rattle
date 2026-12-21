@@ -27,32 +27,3 @@ fn returned() -> bool {
 }
 
 fn in_a_field(lock: door::Lock) {
-    let key = lock.key;
-}
-
-fn in_a_pattern(lock: door::Lock) {
-    let door::Lock { pins, key: _ } = lock;
-}
-
-// These are fine.
-
-fn around_the_field(lock: door::Lock) -> door::Lock {
-    let door::Lock { pins, .. } = lock;
-    door::Lock { pins, ..lock }
-}
-
-fn behind_impl_trait() {
-    let spare = door::spare();
-}
-
-mod frame {
-    struct Size;
-
-    trait Fits<T> {}
-
-    pub trait Sealed: Fits<Size> {}
-}
-
-fn in_a_supertrait(sealed: &dyn frame::Sealed) {
-    let same = sealed;
-}

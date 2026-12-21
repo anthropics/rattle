@@ -33,37 +33,3 @@ impl<T> fmt::Display for Wrap<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "wrap")
     }
-}
-
-impl<T: fmt::Debug> Error for Wrap<T> {}
-
-fn parse(text: &str) -> Result<u8, Box<dyn Error>> {
-    Ok(text.parse()?)
-}
-
-fn kinds(error: &(dyn Error + 'static)) -> [bool; 4] {
-    [error.is::<Failure>(), error.is::<ParseIntError>(), error.is::<ParseFloatError>(), error.is::<fmt::Error>()]
-}
-
-fn main() {
-    let error = parse("x").unwrap_err();
-    println!("{:?} {:?}", error.downcast_ref::<ParseIntError>(), error.downcast_ref::<Failure>());
-
-    let mut error: Box<dyn Error> = Box::new(Failure::Caused(error));
-    println!("{:?} {:?}", kinds(&*error), error.source().map(kinds));
-    if let Some(failure) = error.downcast_mut::<Failure>() {
-        *failure = Failure::Named("new");
-    }
-    let error = error.downcast::<io::Error>().unwrap_err();
-    println!("{:?}", error.downcast::<Failure>());
-
-    // What holds an error isn't that error.
-    println!("{:?} {:?} {:?}", kinds(&fmt::Error), kinds(&Wrap(fmt::Error)), kinds(&Box::new(fmt::Error)));
-    let inner: &'static dyn Error = &fmt::Error;
-    let outer: Box<dyn Error> = Box::new(inner);
-    println!("{:?}", kinds(&*outer));
-
-    let shared: Box<dyn Error + Send + Sync> = io::Error::from(io::ErrorKind::NotFound).into();
-    println!("{:?}", shared.downcast_ref::<io::Error>().map(|it| it.kind()));
-    println!("{}", Box::<dyn Error>::from("text").is::<Failure>());
-}

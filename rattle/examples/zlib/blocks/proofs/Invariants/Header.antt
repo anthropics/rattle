@@ -29,34 +29,3 @@ header-all_runs = record {
   runs-measure = λ now. length now.lengths - now.at;
 }
 
-abbrev pub header-triples_for : header-triples_for-given
-header-triples_for = record {
-  places = λ now. AreTriples now.triples now.sent;
-  places-measure = λ now. 19 - now.i;
-}
-
-abbrev pub header-placed : header-placed-given
-header-placed = record {
-  triples = λ now. now.lengths ≡ length_code (take now.i now.triples.now);
-  triples-measure = λ now. length now.triples - now.i;
-}
-
-abbrev pub header-cost_of : header-cost_of-given
-header-cost_of = record {
-  runs = λ now. (k : ℕ) → k < now.i → HasWord now.code.now (at now.runs.now k);
-  runs-measure = λ now. length now.runs - now.i;
-}
-
-abbrev pub header-impl-Header-a-write : header-impl-Header-a-write-given
-header-impl-Header-a-write = record {
-  triples = λ now.
-      (now.i ≤ now.self.now.sent)
-      × (now.sink.old ≡ and now.sink-initial.old
-            (all_bits (lsb 3) (take now.i now.self.now.triples)));
-  triples-measure = λ now. now.self.sent - now.i;
-  runs = λ now.
-      (now.i ≤ now.self.now.count)
-      × (now.sink.old ≡ and now.sink-initial.old
-            (all_bits (run_bits now.self.now.code) (take now.i now.self.now.runs)));
-  runs-measure = λ now. now.self.count - now.i;
-}

@@ -13,17 +13,3 @@ mod gone {
     pub mod inner;
 }
 
-mod kept {
-    pub mod inner;
-
-    macro_rules! value { () => { 2 }; }
-}
-
-macro_rules! open { ($module:item) => { #[macro_use] $module fn after() {} }; }
-
-open!(mod also_gone { #![cfg(windows)] });
-
-fn main() {
-    after();
-    assert!(value!() == kept::inner::ONE);
-}

@@ -9,13 +9,3 @@ data T : Type 0 where
 
 data Fam : T → Type 0 where
   mk : (t : T) → Fam t
-
-move : (r s : 𝕀) → Fam a → Fam a
-move = λ (r s : 𝕀) u. fcoe r s (k. Fam a) u
-
-thm : (i j : 𝕀) (u : Fam a) (Q : Fam a → Type 0) → Q u → T
-thm = λ (i j : 𝕀) u Q q.
-  let f : (r s : 𝕀) → Fam a → Fam a = move in
-  let on : [i = j] → Q (f i j u) = λ [i = j]. q in
-  let off : Q (f i j u) = q in
-  a

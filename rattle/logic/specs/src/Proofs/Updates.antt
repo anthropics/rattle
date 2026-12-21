@@ -5,10 +5,3 @@
 
 mod Updates {𝓁} where
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources
-from RattleAssertions.Derived {𝓁} use Update
-from RattleSpecs.Proofs.SepAssertion {𝓁} use then, ◌⨾◌
-
-mod _ ⦃R : Resources⦄ where
-  infixr 9 ◌▸◌
-  pub ◌▸◌ : {W P Q S : Assertion} → Update W P Q → Update W Q S → Update W P S
-  e ▸ f = record { it = e.it ⨾ (then _) f.it }

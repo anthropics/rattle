@@ -17,21 +17,3 @@ from mathlib.Algebra.GroupWithZero.NeZero use domain-Nontrivial
 from mathlib.Algebra.Ring.Defs use
     Distrib-to_mul, IsDomain, IsDomain-to_is_cancel_mul_zero, IsDomain-to_nontrivial, Semiring,
     distrib_of_semiring, mul_zero_one_class_of_semiring
-use mathlib.Algebra.Ring.Defs.IsDomain
-from mathlib.Base.Sets.Iter use Coded
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
-from mathlib.Core.Data.Function use Injective
-pub mod Injective where
-  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use is_cancel_mul_zero
-
-pub mod Injective where
-  -- Pullback `IsDomain` instance along an injective function.
-  pub is_domain {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃sα : Semiring α⦄ ⦃domα : IsDomain α⦄
-      ⦃sβ : Semiring β⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F β α⦄
-      ⦃monF : MonoidWithZeroHomClass F β α⦄ (f : F) (hf : Injective ⟦ f ⟧⟨ flF ⟩)
-      → IsDomain β
-  is_domain ⦃flF⦄ f hf =
-      IsDomain.mk
-        ⦃to_is_cancel_mul_zero = is_cancel_mul_zero ⟦ f ⟧⟨ flF ⟩ hf (map-zero f) (map-mul f)⦄
-        ⦃to_nontrivial = domain-Nontrivial ⟦ f ⟧⟨ flF ⟩ (map-zero f) (map-one f)⦄

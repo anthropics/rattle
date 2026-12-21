@@ -11,16 +11,3 @@ from std.Path use ◌≡◌
 
 abbrev pub builder-handles-impl-Builder-inferred_arguments :
     goal.builder-handles-impl-Builder-inferred_arguments-given {0}
-builder-handles-impl-Builder-inferred_arguments = record {
-  loop-self = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ self-at.
-          (now.self.old.tables ≡ record now.args.self.old.tables {
-            lifetimes = now.self.old.tables.lifetimes;
-          })
-          × (now.self.old.open ≡ now.args.self.old.open)
-          × (now.self.old.arm_starts ≡ now.args.self.old.arm_starts)
-          × (now.self.old.body_end ≡ now.args.self.old.body_end)
-          × (length now.args.self.old.tables.lifetimes ≤ length now.self.old.tables.lifetimes);
-}

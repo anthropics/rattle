@@ -34,39 +34,3 @@ mod _ (no : ⊥) where
   two_ways_round A B = set (A × B)
 
   a_triple : (A : Type 0) ⦃a : IsSet A⦄ → Two
-  a_triple A = set (A × A × A)
-
-mod _ (no : ⊥) where
-  instance by_deciding : {A : Type 0} ⦃d : Discrete A⦄ → IsSet A
-  by_deciding = absurd no
-
-  instance by_a_set : {A : Type 0} ⦃s : IsSet A⦄ → Discrete A
-  by_a_set = absurd no
-
-  a_cycle : (A : Type 0) → Two
-  a_cycle A = set A
-
-mod _ (no : ⊥) where
-  instance itself : {A : Type 0} ⦃d : Discrete A⦄ → Discrete A
-  itself ⦃d⦄ = d
-
-  decided : (A : Type 0) ⦃d : Discrete A⦄ → Two
-  decided A = one
-
-  back_to_itself : (A : Type 0) → Two
-  back_to_itself A = decided A
-
-mod _ (no : ⊥) where
-  instance from_above : {A : Type 0} ⦃s : IsSet A⦄ → IsProp A
-  from_above = absurd no
-
-  ever_higher : (A : Type 0) → Two
-  ever_higher A = set A
-
-abbrev Of : Two → Type 0
-Of one = Unit
-Of two = ⊥
-
-instance computed : (b : Two) → IsProp (Of b)
-computed one = hlevel
-computed two = hlevel

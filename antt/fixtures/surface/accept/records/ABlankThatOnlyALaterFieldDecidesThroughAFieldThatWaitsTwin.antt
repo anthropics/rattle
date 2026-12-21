@@ -17,21 +17,3 @@ pub data Eq (A : Type 0) (a : A) : A → Type 0 where
 
 pub data W : Type 0 where
   w : B → W
-
-abbrev gw : B → W
-gw tt = w tt
-gw ff = w ff
-
-abbrev pathOf : (b : B) → Path W (gw b) (w b)
-pathOf tt = λ _. w tt
-pathOf ff = λ _. w ff
-
-pub data Sg : N → Type 0 where
-  sg : (k : N) → Sg k
-
-pub record Rc : Type 0 where
-  pub f1 : {k : N} → Sg k → (i : 𝕀) → W [ i = 0 ↦ w tt ]
-  pub f2 : Eq W (f1 (sg ze) 1) (w tt)
-
-abbrev test : Rc
-test = record { f1 = λ e i. pathOf tt i ; f2 = rfl }

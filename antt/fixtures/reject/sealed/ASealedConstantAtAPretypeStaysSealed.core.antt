@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υl
-
-δl : 𝕀 → ℕ
-δl = λ (i : 𝕀). suc zero
-
-sealed line : Sub (𝕀 → ℕ) [Υ υl ↦ δl]
-
-claim : (i : 𝕀) → Path ℕ (line i) (suc zero)
-claim = λ (i : 𝕀). ⟨_⟩ suc zero

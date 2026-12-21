@@ -28,33 +28,3 @@ first_taken queues slot rest all =
 pub rest_taken : (old new : Queues) (slot : ℕ) (rest : List ℕ)
     → AreTaken old (slot ∷ rest)
     → ((other : ℕ) → other ≢ slot → status old other ≡ taken → status new other ≡ taken)
-    → AreTaken new rest
-rest_taken old new slot rest all kept other = grind_qf (all other, kept other,
-    count-cons other slot rest, taken_cases (status old other), taken_cases (status new other))
-
-mod _ {K V : Type 0} where
-  pub taken_stale : (store : Slots K V) (queues : Queues) (slot : ℕ)
-      → AreStale store queues
-      → status queues slot ≡ taken
-      → IsStale store slot
-  taken_stale store queues slot stale is = stale slot λ same. cc
-
-  pub all_stale : (store : Slots K V) (queues : Queues) (slots : List ℕ)
-      → AreStale store queues
-      → AreTaken queues slots
-      → All (IsStale store) slots
-  all_stale store queues [] stale all index _ inside = absurd omega
-  all_stale store queues (slot ∷ rest) stale all zero _ _ =
-      taken_stale store queues slot stale (first_taken queues slot rest all)
-  all_stale store queues (slot ∷ rest) stale all (suc index) default inside =
-      all_stale store queues rest stale (rest_taken queues queues slot rest all λ _ _ is. is) index
-        default omega
-
-  pub AddsKey-stale : {old new : Slots K V} {key : K} (queues : Queues)
-      → AddsKey old key new
-      → Grows old new
-      → AreStale old queues
-      → AreStale new queues
-  AddsKey-stale queues adds grows stale slot started =
-      let (exists, empty) = stale slot started in
-      (omega grows.slots, rw (adds.revision, adds.memos slot) empty)

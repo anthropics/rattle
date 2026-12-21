@@ -23,28 +23,3 @@ from mathlib.Prelude.Algebra use
     CommSemiring-to_semiring, Distrib-to_mul, Finsupp-add_monoid, Finsupp-add_zero_class,
     Finsupp-has_add, MonoidWithZeroHomClass-to_monoid_hom_class, MulZeroOneClass-to_mul_one_class,
     Nat-add_monoid, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonAssocSemiring-to_mul_zero_one_class, RingHom-coded, RingHom-fun_like, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, Semiring-to_non_assoc_semiring, distrib_of_semiring,
-    ℕ↑
-from mathlib.Prelude.Base use Coded, ℕ
-use mathlib.RingTheory.AlgebraTower.IsScalarTower
-pub mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, C·
-
-pub mod MvPolynomial where
-  instance abbrev pub invertible_c {ℓ κ} :
-      (σ : Type ℓ) ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (r : R)
-      ⦃invr : Invertible r⦄
-      → Invertible (C· {σ = σ} r)
-  invertible_c σ r = Invertible.map C r
-
-  -- A natural number whose image in a commutative semiring `R` is invertible also has an invertible
-  -- image in any polynomial ring `MvPolynomial σ R`.
-  instance abbrev pub invertible_coe_nat {ℓ κ} :
-      (σ : Type ℓ) ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ (p : ℕ) ⦃sR : CommSemiring R⦄
-      ⦃invp : Invertible (ℕ↑ {R = R} p)⦄
-      → Invertible (ℕ↑ {R = MvPolynomial σ R} p)
-  invertible_coe_nat σ R p = IsScalarTower.invertible_algebra_coe_nat R (MvPolynomial σ R) p
-
-pub from MvPolynomial use
-    invertible_c as MvPolynomial-invertible_c, invertible_coe_nat as MvPolynomial-invertible_coe_nat

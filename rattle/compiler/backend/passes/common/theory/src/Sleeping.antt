@@ -27,32 +27,3 @@ mod _ (may_sleep : Bool) where
   rvalue_keeps_to _ = true
 
   abbrev pub vector_keeps_to : VectorOp → Bool
-  vector_keeps_to (each_lane rvalue) = rvalue_keeps_to rvalue
-  vector_keeps_to (all_ones_if rvalue) = rvalue_keeps_to rvalue
-  vector_keeps_to _ = true
-
-  abbrev mutual
-    pub body_keeps_to : Body → Bool
-    body_keeps_to skip = true
-    body_keeps_to (first ⨾ rest) =
-        not (is_some (late_method first) && may_sleep)
-        && (statement_keeps_to first && body_keeps_to rest)
-
-    pub statement_keeps_to : Statement → Bool
-    statement_keeps_to (assign _ rvalue) = rvalue_keeps_to rvalue
-    statement_keeps_to (vector _ operation) = vector_keeps_to operation
-    statement_keeps_to (with_storage _ _ body) = body_keeps_to body
-    statement_keeps_to (with_witness _ _ _ _ body) = not may_sleep && body_keeps_to body
-    statement_keeps_to (Statement.cond _ on_true on_false) =
-        body_keeps_to on_true && body_keeps_to on_false
-    statement_keeps_to (switch _ arms) = arms_keep_to arms
-    statement_keeps_to (block body) = body_keeps_to body
-    statement_keeps_to (loop body) = body_keeps_to body
-    statement_keeps_to _ = true
-
-    pub arms_keep_to : Arms → Bool
-    arms_keep_to (arm _ body rest) = body_keeps_to body && arms_keep_to rest
-    arms_keep_to (otherwise body) = body_keeps_to body
-
-abbrev pub sleeps_apart : Function → Bool
-sleeps_apart f = body_keeps_to false f.body || body_keeps_to true f.body

@@ -8,13 +8,3 @@ import Mathlib.Algebra.Ring.Rat
 @[instance_reducible] def TrOv.Rat.commRing : CommRing ℚ where
   __ := Rat.addCommGroup
   __ := Rat.commMonoid
-  zero_mul := Rat.zero_mul
-  mul_zero := Rat.mul_zero
-  left_distrib := Rat.mul_add
-  right_distrib := Rat.add_mul
-  intCast := fun n => n
-  natCast n := @Nat.cast ℚ Rat.instNatCast n
-  natCast_zero := rfl
-  natCast_succ n := Rat.natCast_add n 1
-  intCast_ofNat := Rat.intCast_natCast
-  intCast_negSucc n := Rat.intCast_neg (n + 1 : ℕ)

@@ -18,23 +18,3 @@ impl PartialEq for Job {
 }
 
 impl Eq for Job {}
-
-impl PartialOrd for Job {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for Job {
-    fn cmp(&self, other: &Self) -> Ordering {
-        other.due.cmp(&self.due)
-    }
-}
-
-fn main() {
-    let mut jobs = BinaryHeap::new();
-    jobs.push(Job { due: 5, name: 1 });
-    jobs.push(Job { due: 2, name: 2 });
-    jobs.push(Job { due: 9, name: 3 });
-    assert!(jobs.pop().unwrap().name == 2);
-}

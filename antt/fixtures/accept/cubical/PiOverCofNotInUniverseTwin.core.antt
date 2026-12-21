@@ -8,12 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
-
-T : Type 0
-T = Ext (i. ℕ) []
-
-R : (A : 𝕀 → Type 0) → Type 0
-R = λ A. {line : Ext (i. A i) []; pt : A 0}
-
-c : (A B : Ext (i. Type 0) []) (p : Path (Ext (i. Type 0) []) A B) (t : R (λ (i : 𝕀). A @ i)) → R (λ (i : 𝕀). B @ i)
-c = λ A B p t. coe 0 1 (k. R (λ (i : 𝕀). (p @ k) @ i)) t

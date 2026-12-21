@@ -12,17 +12,3 @@ data Wrap (A : Set) : Set where
 
 unw : {A : Set} → Wrap A → A
 unw (wrap x) = x
-
-f : ℕ → (y : Wrap ℕ) → (c : Wrap ℕ) → ℕ
-f n = λ y c → unw c
-{-# INLINE f #-}
-
-h : ℕ → (y : ℕ) → Wrap ℕ → ℕ
-h n = λ y → unw
-{-# INLINE h #-}
-
-f-is : f zero (wrap zero) (wrap (suc zero)) ≡ suc zero
-f-is = refl
-
-h-is : h zero zero (wrap (suc zero)) ≡ suc zero
-h-is = refl

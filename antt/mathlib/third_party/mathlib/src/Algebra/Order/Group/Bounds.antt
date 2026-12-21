@@ -25,29 +25,3 @@ pub mod IsLub where
   pub from mathlib.Order.Bounds.Basic.IsLub use exists_between, exists_between'
 
 pub mod IsGlb where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄
-      ⦃oamα : IsOrderedAddMonoid α⦄ {s : Set α} {a ε : α} (h : IsGlb s a) where
-    pub exists_between_self_add : (hε : 𝟘 < ε) → ∃ λ (b : α). b ∈ s × (a ≤ b × b < a + ε)
-    exists_between_self_add hε =
-        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = α} in
-        exists_between h (lt-add_of_pos_right a hε)
-
-    pub exists_between_self_add' :
-        (h₂ : a ∉ s) (hε : 𝟘 < ε) → ∃ λ (b : α). b ∈ s × (a < b × b < a + ε)
-    exists_between_self_add' h₂ hε =
-        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = α} in
-        exists_between' h h₂ (lt-add_of_pos_right a hε)
-
-pub mod IsLub where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄
-      ⦃oamα : IsOrderedAddMonoid α⦄ {s : Set α} {a ε : α} (h : IsLub s a) where
-    pub exists_between_sub_self : (hε : 𝟘 < ε) → ∃ λ (b : α). b ∈ s × (a - ε < b × b ≤ a)
-    exists_between_sub_self hε =
-        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = α} in
-        exists_between h (sub-lt_self a hε)
-
-    pub exists_between_sub_self' :
-        (h₂ : a ∉ s) (hε : 𝟘 < ε) → ∃ λ (b : α). b ∈ s × (a - ε < b × b < a)
-    exists_between_sub_self' h₂ hε =
-        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = α} in
-        exists_between' h h₂ (sub-lt_self a hε)

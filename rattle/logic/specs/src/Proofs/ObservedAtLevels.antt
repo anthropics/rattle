@@ -5,10 +5,3 @@
 
 from RattleAssertions.Assertion use Resources, emp, ◌⊢◌
 from RattleOwnership.Ends use Ends
-from RattleOwnership.Observations use Notes
-from RattleOwnership.Observations.Observing use observed
-from RattleSpecs.Proofs.Observed use observed₀_always
-
-mod _ {κ (𝓁 ≥ κ)} ⦃R : Resources {𝓁}⦄ ⦃N : Notes {𝓁}⦄ where
-  pub observed_always : {P : Ends → Type κ} → ((π : Ends) → P π) → emp ⊢ (observed {κ, 𝓁}) P
-  observed_always h = observed₀_always λ π. record { lower = h π }

@@ -8,13 +8,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-record Box (A : Type 0) : Type 0 where
-
-left_open : (size : (A : Type 0) → Box A → ℕ) (choose : (c : ℕ) → Box (F c)) → ℕ
-left_open size choose =
-  let c : ℕ = _ in
-  let e : Id ℕ (size (F c) (choose c)) (size (F (suc zero)) (choose (suc zero))) = refl in
-  zero

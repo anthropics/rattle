@@ -29,33 +29,3 @@ def Vmcb.samePaging (v old : Vmcb) : Bool :=
 /-- What TLB control asks for, or `none` for a reserved value. APM 2 15.16.1. -/
 def Vmcb.flushes (v : Vmcb) : Option (List TlbFlush) :=
   let asid := v.guestAsid
-  [(0, []), (1, [.allAsids]), (3, [.oneAsid asid]), (7, [.asidKeepGlobals asid])].lookup
-    v.tlbCommand
-
-namespace NestedFault
-variable (f : NestedFault)
-
-/-- A fetch may report only its page. -/
-def reported : Sem (Bits 64) :=
-  if f.target.access.isFetch then anyOf f.physical [f.physical.splice 0 0#12] else pure f.physical
-
-/-- The accesses that GMET and SSS check keep the guest's privilege. The SSS mark of a guest's table
-is usually left out. APM 2 15.25.6. -/
-def errorCode (r : Paging) : Sem (Bits 64) := do
-  let acc := f.target.access
-  let byLevel := match r.nested with
-    | some (.npt _ c) => (c.gmet && acc.isFetch) || (c.sss && acc.isShadow)
-    | _ => false
-  let wrong ← showsIf .trappedFetchLooksUser byLevel
-  let table := f.target.purpose.isTable
-  let unmarked ← if table && f.shadow then do pure !(← shows .svmReportsFree)
-    else showsIf .absentEntryUnmarked (f.shadow && f.cause != .permissions)
-  let fetch ← if r.guest.host.pae && r.guest.host.nxe then pure acc.isFetch
-    else shows .nestedFetchMarked
-  pure (Bits.ofFlags 64
-    [(0, f.cause != .notPresent), (1, acc.stores), (2, acc.isUser || !byLevel || wrong),
-     (3, f.cause == .misconfigured), (4, fetch), (6, acc.isShadow), (32, !table), (33, table),
-     (37, f.shadow && !unmarked)])
-
-end NestedFault
-end X86

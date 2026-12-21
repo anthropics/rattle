@@ -19,24 +19,3 @@ from std.Path use ◌≡◌
 abbrev pub known_to : Initializer → Known
 known_to it = it.evaluator.old.types
 
-abbrev pub HasSameParts : (old new : Initializer) → Type 0
-HasSameParts old new = (new.evaluator.new ≡ old.evaluator.new) × (new.context ≡ old.context)
-
-abbrev pub initializing : Contract {0} Initializer Constant Constructing (Result Value Outcome)
-initializing = record {
-  Pre = λ old _. Suits (known_to old) old.context.now;
-  Post = λ old _ new result. HasSameParts old new × Gives (known_to old) (known_to new) Fits result;
-  Awaits = λ frame old _ middle _.
-      HasSameParts old middle
-      × Grows (known_to old) (known_to middle)
-      × Suits (known_to middle) middle.context.now
-      × AllFit (known_to middle) frame.fields;
-}
-
-abbrev pub ConstructsRest :
-    (now new : Initializer) → Step Constant Constructing (Result Value Outcome) → Type 0
-ConstructsRest now new step =
-    (old : Initializer) (task : Constant)
-    → HasSameParts old now
-    → Grows (known_to old) (known_to now)
-    → Goes initializing old task new step

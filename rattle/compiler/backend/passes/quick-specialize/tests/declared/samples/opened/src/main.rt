@@ -35,39 +35,3 @@ trait Tall {
 
 trait Wide {
     fn width(&self) -> u64;
-}
-
-trait Deep {
-    fn depth(&self) -> u64;
-}
-
-impl Tall for Square {
-    fn height(&self) -> u64 {
-        self.0 + 1
-    }
-}
-
-impl Wide for Square {
-    fn width(&self) -> u64 {
-        self.0 + 2
-    }
-}
-
-impl Deep for Square {
-    fn depth(&self) -> u64 {
-        self.0 + 3
-    }
-}
-
-fn area(shape: &(dyn Tall + Deep)) -> u64 {
-    shape.height() * shape.depth()
-}
-
-fn face(shape: &(dyn Tall + Wide + Deep)) -> u64 {
-    let fewer: &(dyn Tall + Deep) = shape;
-    area(fewer) + shape.width()
-}
-
-fn main() -> u8 {
-    (through(&Square(4)) + face(&Square(4)) - 49) as u8
-}

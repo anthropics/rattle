@@ -17,21 +17,3 @@ walk-arith-limbs-rests-rest-returns known =
 
 pub walk-arith-limbs-rests-rule-returns-in-Some :
     goal.walk-arith-limbs-rests-rule-returns-in-Some-goal
-walk-arith-limbs-rests-rule-returns-in-Some known =
-    let made =
-      rw (known.in-Mul.is, known.in-S64.is) at
-        (rw known.in-Bin.is at known.def-lhs.ensures.value) in
-    Valued-left known.args.w.old _ known.args.dest known.args.low known.args.product
-      known.in-Bin.lhs known.in-Bin.rhs known.in-Bin.lhs known.in-Bin.rhs known.in-Bin.dst
-      known.in-Some.field-0 _ made (inl (refl, refl))
-      (rw known.in-Some.is at known.division.ensures.value) known.rest.ensures.value
-
-pub walk-arith-limbs-rests-rule-returns : goal.walk-arith-limbs-rests-rule-returns-goal
-walk-arith-limbs-rests-rule-returns known =
-    let made =
-      rw (known.in-Mul.is, known.in-S64.is) at
-        (rw known.in-Bin.is at known.def-lhs.ensures.value) in
-    Valued-left known.args.w.old _ known.args.dest known.args.low known.args.product
-      known.in-Bin.lhs known.in-Bin.rhs known.in-Bin.rhs known.in-Bin.lhs known.in-Bin.dst
-      known.in_ok-of.field-0 _ made (inr (refl, refl))
-      (rw known.in_ok-of.is at known.division-of.ensures.value) known.rest-2.ensures.value

@@ -21,25 +21,3 @@ const NULL: *mut u8 = ptr::null::<u16>().cast::<u8>().cast_mut();
 
 const THIRD: u8 = unsafe { ptr::read("text".as_ptr().add(3).sub(1)) };
 const MIDDLE: &[u8] = unsafe { slice::from_raw_parts("text".as_ptr().add(1), 2) };
-const ONE: &[u32] = slice::from_ref(&7);
-const NAME: &CStr = unsafe { CStr::from_bytes_with_nul_unchecked(b"name\0") };
-
-const fn overwritten(mut pair: [u8; 2]) -> [u8; 2] {
-    unsafe { ptr::write(ptr::from_mut(&mut pair).cast::<u8>().add(1), 9) };
-    pair
-}
-
-const PAIR: [u8; 2] = overwritten([8, 8]);
-
-const fn doubled(mut cell: UnsafeCell<u8>) -> u8 {
-    *cell.get_mut() += unsafe { *cell.get() };
-    cell.into_inner()
-}
-
-const TEN: u8 = doubled(UnsafeCell::new(5));
-
-fn main() {
-    println!("{WORD:x} {HALF} {ZEROS:?} {FILLED} {CLEARED} {KEPT}");
-    println!("{NOWHERE:?} {NULL:?}");
-    println!("{THIRD} {MIDDLE:?} {ONE:?} {NAME:?} {PAIR:?} {TEN}");
-}

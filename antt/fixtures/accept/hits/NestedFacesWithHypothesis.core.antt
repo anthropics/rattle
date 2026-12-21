@@ -16,21 +16,3 @@ data R : Type 0 where
   b : R
   nd : R → R
   lp : (x : R) → (k : 𝕀) → R [k = 0 ↦ nd x | k = 1 ↦ nd x]
-  sq : (x : R) → (j k : 𝕀) → R [j = 0 ↦ lp x k | j = 1 ↦ lp x k | k = 0 ↦ nd x | k = 1 ↦ nd x]
-  cb : (x : R) → (i j k : 𝕀) → R [i = 0 ↦ sq x j k | i = 1 ↦ sq x j k | j = 0 ↦ lp x k | j = 1 ↦ lp x k | k = 0 ↦ nd x | k = 1 ↦ nd x]
-
-ind : (P : R → Type 0) (mb : P b) (mn : (x : R) → P x → P (nd x))
-    → (ml : (x : R) (h : P x) → PathP (k. P (lp x k)) (mn x h) (mn x h))
-    → (ms : (x : R) (h : P x) → Ext (j k. P (sq x j k)) [j = 0 ↦ ml x h @ k | j = 1 ↦ ml x h @ k | k = 0 ↦ mn x h | k = 1 ↦ mn x h])
-    → (mc : (x : R) (h : P x) → Ext (i j k. P (cb x i j k)) [i = 0 ↦ ms x h @ j k | i = 1 ↦ ms x h @ j k | j = 0 ↦ ml x h @ k | j = 1 ↦ ml x h @ k | k = 0 ↦ mn x h | k = 1 ↦ mn x h])
-    → (x : R) → P x
-ind = λ P mb mn ml ms mc x. elim R {0} P mb mn ml ms mc x
-
-ind-cb-i0 : (P : R → Type 0) (mb : P b) (mn : (x : R) → P x → P (nd x))
-    → (ml : (x : R) (h : P x) → PathP (k. P (lp x k)) (mn x h) (mn x h))
-    → (ms : (x : R) (h : P x) → Ext (j k. P (sq x j k)) [j = 0 ↦ ml x h @ k | j = 1 ↦ ml x h @ k | k = 0 ↦ mn x h | k = 1 ↦ mn x h])
-    → (mc : (x : R) (h : P x) → Ext (i j k. P (cb x i j k)) [i = 0 ↦ ms x h @ j k | i = 1 ↦ ms x h @ j k | j = 0 ↦ ml x h @ k | j = 1 ↦ ml x h @ k | k = 0 ↦ mn x h | k = 1 ↦ mn x h])
-    → (x : R) (i j k : 𝕀) (y : P (cb x i j k))
-    → Path (P (cb x i j k)) (elim R {0} P mb mn ml ms mc (cb x i j k)) y
-    → [i = 0] → Path (P (sq x j k)) (ms x (ind P mb mn ml ms mc x) @ j k) y
-ind-cb-i0 = λ P mb mn ml ms mc x (i j k : 𝕀) y α. λ [i = 0]. α

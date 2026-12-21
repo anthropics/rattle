@@ -9,14 +9,3 @@ b5·hand x n d = (elim x as (λ x'. (n' : ℕ) → D (h n' x') → ℕ)
   | loop i ↦ λ n' d'. elim d' as (λ _. ℕ) [ d0 ↦ zero | d1 ↦ suc zero ] ]) n d
 
 -- the clauses, stated of the hand-written term
-cl-1 : (n : ℕ) → Id ℕ (b5·hand base n d0) zero
-cl-1 n = refl
-
-cl-2 : (n : ℕ) → Id ℕ (b5·hand base n d1) (suc zero)
-cl-2 n = refl
-
-cl-3 : (i : 𝕀) (n : ℕ) → Id ℕ (b5·hand (loop i) n d0) zero
-cl-3 i n = refl
-
-cl-4 : (i : 𝕀) (n : ℕ) → Id ℕ (b5·hand (loop i) n d1) (suc zero)
-cl-4 i n = refl

@@ -27,31 +27,3 @@ where
     ensures io { Exits result (all_calls io.log) }
 {
     let Some(input) = read_all() else { return 1 };
-    let scene = Bytes { rest: &input }.scene();
-    let output = ppm(&scene, &fast::render(&scene));
-    let mut rest = output.as_slice();
-    while !rest.is_empty() {
-        let Ok(count) = io::write(OUTPUT, rest) else {
-            return 1
-        };
-        rest = &rest[count..];
-    }
-    0
-}
-
-fn read_all() -> Option<Vec<u8>>
-    requires io { [] ≡ io.old }
-    always io { Own Reading io.log }
-    ensures io { elim result [ Some input ↦ Moved io.new input [] | None ↦ Failed io.new ] }
-{
-    let (mut input, mut buffer) = (Vec::new(), [0; 4096]);
-    loop {
-        let Ok(count) = io::read(INPUT, &mut buffer) else {
-            return None
-        };
-        input.extend_from_slice(&buffer[..count]);
-        if count == 0 {
-            return Some(input);
-        }
-    }
-}

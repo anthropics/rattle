@@ -23,27 +23,3 @@ abbrev pub outline-generics : goal.outline-generics-given {0}
 outline-generics = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-index-2 = λ now. Unit;
-}
-
-abbrev pub outline-lifetimes : goal.outline-lifetimes-given {0}
-outline-lifetimes = record {
-  loop-lifetime = λ now.
-      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
-}
-
-abbrev pub outline-members : goal.outline-members-given {0}
-outline-members = record {
-  loop-part = λ now. Unit;
-  loop-method = λ now. Unit;
-  loop-all = λ now. Unit;
-  loop-member =
-      λ now. loops.Counted now.member-iterator-initial now.member-iterator λ member-index. Unit;
-}
-
-abbrev pub outline-ty : goal.outline-ty-given {0}
-outline-ty = record { loop-pending = λ now. Unit; loop-parts = λ now. Unit }
-
-abbrev pub outline-variants : goal.outline-variants-given {0}
-outline-variants = record { loop-variant = λ now. Unit; loop-field = λ now. Unit }

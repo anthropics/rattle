@@ -24,29 +24,3 @@ O3 compiles one function at a time from MIR to x86-64, through two IRs called Mi
 `compile` ensures `IsCompiled`: if it gives code, that code does what the function's MIR does until that faults. It may abort wherever MIR asks for stack or for tables.
 
 - **It may decline, run out of memory or not end.** Only `tests/` bounds how often it declines.
-- **A call just before a return may be a jump,** if the caller needs nothing in its frame anymore. It needs no check of the stack, and the caller is then gone from it. So an endless recursion may spin at O3 where it aborts at O0.
-- **A frame is set aside whole,** with room for every branch, where a way through the function first needs it. A function checks the stack as it starts, or before its calls if its frame is small. So a program may overflow the stack at O3 and not with the baseline generator.
-- **The theorem is about a linked function** (`IsLinkedFor`) and a direct call. A call through a pointer goes by the baseline generator's thunk.
-- **The processor is the x86 model,** at the version that the build takes, with the features of x86-64-v3.
-
-## What it leaves to the baseline generator
-
-- A `with_witness`, and a constant that is read from a witness.
-- MIR that is ill typed.
-- Shared generic code whose borrowed values may have moved, that has over 4,096 values or variables of open types, or over 512 borrowed ones in scope at once.
-- A function that assigns a pointer to its own storage or has a label inside storage.
-- Vectors of `bool`s or pointers, with over 64 lanes or a generic count, masked and scattered accesses, `shuffle_by`, masks of `bool`s, masks of bits outside `select`, intrinsics in lanes, folds by other operators than sums, differences, products, extremes and bits, and SHA-256.
-- Carryless products, MIR's `Minimum` and `Maximum` of floats, atomics on floats, and the less common operations on 128-bit integers.
-- A frame of 2 GiB or more, a call or a function with over 256 words of arguments, a shared function that takes 255 on the stack, and a function that outgrows a table or fails the check of selection, allocation or emission. If an optional step fails its check, only that step is dropped. The tables hold 500,000 blocks and 2,000,000 instructions (`compiler/limits/optimizing`). We have seen them fill with 2,000 values live across a loop of 2,000 statements with checks.
-
-In a proved build, such a function gets code only if that backend's proof covers it (`unproved` in `../baseline/src/codegen.rt`). It leaves out vectors of generic lanes and folds by comparisons, and then the build fails as `Unproved`.
-
-## Speed
-
-Only `examples/zlib/benchmark` measures this backend. Functions compile in parallel, and `passes/src/options.rt` lists the optional passes. All are on.
-
-The last stores to a local storage are dropped only if it has at most 256 bytes. Mid can't say that storage has ended, so lowering stores a word that may hold anything to each of its words, up to that size.
-
-## Origin
-
-The tree's `NOTICE` says what this is adapted from, and this folder's covers the passes.

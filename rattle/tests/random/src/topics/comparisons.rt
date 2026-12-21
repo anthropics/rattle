@@ -22,27 +22,3 @@ statement: $compared $compared $compared lists($element,$element);
     { let z = $open; show(&($operand $relation z)); show(&z); }
 compared:
     show(&($operand $relation $operand));
-relation: == == == != != < >=
-assertion: assert_eq assert_ne assert_ne
-around: & Some Box::new
-method: eq ne lt cmp partial_cmp
-capture: $nothing move
-open: Vec::new() [] Default::default() \"a\".into() [$element].into_iter().collect()
-operand: x y $side $side $side &x &y *x x[..] y[1..] &x[..] &$operand note($N,$side) {x=$side;$side}
-    &mut y
-
-side: $favorite_side
-favorite_side: $text $text $list-element $list-element $list-element
-element: $favorite_element
-favorite_element: loud($small) loud($small) $small $number $text $list-small $float
-small: 1 1 1 2
-number: $small 1u8 300
-float: 0.0 -0.0 f64::NAN
-literal: \"a\" \"a\" \"ab\" \"\" \"é\"
-text: $literal $literal String::from($literal) String::from($literal) &String::from($literal) &$literal *$literal Box::new(String::from($literal))
-    &mut String::from($literal)
-elements: $~ $~,$~ $~,$~ $~,$~
-list: [$elements-~] vec![$elements-~] vec![$elements-~] &[$elements-~] &vec![$elements-~] &[$elements-~][..] [$elements-~][..] Box::new([$elements-~])
-    &mut [$elements-~]
-    &mut [$elements-~][..]
-";

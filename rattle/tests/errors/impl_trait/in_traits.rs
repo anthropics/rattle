@@ -5,10 +5,3 @@
 
 trait Shelf {
     fn weights(&self) -> impl Iterator<Item = u8>;
-}
-
-impl Shelf for u8 {
-    fn weights(&self) -> impl Iterator<Item = u16> {
-        0..1u16
-    }
-}

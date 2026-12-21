@@ -23,27 +23,3 @@ impl Model for Span {
     ghost Span = {
         λ start len. record { start = start; len = len }
     };
-}
-
-impl Span {
-    #[inline]
-    pub fn new(start: u32, len: u32) -> Self
-        ensures { result ≡ record { start = start; len = len } }
-    {
-        Span { start, len }
-    }
-
-    #[inline]
-    pub fn start(self) -> u32
-        ensures { result ≡ self.start }
-    {
-        self.start
-    }
-
-    #[inline]
-    pub fn len(self) -> u32
-        ensures { result ≡ self.len }
-    {
-        self.len
-    }
-}

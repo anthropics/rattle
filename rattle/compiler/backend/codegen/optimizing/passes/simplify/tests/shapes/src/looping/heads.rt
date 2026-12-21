@@ -34,38 +34,3 @@ fn counts_less(f: &mut Func, adds: bool) {
     set(f, place, reg(PLACE));
     set(f, count, imm(0));
     jump(f, entry, round);
-    build::start(f, round);
-    load(f, Width::W64, word, at(place, 0));
-    order(f, found, word);
-    branch(f, round, words(Cond::Eq, word, reg(KEY)), tie, join);
-    build::start(f, tie);
-    for disp in [8, 16, 24] {
-        let more = local(f);
-        load(f, Width::W64, more, at(place, disp));
-        bin(f, BinOp::Mul, word, reg(word), reg(more));
-    }
-    order(f, found, word);
-    jump(f, tie, join);
-    build::start(f, join);
-    let flag = Inst::Set {
-        test: words(Cond::Eq, found, imm(0)),
-        dst: less,
-    };
-    build::push(f, flag);
-    bin(f, BinOp::Mul, count, reg(count), reg(KEY));
-    bin(f, BinOp::Add, count, reg(count), reg(less));
-    if adds {
-        bin(f, BinOp::Add, count, reg(count), reg(found));
-    }
-    bin(f, BinOp::Add, place, reg(place), imm(32));
-    branch(f, join, words(Cond::Ult, place, reg(END)), round, after);
-    build::start(f, after);
-    give(f, after, reg(count));
-}
-
-pub fn cases(r: &mut Run) {
-    counts_less(&mut r.f, false);
-    assert!(selects(r.simplified(true)) == 0);
-    counts_less(&mut r.f, true);
-    assert!(selects(r.simplified(true)) > 0);
-}

@@ -5,9 +5,3 @@
 -- add_definition: "with name out of scope"): there is no recursion in the core, so `loop`
 -- on the right-hand side is simply an unbound name — rejected by the front end's scope
 -- checker before the kernel is asked (the kernel independently refuses an out-of-range DefId).
-
-Nat : Type 1
-Nat = (N : Type 0) → (N → N) → N → N
-
-loop : Nat
-loop = loop

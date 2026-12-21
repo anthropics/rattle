@@ -16,21 +16,3 @@ with_first_replaced-returns known =
     let (_, _, starts, ends, _, _, cuts) = known.splice.ensures.cuts in
     let (longer, (xs, drains, added), ended) = known.drop-value in
     grind (auto, drains_first_by (λ x. x) known.splice.result.replacement xs drains)
-
-pub greatest_of-returns : needs.greatest_of-returns-goal
-greatest_of-returns known top x same member =
-    let peeked = known.peek_mut-greatest.ensures in
-    let lent = peeked.lends _ known.in_ok-greatest.is in
-    let first = known.pop.result in
-    grind (peeked.greatest first (grind only (lent.0, known.pop.ensures.value)) first x refl member)
-
-pub with_greatest_cleared-returns : needs.with_greatest_cleared-returns-goal
-with_greatest_cleared-returns known = elim known.after-match-peek_mut.branch [
-  | inl way ↦
-      let lent = known.peek_mut.ensures.lends _ way.in-Some.is in
-      grind (lengths, lent, way.deref_mut-greatest.ensures, Perm-length-eq way.drop-greatest.lower)
-  | inr way ↦ grind (known.peek_mut.ensures.empty way.in-None.is)
-]
-
-pub as_heap-returns : needs.as_heap-returns-goal
-as_heap-returns known = Perm-length-eq known.from.ensures.value

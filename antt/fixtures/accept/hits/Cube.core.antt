@@ -16,20 +16,3 @@ ind : (P : S³ → Type 0) (m : P pt)
     → (x : S³) → P x
 ind = λ P m mc x. elim S³ {0} P m mc x
 
-ind-cell : (P : S³ → Type 0) (m : P pt)
-    → (mc : Ext (i j k. P (cell i j k)) [i = 0 ↦ m | i = 1 ↦ m | j = 0 ↦ m | j = 1 ↦ m | k = 0 ↦ m | k = 1 ↦ m])
-    → (i j k : 𝕀)
-    → Path (P (cell i j k)) (ind P m mc (cell i j k)) (mc @ i j k)
-ind-cell = λ P m mc (i j k : 𝕀). ⟨_⟩ mc @ i j k
-
--- the same cube as an element of the triply NESTED path type (a different type; both exist)
-nested : (P : S³ → Type 0) (m : P pt)
-    → Ext (i j k. P (cell i j k)) [i = 0 ↦ m | i = 1 ↦ m | j = 0 ↦ m | j = 1 ↦ m | k = 0 ↦ m | k = 1 ↦ m]
-    → PathP (i. PathP (j. PathP (k. P (cell i j k)) m m) (⟨k⟩ m) (⟨k⟩ m)) (⟨j⟩ ⟨k⟩ m) (⟨j⟩ ⟨k⟩ m)
-nested = λ P m mc. ⟨i⟩ ⟨j⟩ ⟨k⟩ mc @ i j k
-
--- an edge and a face of the cube are the point
-edge : (k : 𝕀) → Path S³ (cell 0 1 k) pt
-edge = λ (k : 𝕀). ⟨_⟩ pt
-face : (j k : 𝕀) → Path S³ (cell 1 j k) pt
-face = λ (j k : 𝕀). ⟨_⟩ pt

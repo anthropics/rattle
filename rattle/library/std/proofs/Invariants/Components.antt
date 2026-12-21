@@ -29,34 +29,3 @@ path-components-impl-Components-a-as_path = record {
 
 abbrev pub path-components-impl-Iterator-for-Components-a-next :
     asked_for.path-components-impl-Iterator-for-Components-a-next-given
-path-components-impl-Iterator-for-Components-a-next = record {
-  loop-rest = λ it.
-      (names it.rest.now ≡ left it.args.self.old) × (passed : Text) × (it.args.self.old.rest ≡ passed ++ it.rest.now);
-  loop-rest-measure = λ it. length it.rest;
-}
-
-abbrev pub path-components-impl-DoubleEndedIterator-for-Components-a-next_back :
-    asked_for.path-components-impl-DoubleEndedIterator-for-Components-a-next_back-given
-path-components-impl-DoubleEndedIterator-for-Components-a-next_back = record {
-  loop-rest = λ it.
-      (left_in it.rest.now it.is_at_start ≡ left it.args.self.old)
-      × (passed : Text) × (it.args.self.old.rest ≡ it.rest.now ++ passed);
-  loop-rest-measure = λ it. length it.rest;
-}
-
-abbrev pub path-impl-RefPath-a-2-strip_prefix : (g : _) → asked_for.path-impl-RefPath-a-2-strip_prefix-given g
-path-impl-RefPath-a-2-strip_prefix g = record {
-  loop-wanted = λ it.
-      (matched : List Text)
-      × (components it.args.self.bytes.now ≡ matched ++ left it.rest)
-      × (components (g.P-AsPath.text it.args.base) ≡ matched ++ left it.wanted)
-      × (passed : Text) × (it.args.self.bytes.now ≡ passed ++ it.rest.rest);
-}
-
-abbrev pub path-impl-RefPath-a-2-ends_with : (g : _) → asked_for.path-impl-RefPath-a-2-ends_with-given g
-path-impl-RefPath-a-2-ends_with g = record {
-  loop-wanted = λ it.
-      (matched : List Text)
-      × (components it.args.self.bytes.now ≡ left it.rest ++ matched)
-      × (components (g.P-AsPath.text it.args.child) ≡ left it.wanted ++ matched);
-}

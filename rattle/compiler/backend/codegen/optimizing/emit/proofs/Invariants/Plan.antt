@@ -22,27 +22,3 @@ plan-all_stack_well = record {
         now.index
         λ index-at.
           (i : ℕ)
-          → i < index-at
-          → StacksWell now.size (mark_at now.plan.now i).stance (get_elem? now.items.now i);
-}
-
-abbrev pub plan-is_right : goal.plan-is_right-given {0}
-plan-is_right = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (i : ℕ) (it : Item)
-          → 0 < i
-          → i < index-at
-          → get_elem? now.items.now i ≡ some it
-          → FitsHere now.graph.now now.items.now now.plan.now now.frame.size i it;
-}
-
-abbrev pub plan-prompt : goal.plan-prompt-given {0}
-plan-prompt = record {
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
-      now.is_checked ≡ false
-      → (now.args.frame.size ≤ unchecked_size)
-        × Each (NeverReturnsTo now.graph.now) (take item-index now.items.now);
-}

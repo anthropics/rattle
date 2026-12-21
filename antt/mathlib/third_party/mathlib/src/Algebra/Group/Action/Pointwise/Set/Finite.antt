@@ -34,38 +34,3 @@ pub mod Set where
     finite-vadd-Set {a} = Finite.image_iff (Injective.inj_on (AddAction.injective a))
 
     pub finite-smul-Set :
-        ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄ {a : G} {s : Set α} → Finite (a • s) ↔ Finite s
-    finite-smul-Set = grind (Finite.image_iff, MulAction.injective, Injective.inj_on)
-
-    pub infinite-smul-Set :
-        ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄ {a : G} {s : Set α} → Infinite (a • s) ↔ Infinite s
-    infinite-smul-Set {a} = Infinite.image_iff (Injective.inj_on (MulAction.injective a))
-
-    pub infinite-vadd-Set : ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ {a : G} {s : Set α}
-        → Infinite (a +ᵥ s) ↔ Infinite s
-    infinite-vadd-Set {a} = Infinite.image_iff (Injective.inj_on (AddAction.injective a))
-
-  pub mod Finite where
-    mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-      pub of_vadd-Set :
-          ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ {a : G} {s : Set α} → Finite (a +ᵥ s) → Finite s
-      of_vadd-Set h = grind finite-vadd-Set
-
-      pub of_smul-Set :
-          ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄ {a : G} {s : Set α} → Finite (a • s) → Finite s
-      of_smul-Set h = grind finite-smul-Set
-
-  pub mod Infinite where
-    mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-      pub smul-Set :
-          ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄ {a : G} {s : Set α} → Infinite s → Infinite (a • s)
-      smul-Set h = grind infinite-smul-Set
-
-      pub vadd-Set : ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ {a : G} {s : Set α}
-          → Infinite s
-          → Infinite (a +ᵥ s)
-      vadd-Set h = grind infinite-vadd-Set
-
--- ── rulesets
-pub ruleset simps =
-    (Set.finite-vadd-Set, Set.infinite-smul-Set, Set.infinite-vadd-Set, Set.finite-smul-Set)

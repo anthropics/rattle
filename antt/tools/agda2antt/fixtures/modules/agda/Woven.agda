@@ -19,24 +19,3 @@ module Second where
   a b c : ℕ
   a = between
   b = suc a
-  c = suc b
-
-parts : ℕ → ℕ
-parts n = plus a (plus b c)
-  module parts where
-  a b c : ℕ
-  a = n
-  b = suc n
-  c = Second.c
-
-data Tag : Set where
-  Mark : Tag
-
-module Mark where
-  a b c : Tag
-  a = Mark
-  b = a
-  c = b
-
-parts-is : parts one ≡ plus three (plus two two)
-parts-is = refl

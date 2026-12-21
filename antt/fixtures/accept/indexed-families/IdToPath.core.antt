@@ -10,14 +10,3 @@
 -- formal coercion fcoe (fixtures/accept/indexed-families/PathToId.core.antt pins its normal form).
 
 data Id (A : Type 0) (a : A) : A → Type 0 where
-  refl : Id A a a
-
-idToPath : (A : Type 0) (a b : A) → Id A a b → Path A a b
-idToPath = λ A a b p. elim Id {0} A a (λ b _. Path A a b) (⟨i⟩ a) b p
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-onRefl : Path ℕ zero zero
-onRefl = idToPath ℕ zero zero refl

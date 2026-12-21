@@ -30,34 +30,3 @@ from mathlib.Prelude.Base use
 from mathlib.SetTheory.Cardinal.Defs use ℵ₀, ♯ᶜ◌
 use mathlib.SetTheory.Cardinal.Defs.Equiv
 mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use mk-eq-aleph0, one-le-aleph0
-  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift, lift-aleph0, lift-uzero, mk-eq-one
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use to_finsupp_iso, unique-uniq
-mod Subsingleton where
-  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use or-Nontrivial
-  pub from mathlib.Core.Core.Subsingleton use intro
-
-pub mod Polynomial where
-  pub cardinal_mk-eq-max {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃ntR : Nontrivial R⦄
-      → ♯ᶜ (R [X]) ≡ max (♯ᶜ R) ℵ₀
-  cardinal_mk-eq-max {R} =
-      Equiv.Cardinal-eq (to_finsupp_iso R).to_equiv
-      ∙ AddMonoidAlgebra.cardinal_mk-eq-max-lift_of_Infinite R ℕ
-      ∙ ap₂ ◌⊔◌ (Cardinal.lift-uzero _)
-          (ap Cardinal.lift (Cardinal.mk-eq-aleph0 ℕ) ∙ Cardinal.lift-aleph0)
-
-  pub cardinal_mk-le-max {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → ♯ᶜ (R [X]) ≤ max (♯ᶜ R) ℵ₀
-  cardinal_mk-le-max {R} =
-      or_elim (Subsingleton.or-Nontrivial R)
-        (λ h.
-          le_of_eq_of_le
-            (Cardinal.mk-eq-one (R [X])
-              ⦃ssα = Subsingleton.intro λ a b.
-                in_eq (out_eq (unique-uniq ⦃ssR = h⦄ a) ∙ sym (out_eq (unique-uniq ⦃ssR = h⦄ b)))⦄)
-            (le-max_of_le_right Cardinal.one-le-aleph0))
-        λ h. le_of_eq (cardinal_mk-eq-max ⦃ntR = h⦄)
-
--- ── rulesets
-pub ruleset simps = (Polynomial.cardinal_mk-eq-max)

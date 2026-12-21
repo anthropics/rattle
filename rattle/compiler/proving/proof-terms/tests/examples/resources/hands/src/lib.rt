@@ -30,35 +30,3 @@ fn in_a_loop(pair: &mut (&mut [u8], u8), again: bool)
 {
     while again {
         touch(pair.0);
-        'write: {
-            pair.1 = 1;
-        }
-    }
-}
-
-unsafe fn keep_rest(flag: bool) -> bool
-    requires* { specs.nothing }
-    ensures* { specs.nothing }
-    ensures { result ≡ flag }
-{
-    let mut kept = false;
-    'copy: {
-        kept = flag;
-    }
-    while kept {
-        kept = false;
-    }
-    flag
-}
-
-unsafe fn write_byte(target: *mut u8, value: u8, mut again: bool)
-    requires* { specs.room_at specs.byte target }
-    ensures* { specs.value_at specs.byte target value-model }
-{
-    while again {
-        again = false;
-    }
-    'store: {
-        unsafe { *target = value; }
-    }
-}

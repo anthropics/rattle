@@ -25,29 +25,3 @@ error: this impl applies to some of the same types as `app::impl-Generic-for-u16
    |
 29 | impl Generic for [u16; 4] {}
    | ^
-
-error: this impl applies to some of the same types as `app::impl-Counted-for-Count-THREE`
-  --> numbers.rs:40:1
-   |
-40 | impl Counted for Count<3> {}
-   | ^
-
-error: this impl applies to some of the same types as `app::impl-Counted-for-Count-3`
-  --> numbers.rs:48:1
-   |
-48 | impl Counted for Count<THREE> {}
-   | ^
-
-error: `[u8; 11]` doesn't implement `OtherElement`
-  --> numbers.rs:57:5
-   |
-57 |     other_element::<[u8; 11]>();
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-error: `[u8; N]` doesn't implement `OtherElement`
-  --> numbers.rs:58:5
-   |
-58 |     other_element::<[u8; N]>();
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-found 8 errors

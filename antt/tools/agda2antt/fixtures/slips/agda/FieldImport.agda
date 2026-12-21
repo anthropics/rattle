@@ -12,16 +12,3 @@ open import FieldImportDep renaming (x to x0)
 
 record R : Set where
   field
-    x : ℕ
-    c : x0 ≡ x
-
-use : (r : R) → x0 ≡ R.x r
-use r = R.c r
-
-record U (_ : ℕ) : Set where
-  field
-    x : ℕ
-    d : x ≡ zero
-
-mu : U (suc zero)
-mu = record { x = zero ; d = refl }

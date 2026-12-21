@@ -33,37 +33,3 @@ branches-entries-name_copies = record {
       × (length now.origins.old ≡ BLOCKS);
   loop-i-measure = λ now. now.end - now.i;
 }
-
-abbrev pub branches-entries-part : goal.branches-entries-part-given {0}
-branches-entries-part = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. Grew now.out-initial.old now.out.old;
-}
-
-abbrev pub branches-entries-shared_head : goal.branches-entries-shared_head-given {0}
-branches-entries-shared_head = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. Unit;
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub branches-entries-spread : goal.branches-entries-spread-given {0}
-branches-entries-spread = record {
-  loop-pass = λ now.
-      loops.Ranged now.pass-initial (λ at. now.pass-initial ≤ now.pass-end → at ≤ now.pass-end)
-        now.pass λ pass-at. Unit;
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. Unit;
-}
-
-abbrev pub branches-entries-turn_ways_in : goal.branches-entries-turn_ways_in-given {0}
-branches-entries-turn_ways_in = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Grew now.out-initial.old now.out.old;
-}

@@ -8,12 +8,3 @@
 -- accept/clauses/AFieldLeftBlankAtBothItsPlacesIsNotDeterminedByTheClauseTwin.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data Q : ℕ → ℕ → ℕ × ℕ → Type 0 where
-  q : {n m : ℕ} → Q n m (n, m)
-
-abbrev t : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
-t a b (zero, c) q = c
-t a b (suc zero, c) q = c
-t a b (suc (suc k), c) q = suc (t (suc k) _ (suc k, _) q)

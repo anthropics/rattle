@@ -17,21 +17,3 @@ data Susp (A : Type 0) : Type 0 where
   north south : Susp A
   merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
 data J : Type 0 where
-  ja jb : J
-abbrev Sg : Type 0
-Sg = (u : Susp ℕ) × Susp ℕ
-data QS : Type 0 where
-  qs : Susp ℕ → Sg → QS
-  ls : (a : Susp ℕ) (b : Sg) (i : 𝕀) → QS [ i = 0 ↦ qs a b | i = 1 ↦ qs a b ]
-
-abbrev f : QS → J
-f (qs x y) = ja
-f (ls north b i) = ja
-f (ls south b i) = ja
-f (ls (merid zero k) b i) = ja
-f (ls (merid (suc m) k) (c , d) i) = ja
-
-abbrev t1 : J
-t1 = f (ls (merid (suc zero) 0) (north , south) 0)
-abbrev t2 : (k i : 𝕀) → J
-t2 k i = f (ls (merid (suc (suc zero)) k) (north , merid zero i) i)

@@ -18,22 +18,3 @@ pub struct Mismatch {
     pub expected: String,
     pub found: String,
 }
-
-pub fn check(item: ItemRef<'_>) -> Result<(), Mismatch> {
-    let Some(lang) = item.lang() else {
-        return Ok(());
-    };
-
-    let (expected, found) = (expected::outline(lang), outline::of(item));
-    let fits = match expected.strip_suffix("..") {
-        Some(start) => found.starts_with(start),
-        None => found.as_str() == expected,
-    };
-    if fits {
-        return Ok(());
-    }
-    Err(Mismatch {
-        expected: String::from(expected),
-        found,
-    })
-}

@@ -8,13 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-axiom f : ℕ → ℕ
-
-uses : ℕ
-uses = suc (f (f zero))
-
-same : Path ℕ (f zero) (f zero)
-same = ⟨_⟩ f zero
-
-under : (n : ℕ) → Path ℕ (f (suc n)) (f (suc n))
-under = λ n. ⟨_⟩ f (suc n)

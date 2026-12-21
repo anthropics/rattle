@@ -8,13 +8,3 @@
 -- it, they would be found equal again, and the false path admitted. (Run with the branch out of the key: admitted.)
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-f : (i : 𝕀) → Sub ℕ [i = 0 ↦ zero] → ℕ
-f = λ (i : 𝕀) y. out_s y
-
-both : (i : 𝕀) (y1 y2 : Sub ℕ [i = 0 ↦ zero]) → Sub ℕ [i = 0 ↦ f i y1] → Path ℕ (f i y1) (f i y2) → ℕ
-both = λ (i : 𝕀) y1 y2 p q. zero
-
-wrong : (i : 𝕀) (y1 y2 : Sub ℕ [i = 0 ↦ zero]) → ℕ
-wrong = λ (i : 𝕀) y1 y2. both i y1 y2 (in_s (f i y2)) (⟨_⟩ f i y1)

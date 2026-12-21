@@ -31,36 +31,3 @@ all_code (one ∷ rest) =
       types = one.types ++ others.types;
       impls = one.impls ++ others.impls;
       functions = one.functions ++ others.functions;
-      statics = one.statics ++ others.statics;
-      thread_locals = one.thread_locals ++ others.thread_locals;
-    }
-
-abbrev pub with_id : {X : Type 0} → List (ℕ × X) → (id : ℕ) → Option X
-with_id [] _ = none
-with_id (item ∷ rest) id = elim (eqb item.0 id) [ true ↦ some item.1 | false ↦ with_id rest id ]
-
--- The id of `core::any::spelling::Identity`. `core`'s proofs fail if it isn't.
-abbrev pub any_trait_id : ℕ
-any_trait_id = 0x9146df48e28afb52
-
-abbrev pub link :
-    Target
-    → CompilationConfig
-    → (system_calls : String → Option SystemCall) → List CrateCode
-    → Program
-link target limits system_calls crates =
-    let code = all_code crates in
-    record {
-      declarations = record {
-        target = target;
-        limits = limits;
-        types = with_id code.types;
-        impls = with_id code.impls;
-        any_trait = any_trait_id;
-        thread_locals = with_id code.thread_locals;
-      };
-      functions = with_id code.functions;
-      statics = code.statics;
-      system_calls = system_calls;
-      foreign = no_foreign_code;
-    }

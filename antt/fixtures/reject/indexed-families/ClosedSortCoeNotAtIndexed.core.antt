@@ -15,19 +15,3 @@
 -- program is fixtures/accept/indexed-families/BasedPathFibration.core.antt). The coercion is written
 -- beneath a Π from when coe headed by C was refused outright; the detour is harmless and kept.
 data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
-data Unit : Type 0 where
-  tt : Unit
-
-data C : S¹ → Type 0 where
-  pt : C base
-
-data IdC (x : C base) : C base → Type 0 where
-  r : IdC x x
-
-transported : C base
-transported = (coe 0 1 (z. Unit → C (loop z)) (λ _. pt)) tt
-
-wouldBeBottom : IdC pt transported
-wouldBeBottom = r

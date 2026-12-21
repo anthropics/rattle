@@ -21,26 +21,3 @@ from std.Path use ◌≡◌
 abbrev pub decode-assigned-are_known : goal.decode-assigned-are_known-given {0}
 decode-assigned-are_known = record {
   loop-arguments = λ now.
-      all is_known (map generic_arg_of now.arguments)
-      ≡ all is_known (map generic_arg_of now.args.arguments);
-}
-
-abbrev pub decode-assigned-have_values : goal.decode-assigned-have_values-given {0}
-decode-assigned-have_values = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Notes now.args.sure.old now.sure.old
-          × (now.have ≡ true
-              → all (is_assigned (is_flagged now.args.sure.old.marks))
-                  (map operand_of (take index-at now.operands.now))
-                ≡ true);
-}
-
-abbrev pub decode-assigned-impl-Machine-Body-a-for-Watch-start :
-    goal.decode-assigned-impl-Machine-Body-a-for-Watch-start-given {0}
-decode-assigned-impl-Machine-Body-a-for-Watch-start = record {
-  loop-rest =
-      λ now. HasCome now.args.self.old (body_of now.args.rest) now.self.old (body_of now.rest);
-}

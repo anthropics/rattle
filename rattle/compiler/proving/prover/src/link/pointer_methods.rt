@@ -17,21 +17,3 @@ pub fn define(plan: &Plan<'_>, function: &Planned, method: PointerMethod, genera
         None,
     );
 
-    let (uses, mir) = (
-        || function.cite(Library::Gathered, "uses"),
-        || function.cite(Library::Src, ""),
-    );
-    let goal = linking("GoalOf")
-        .apply(uses())
-        .apply(mir())
-        .apply(method.claim());
-    let fits = Term::pair(linking("refl"), linking("refl"));
-    let computes = Term::lambda("_", Term::lambda("_", linking("refl")));
-    let proof = PointerMethod::lemma("pointer_method_holds")
-        .apply(method.term())
-        .apply(uses())
-        .apply(mir())
-        .apply(Term::lambda("_", fits))
-        .apply(Term::lambda("_", computes));
-    generated.define_opaque(function.name(), in_any_setting(goal), proof, None);
-}

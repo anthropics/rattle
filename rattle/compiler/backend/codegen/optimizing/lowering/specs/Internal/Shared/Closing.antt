@@ -34,38 +34,3 @@ pub record Closes (pass : Lowering) (shared : Shared) (passes : Bool)
 
 pub record ClosesWhole (pass : Lowering) (shared : Shared) (passes : Bool)
     (statement : Mir.Statement) : Type 1 where
-  pub holds :
-      passes ≡ true
-      → (it : Run) → ServesShared it pass shared
-      → statement_is_closed it.plan.is_open statement ≡ true
-
--- What is left to check is enough.
-pub record ClosesAfter (pass : Lowering) (shared : Shared)
-    (rest whole : (is_open : ℕ → Bool) → Bool) : Type 1 where
-  pub holds : (it : Run)
-      → ServesShared it pass shared
-      → rest it.plan.is_open ≡ true
-      → whole it.plan.is_open ≡ true
-  pub finds :
-      shared.is_generic ≡ false
-      → (is_gone : ℕ → Bool) → AreGone pass is_gone
-      → rest is_gone ≡ true
-      → whole is_gone ≡ true
-
--- A statement of a generic function, which may name open locals.
-abbrev pub WalksOpen : (old new : Lowering) (before after : Shared) → Mir.Statement → Type 1
-WalksOpen old new before after statement =
-    before.is_generic ≡ true
-    → Closes old before true (λ is_open. words_are_closed is_open statement)
-    → WalksLeaf old new before after statement
-
-abbrev pub step_is_closed : (is_open : ℕ → Bool) → Projection → Bool
-step_is_closed is_open (Projection.Element count) = is_closed is_open (operand_of count)
-step_is_closed is_open (Projection.Further count) = is_closed is_open (operand_of count)
-step_is_closed _ _ = true
-
-abbrev pub is_uninit_in : List Term → (index : ℕ) → Bool
-is_uninit_in [] _ = false
-is_uninit_in (Term-variants.MaybeUninit _ ∷ _) zero = true
-is_uninit_in (_ ∷ _) zero = false
-is_uninit_in (_ ∷ rest) (suc index) = is_uninit_in rest index

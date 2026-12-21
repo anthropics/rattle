@@ -11,15 +11,3 @@ from Rattle.specializer.specs.Lending use LendsMore, OnlyBorrows
 
 abbrev pub lender-impl-Lender-l-s-a-lend_items : goal.lender-impl-Lender-l-s-a-lend_items-given {0}
 lender-impl-Lender-l-s-a-lend_items = record {
-  loop-self = λ now.
-      LendsMore now.args.self.old now.self.old
-      × OnlyBorrows now.args.terms.old now.terms.old now.self.old
-      × IsLending now.self.old;
-}
-
-abbrev pub lender-note_items : goal.lender-note_items-given {0}
-lender-note_items = record {
-  loop-item = λ now.
-      loops.Ranged now.item-initial (λ at. now.item-initial ≤ now.item-end → at ≤ now.item-end)
-        now.item λ item-at. Unit;
-}

@@ -34,39 +34,3 @@ pub stored-impl-Encode-for-Import-decode-returns-in_err-symbol :
 stored-impl-Encode-for-Import-decode-returns-in_err-symbol known = grind formats
 
 pub stored-impl-Encode-for-Import-decode-returns-in_err-sum :
-    goal.stored-impl-Encode-for-Import-decode-returns-in_err-sum-goal
-stored-impl-Encode-for-Import-decode-returns-in_err-sum known = grind formats
-
-pub stored-impl-Encode-for-Import-decode-returns-in_err-start :
-    goal.stored-impl-Encode-for-Import-decode-returns-in_err-start-goal
-stored-impl-Encode-for-Import-decode-returns-in_err-start known = grind formats
-
-pub stored-impl-Encode-for-Import-decode-returns-in_err-end :
-    goal.stored-impl-Encode-for-Import-decode-returns-in_err-end-goal
-stored-impl-Encode-for-Import-decode-returns-in_err-end known = grind formats
-
-pub stored-impl-Encode-for-Import-decode-returns :
-    goal.stored-impl-Encode-for-Import-decode-returns-goal
-stored-impl-Encode-for-Import-decode-returns known = grind (usual, formats)
-
-pub stored-impl-Encode-for-Import-encode-returns :
-    goal.stored-impl-Encode-for-Import-encode-returns-goal
-stored-impl-Encode-for-Import-encode-returns known = grind formats
-
-pub stored-impl-Import-load-returns-in_err-found-clause-reads :
-    goal.stored-impl-Import-load-returns-in_err-found-clause-reads-goal
-stored-impl-Import-load-returns-in_err-found-clause-reads known = λ declared it is part within.
-    let row = known.args.self.now in
-    let place : Place = record { start = row.start; len = row.end - row.start; checksum = [] } in
-    let own : known.in_ok-own.field-0.0.now ≡ slice declared row.start row.end =
-      grind_qf ∙ block_within declared _ _ place part (omega only (within, is.is_inside)) in
-    let found = rw (own, is.reads) at known.from_payload.ensures.value in grind (found, is.agrees)
-
-pub stored-impl-Import-load-returns-clause-reads :
-    goal.stored-impl-Import-load-returns-clause-reads-goal
-stored-impl-Import-load-returns-clause-reads known = λ declared it is part within.
-    let row = known.args.self.now in
-    let place : Place = record { start = row.start; len = row.end - row.start; checksum = [] } in
-    let own : known.in_ok-own.field-0.0.now ≡ slice declared row.start row.end =
-      grind_qf ∙ block_within declared _ _ place part (omega only (within, is.is_inside)) in
-    let found = rw (own, is.reads) at known.from_payload.ensures.value in grind (found, is.agrees)

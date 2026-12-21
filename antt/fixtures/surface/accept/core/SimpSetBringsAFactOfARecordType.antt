@@ -32,36 +32,3 @@ ruleset laws = (g-eq, pos-one)
 ruleset facts = (pos-one)
 
 at-a-hypothesis : (n : ℕ) → Pos n → Path ℕ (g n) n
-at-a-hypothesis n h = simp (laws, h)
-
-at-the-fact : Path ℕ (g 1) 1
-at-the-fact = simp laws
-
-where-only-the-fact-tells : Path ℕ (g 2) 2
-where-only-the-fact-tells = simp (g-double, facts)
-
-by-the-list-of-the-set : (n : ℕ) → Pos n → Path ℕ (g n) n
-by-the-list-of-the-set n h = simp (g-eq, pos-one, h)
-
-only-at-the-fact : (n : ℕ) → Pos n → Path ℕ (g n) 1 → Path ℕ (g n) (g 1)
-only-at-the-fact n h e = simp laws e
-
-record Comm (a b : ℕ) : Type 0 where
-  out : ℕ
-
-op : ℕ → ℕ → ℕ
-op a b = zero
-
-comm : {a b : ℕ} → Comm a b → Path ℕ (op a b) (op b a)
-unfolding op
-comm _ = λ _. zero
-
-symm : {a b : ℕ} → Comm a b → Comm b a
-symm c = record { out = c.out }
-
-c12 : Comm 1 2
-c12 = record { out = zero }
-
--- A permutation stays at the fact, where it is not ordered.
-a-permutation : Path ℕ (op 1 2) (op 2 1)
-a-permutation = simp (comm, symm, c12)

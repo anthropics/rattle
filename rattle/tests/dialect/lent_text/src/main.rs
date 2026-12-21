@@ -11,16 +11,3 @@ fn write_size<const N: usize>(out: &mut String) -> fmt::Result {
 }
 
 fn main() {
-    let mut out = String::new();
-    write_size::<2>(&mut out).unwrap();
-    assert_eq!(out.as_str(), "1 2  2");
-
-    // Each takes any lifetime for the one that its alias leaves out.
-    let shown = |text: fmt::Arguments| text.to_string();
-    let len = |text: Text| text.len();
-    let longest = |both: Both<'_>| both.0.max(both.1).len();
-    for n in 0..2 {
-        assert_eq!(len(&shown(format_args!("{n}"))), 1);
-        assert_eq!(longest((&n.to_string(), "")), 1);
-    }
-}

@@ -16,21 +16,3 @@ rattle_library(
         "//compiler/base",
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/mir",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "plain_atomics_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":plain_atomics_tests.tests",
-)
-
-rattle_test(
-    name = "plain_atomics_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":plain_atomics_tests",
-    proved = False,
-)

@@ -24,29 +24,3 @@ abbrev pub move_point {ℓ} :
               (π (B∙ {ℓ} {B = B} {C = C} b₀ π).1)
               (π (B∙ {ℓ} {B = B} {C = C} b₀ π).1)}
             (cong {ℓ, ℓ} {A = B} {B = λ x. C} {x = (B∙ {ℓ} {B = B} {C = C} b₀ π).1}
-              {y = (B∙ {ℓ} {B = B} {C = C} b₀ π).1} π
-              (s p))
-            p)
-    → (p : ◌≡◌ {ℓ} {A = C} (c₀ {ℓ} {B = B} {C = C} b₀ π) (π b₀))
-    → ◌≡◌ {ℓ} {A = (x : B) × ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)}
-        (a₀ {ℓ} {B = B} {C = C} b₀ π)
-        (b₀, sym {ℓ} {A = C} {x = c₀ {ℓ} {B = B} {C = C} b₀ π} {y = π b₀} p)
-move_point {B = B} {C = C} b₀ π s section p =
-    Σ-PathP {ℓ, ℓ} {A = λ i. (B∙ {ℓ} {B = B} {C = C} b₀ π).0}
-      {B = λ i x. ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)}
-      {x = a₀ {ℓ} {B = B} {C = C} b₀ π}
-      {y = (b₀, sym {ℓ} {A = C} {x = c₀ {ℓ} {B = B} {C = C} b₀ π} {y = π b₀} p)}
-      (
-        s p,
-        λ i j. hcom 0 1 (π b₀) [
-          | j = 0 ↦ k.
-              slide_square {ℓ} C (π (B∙ {ℓ} {B = B} {C = C} b₀ π).1)
-                (π (B∙ {ℓ} {B = B} {C = C} b₀ π).1)
-                (cong {ℓ, ℓ} {A = B} {B = λ x. C} {x = (B∙ {ℓ} {B = B} {C = C} b₀ π).1}
-                  {y = (B∙ {ℓ} {B = B} {C = C} b₀ π).1} π (s p))
-                (π (B∙ {ℓ} {B = B} {C = C} b₀ π).1) p (λ i'. π (B∙ {ℓ} {B = B} {C = C} b₀ π).1)
-                (section p) i k
-          | j = 1 ↦ _. π b₀
-          | i = 0 ↦ _. π b₀
-        ],
-      )

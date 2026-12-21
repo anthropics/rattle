@@ -28,32 +28,3 @@ double (suc n) = suc (suc (double n))
 
 triple : ℕ → ℕ
 triple zero = zero
-triple (suc n) = suc (suc (suc (triple n)))
-
-mod _ {ℓ} (A : Type ℓ) (a : A) where
-  rep : ℕ → A
-  rep zero = a
-  rep (suc n) = rep n
-
-  both : ℕ → D (suc (suc zero))
-  unfolding double triple
-  both zero = mk (double (suc zero))
-  both (suc n) = both n
-
-  abbrev ab : ℕ → D (suc (suc zero))
-  unfolding double
-  ab zero = mk (double (suc zero))
-  ab (suc n) = ab n
-
-top : ℕ → D (suc (suc (suc (suc (suc zero)))))
-unfolding double triple
-top zero = mk (suc (double (suc (suc zero))))
-top (suc n) = helper n
-  where
-    helper : ℕ → D (suc (suc (suc (suc (suc zero)))))
-    helper zero = mk (suc (suc (triple (suc zero))))
-    helper (suc k) = elim k [ zero ↦ mk (suc (suc (triple (suc zero)))) | suc zero ↦ mk (suc (double (suc (suc zero)))) | suc (suc m) ↦ mk (suc (suc (suc (suc (suc zero))))) ]
-
-used : both ℕ zero (suc zero) ≡ mk (suc (suc zero))
-unfolding both
-used = refl

@@ -22,27 +22,3 @@ mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
 
   instance pub small_set_one {κ} : ⦃oneα : One α⦄ → Small {ℓ, κ} (↥ (𝟙 {α = Set α}))
   small_set_one = Small.single _
-
-  instance pub small_neg {κ} :
-      (s : Set α) ⦃inα : InvolutiveNeg α⦄ ⦃smalls : Small {ℓ, κ} (↥ s)⦄ → Small {ℓ, κ} (↥ (- s))
-  small_neg s = subst (λ t. Small (↥ t)) (Set.image-neg-eq-neg {s = s}) (small_image (λ x. - x) s)
-
-  instance pub small_add {κ} :
-      (s t : Set α) ⦃addα : Add α⦄ ⦃smalls : Small {ℓ, κ} (↥ s)⦄ ⦃smallt : Small {ℓ, κ} (↥ t)⦄
-      → Small {ℓ, κ} (↥ (s + t))
-  small_add s t = small_image2 _ s t
-
-  instance pub small_sub {κ} :
-      (s t : Set α) ⦃subα : Sub α⦄ ⦃smalls : Small {ℓ, κ} (↥ s)⦄ ⦃smallt : Small {ℓ, κ} (↥ t)⦄
-      → Small {ℓ, κ} (↥ (s - t))
-  small_sub s t = small_image2 _ s t
-
-  instance pub small_mul {κ} :
-      (s t : Set α) ⦃mulα : Mul α⦄ ⦃smalls : Small {ℓ, κ} (↥ s)⦄ ⦃smallt : Small {ℓ, κ} (↥ t)⦄
-      → Small {ℓ, κ} (↥ (s * t))
-  small_mul s t = small_image2 _ s t
-
-  instance pub small_div {κ} :
-      (s t : Set α) ⦃divα : Div α⦄ ⦃smalls : Small {ℓ, κ} (↥ s)⦄ ⦃smallt : Small {ℓ, κ} (↥ t)⦄
-      → Small {ℓ, κ} (↥ (s / t))
-  small_div s t = small_image2 _ s t

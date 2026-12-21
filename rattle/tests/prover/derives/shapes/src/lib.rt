@@ -35,39 +35,3 @@ pub struct Nested<'a, T> {
 #[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Bounded<T: Ord>(T);
 
-#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Level {
-    High = 7,
-    Low = 1,
-    Middle,
-}
-
-#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Shape<T> {
-    Empty,
-    Pair(u8, T),
-    Other,
-    Named { level: Level, value: isize, is: bool },
-}
-
-#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Only {
-    One(u8, Level),
-}
-
-#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Interval {
-    low: u8,
-    high: u8,
-    ghost is_ordered: { low ≤ high },
-}
-
-#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Alone {
-    Only,
-}
-
-#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Wrapped {
-    Only(u8, bool),
-}

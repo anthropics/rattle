@@ -22,26 +22,3 @@ fn sort_by_pointer(items: &mut [usize], compare: fn(&usize, &usize) -> Ordering)
 }
 
 fn main() {
-    let keys = vec![30u32, 10, 20];
-    let mut places = vec![0usize, 1, 2];
-    places.sort_by_key(|it| keys[*it]);
-    assert!(places == [1, 2, 0]);
-    places.sort_unstable_by(|left, right| keys[*right].cmp(&keys[*left]));
-    assert!(places == [0, 2, 1]);
-    places.select_nth_unstable_by(0, |left, right| keys[*left].cmp(&keys[*right]));
-    assert!(places[0] == 1);
-    sort_all(&mut places, |left, right| (left + 1).cmp(&(right + 1)));
-    assert!(places == [0, 1, 2]);
-    sort_boxed(&mut places, &mut |left, right| right.cmp(left));
-    assert!(places == [2, 1, 0]);
-
-    let mut forward = |left: &usize, right: &usize| left.cmp(right);
-    places.sort_by(&mut forward);
-    assert!(places == [0, 1, 2]);
-    places.sort_by(backward);
-    assert!(places == [2, 1, 0]);
-    places.sort_by_cached_key(|it| keys[*it]);
-    assert!(places == [1, 2, 0]);
-    sort_by_pointer(&mut places, backward);
-    assert!(places == [2, 1, 0]);
-}

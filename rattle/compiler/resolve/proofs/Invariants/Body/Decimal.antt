@@ -18,22 +18,3 @@ body-decimal-fraction = record {
         (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
         λ is_exponent_negative-at. Unit;
 }
-
-abbrev pub body-decimal-impl-Natural-is_below : body-decimal-impl-Natural-is_below-given {0}
-body-decimal-impl-Natural-is_below = record {
-  loop-index = λ now. now.index-iterator.end ≤ now.index-iterator-initial.end;
-}
-
-abbrev pub body-decimal-impl-Natural-multiply_add : body-decimal-impl-Natural-multiply_add-given {0}
-body-decimal-impl-Natural-multiply_add = record { loop-limb = λ now. Unit }
-
-abbrev pub body-decimal-impl-Natural-subtract : body-decimal-impl-Natural-subtract-given {0}
-body-decimal-impl-Natural-subtract = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-self = λ now. Unit;
-}
-
-abbrev pub body-decimal-normalize : body-decimal-normalize-given {0}
-body-decimal-normalize = record { loop-numerator = λ now. Unit; loop-numerator-2 = λ now. Unit }

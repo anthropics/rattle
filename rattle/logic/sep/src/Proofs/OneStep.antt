@@ -23,28 +23,3 @@ abbrev pub IsOneStep : Rvalue → Type 0
 IsOneStep r = cond (may_loop r) ⊥ (Unit {0})
 
 pub as_one_step : (target : Target) (action : Option Action) (r : Rvalue)
-    → IsOneStep r
-    → run_rvalue target r action ≡ run_action action
-as_one_step _ _ (intrinsic (fetch (add _) _ _) _) _ = refl
-as_one_step _ _ (intrinsic (fetch (sub _) _ _) _) _ = refl
-as_one_step _ _ (intrinsic (fetch _ _ _) _) loops = absurd loops
-as_one_step _ _ _ _ = refl
-
-pub as_fetch :
-    (target : Target) (action : Option Action) (order : Ordering) (ty : Ty) (sources : List Operand)
-    (how : BinaryOp)
-    → may_loop (intrinsic (fetch how order ty) sources) ≡ true
-    → run_rvalue target (intrinsic (fetch how order ty) sources) action
-      ≡ run_fetch target how action
-as_fetch _ _ _ _ _ (add _) loops = absurd (cc only loops)
-as_fetch _ _ _ _ _ (sub _) loops = absurd (cc only loops)
-as_fetch _ _ _ _ _ _ _ = refl
-
-pub unless_a_fetch : (P : Rvalue → Type 0)
-    → ((how : BinaryOp) (order : Ordering) (ty : Ty) (sources : List Operand)
-        → ¬ (P (intrinsic (fetch how order ty) sources)))
-    → (r : Rvalue) → P r
-    → IsOneStep r
-unless_a_fetch _ never (intrinsic (fetch how order ty) sources) it =
-    absurd (never how order ty sources it)
-unless_a_fetch _ _ _ _ = tt

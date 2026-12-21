@@ -21,25 +21,3 @@ trait Shape {
 
     fn sides(&self) -> u8;
 }
-
-impl<T: Level> Shape for *const T {
-    type Leaf = T::Leaf;
-
-    fn sides(&self) -> u8 {
-        7
-    }
-}
-
-fn descend<T: Level<Leaf = u8>>(levels: usize) -> u8 {
-    if levels == 0 {
-        let pointer: *const T = core::ptr::null();
-        let shape: &dyn Shape<Leaf = u8> = &pointer;
-        return core::hint::black_box(shape).sides();
-    }
-    descend::<Option<T>>(levels - 1)
-}
-
-/// The limit is 128.
-fn main() -> u8 {
-    descend::<u8>(150)
-}

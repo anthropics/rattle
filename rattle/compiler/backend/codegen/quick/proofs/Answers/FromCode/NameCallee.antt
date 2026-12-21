@@ -14,18 +14,3 @@ from_code-name_callee-name_callee-requires known = rw known.show.ensures.same.1 
       known.show.ensures.serves known.ranges.s-invariant.is_latest known.requires)
 
 pub from_code-name_callee-returns-clause-stays :
-    goal.from_code-name_callee-returns-clause-stays-goal
-from_code-name_callee-returns-clause-stays known =
-    let stays = known.name_callee.ensures.stays in
-    let parts = known.show.ensures.same.1 in
-    record {
-      same_lender = rw parts at stays.same_lender;
-      same_store = rw parts at stays.same_store;
-      at = λ program ready.
-          let stayed = stays.at program (rw parts ready) in
-          record {
-            is_ready = stayed.is_ready;
-            keeps = rw parts at stayed.keeps;
-            owes = rw parts at stayed.owes;
-          };
-    }

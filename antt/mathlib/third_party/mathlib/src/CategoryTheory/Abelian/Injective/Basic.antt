@@ -33,37 +33,3 @@ mod Functor where
   pub from mathlib.Algebra.Homology.ShortComplex.ExactFunctor.Functor use
       PreservesFiniteColimits-of_PreservesHomology
   pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.Functor use PreservesHomology
-
-  pub mod PreservesHomology where
-    pub from mathlib.CategoryTheory.Abelian.Exact.Functor.PreservesHomology use
-        of_preserves_epis-and-kernels
-
--- The preadditive Yoneda functor on `J` preserves homology if `J` is injective.
-instance pub preserves_homology_preadditive_yoneda_obj_of_injective {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (J : C)
-    ⦃hJ : CategoryTheory.Injective 𝒞 J⦄
-    → Functor.PreservesHomology (preadditive_yoneda_obj 𝒞 J)
-preserves_homology_preadditive_yoneda_obj_of_injective J ⦃hJ⦄ =
-    Functor.PreservesHomology.of_preserves_epis-and-kernels _
-      ⦃peL = (CategoryTheory.Injective.Injective-iff_PreservesEpimorphisms-Preadditive-yoneda-obj'
-          J).0
-        hJ⦄
-
--- The preadditive Yoneda functor on `J` preserves colimits if `J` is injective.
-instance pub preserves_finite_colimits_preadditive_yoneda_obj_of_injective {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (J : C)
-    ⦃hP : CategoryTheory.Injective 𝒞 J⦄
-    → PreservesFiniteColimits (preadditive_yoneda_obj 𝒞 J)
-preserves_finite_colimits_preadditive_yoneda_obj_of_injective J =
-    Functor.PreservesFiniteColimits-of_PreservesHomology _
-
-pub mod CategoryTheory where
-  pub mod Injective where
-    -- An object is injective if its preadditive Yoneda functor preserves finite colimits.
-    pub of_PreservesFiniteColimits-preadditive_yoneda_obj {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (J : C)
-        ⦃hP : PreservesFiniteColimits (preadditive_yoneda_obj 𝒞 J)⦄
-        → Injective 𝒞 J
-    of_PreservesFiniteColimits-preadditive_yoneda_obj ⦃𝒞⦄ J =
-        (Injective-iff_PreservesEpimorphisms-Preadditive-yoneda-obj' _).1
-          (Functor.preserves_epimorphisms (preadditive_yoneda_obj 𝒞 J))

@@ -17,22 +17,3 @@ mod _ (base : ℕ) where
 
   pub same_sign : (a : ℤ) → ltb_ℤ a (pos 0) ≡ ltb_ℤ (upper base a) (pos 0)
   same_sign (pos _) = grind_qf only
-  same_sign (negsuc _) = grind_qf only
-
-  mod _ (has_digits : 0 < base) where
-    pub word-lt : (a : ℤ) (index : ℕ) → word base a index < base
-    word-lt a zero = modulo-lt base has_digits a
-    word-lt a (suc index) = word-lt (upper base a) index
-
-    -- `a` is `(up - down) * base + rest`.
-    pub by_parts : (a : ℤ) (rest up down : ℕ)
-        → rest < base
-        → rest + negative_part a + up * base ≡ positive_part a + down * base
-        → (low base a ≡ rest)
-          × (positive_part (upper base a) + down ≡ negative_part (upper base a) + up)
-    by_parts a rest up down is_digit parts =
-        let same : low base a ≡ rest =
-          modulo_of_congruent base has_digits a rest up down parts ∙ mod-eq_of_lt is_digit in
-        (same,
-          eq_of_mul-eq-mul_right base has_digits _ _
-            (omega only (same, parts, floor_div-modulo base has_digits a)))

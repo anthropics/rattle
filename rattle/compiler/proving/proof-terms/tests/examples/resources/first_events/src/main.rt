@@ -17,21 +17,3 @@ fn counts(mut number: u8) -> bool
     always io { length io.old ≡ 0 }
     ensures io { io.new ≡ io.old }
 {
-    'early: {
-        if quiet() {
-            break 'early;
-        }
-        number = 1;
-    }
-    for _ in 0..number {}
-    quiet()
-}
-
-fn main() -> u8
-    always io { length io.old ≡ 0 }
-{
-    if quiet() {
-        quiet();
-    }
-    0
-}

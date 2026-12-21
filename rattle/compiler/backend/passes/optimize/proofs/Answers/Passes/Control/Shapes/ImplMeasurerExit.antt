@@ -20,25 +20,3 @@ passes-control-shapes-impl-Measurer-exit-returns known =
         (rw ((simp known.end-self at (bridge.beside known.args.self.new known.put.ensures.value)).0)
             (record {
               grows = record {
-                targets =
-                    rises_set old index _ _
-                      ((simp known.end-self at
-                        (bridge.beside known.args.self.new known.item-loops.ensures.value)).0)
-                      λ _ _ it. (λ p. grind_qf only (it.0 p), λ p. grind_qf only (it.1 p));
-                locals = refl;
-              };
-              shapes = refl;
-              holds = record {
-                index = index;
-                from_end =
-                    ((simp known.end-self at
-                      (bridge.beside known.args.self.new known.from_end-index.ensures.value)).0)
-                    ∙ sym (length-set old index _);
-                marks =
-                    marks_set old index _ _
-                      ((simp known.end-self at
-                        (bridge.beside known.args.self.new known.item-loops.ensures.value)).0)
-                      _ _ (λ p. grind_qf only p, λ p. grind_qf only p);
-              };
-            }),
-          refl))

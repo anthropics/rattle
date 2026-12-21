@@ -24,29 +24,3 @@ count acc (cons x xs) = w (count (suc acc) xs) (count acc xs) (is_zero x)
   where
     w : ℕ → ℕ → Bool → ℕ
     w a b true = a
-    w a b false = b
-
-c8 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))) 4
-c8 = refl
-
-c12 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))) 6
-c12 = refl
-
-c16 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))) 8
-c16 = refl
-
-c24 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))))))))))) 12
-c24 = refl
-
--- the count begun at a variable
-o8 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))) (suc (suc (suc (suc (a)))))
-o8 a = refl
-
-o12 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))) (suc (suc (suc (suc (suc (suc (a)))))))
-o12 a = refl
-
-o16 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (a)))))))))
-o16 a = refl
-
-o24 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (a)))))))))))))
-o24 a = refl

@@ -23,27 +23,3 @@ pub fn floats(mut a: f64, b: f64) -> f64 {
 
 pub fn sum(a: usize, b: usize) -> usize
     panics_only_if { 2 ^ usize_bits ≤ a + b }
-{
-    a + b
-}
-
-pub fn ratio(a: i8, b: i8) -> i8
-    panics_only_if { (b ≡ pos 0) ⊎ ¬ specs.Fits 8 (specs.quotient a b) }
-{
-    a / b
-}
-
-pub async fn later(a: u32, b: u32) -> u32
-    panics_only_if { b ≡ 0 }
-{
-    a % b
-}
-
-#[never_panics]
-pub fn distance(a: u16, b: u16) -> u16 {
-    if a < b {
-        return 0;
-    }
-    let gap = a - b;
-    gap
-}

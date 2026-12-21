@@ -14,18 +14,3 @@ data Eq (A : Type 0) (a : A) : A → Type 0 where
 
 abbrev plus : ℕ → ℕ → ℕ
 plus zero m = m
-plus (suc n) m = suc (plus n m)
-
-abbrev pk : ℕ → ℕ → ℕ
-pk zero n = suc n
-pk (suc b) n = n
-
-data Q : ℕ → Type 0 where
-  mkq : (a : ℕ) (m : ℕ) → Q m
-
-abbrev f : (n m : ℕ) → Id ℕ (plus n n) m → Q m → ℕ → ℕ
-f n m refl (mkq a m') zero = plus a m'
-f n m refl (mkq a m') (suc j) = let b : ℕ = _ in let r : ℕ = f (pk b n) (plus (pk b n) (pk b n)) refl (mkq zero (plus (pk b n) (pk b n))) j in let e : Eq ℕ b zero = rfl in suc r
-
-abbrev chk : Eq ℕ (f (suc zero) (suc (suc zero)) refl (mkq zero (suc (suc zero))) (suc (suc zero))) (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))
-chk = rfl

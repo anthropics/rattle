@@ -19,23 +19,3 @@ walk-deciding-lookup-orders-is_logged = record {
 
 abbrev pub walk-deciding-lookup-orders-propose_phis :
     goal.walk-deciding-lookup-orders-propose_phis-given {0}
-walk-deciding-lookup-orders-propose_phis = record {
-  loop-w = λ now. Wrote now.args.w.old now.w.old × LookOk now.look.old;
-  loop-w-measure = λ now. 2 ^ 32 - now.from;
-}
-
-abbrev pub walk-deciding-lookup-orders-takes_answer :
-    goal.walk-deciding-lookup-orders-takes_answer-given {0}
-walk-deciding-lookup-orders-takes_answer = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. now.k-end ≡ len_at now.g.now now.block.id;
-}
-
-abbrev pub walk-deciding-lookup-orders-unmarked :
-    goal.walk-deciding-lookup-orders-unmarked-given {0}
-walk-deciding-lookup-orders-unmarked = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. now.k-end ≡ now.insts.len;
-}

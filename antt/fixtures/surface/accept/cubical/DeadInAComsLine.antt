@@ -12,17 +12,3 @@ Path A a b = (j : 𝕀) → A [ j = 0 ↦ a | j = 1 ↦ b ]
 abbrev Fib {ℓ} : (A B : Type ℓ) (f : A → B) (b : B) → Type ℓ
 Fib A B f b = (a : A) × Path B (f a) b
 
-abbrev Contr {ℓ} : (C : Type ℓ) → Type ℓ
-Contr C = (c : C) × ((x : C) → Path C x c)
-
-abbrev Eqv {ℓ} : (A B : Type ℓ) → Type ℓ
-Eqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))
-
-abbrev G : (A : Type 0) (k : 𝕀) → ([ k = 1 ] → A) → Type 0
-G A k u = A
-
-abbrev fine : (A : Type 0) (e : Eqv A A) (k : 𝕀) (v : V k A A e) → V k A A e
-fine A e k v = com 0 1 (i. V k (G A k ([ ])) A e) v [ k = 1 ↦ j. v ]
-
-abbrev dead : (A : Type 0) (e : Eqv A A) (k : 𝕀) (v : V k A A e) → V k A A e
-dead A e k v = com 0 1 (i. V k (G A k (𝕀 𝕀)) A e) v [ k = 1 ↦ j. v ]

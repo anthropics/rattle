@@ -34,39 +34,3 @@ branches-either-add_tests = record {
 
 abbrev pub branches-either-copy_row : goal.branches-either-copy_row-given {0}
 branches-either-copy_row = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Sized now.out.old × (length now.origins.old ≡ BLOCKS);
-}
-
-abbrev pub branches-either-finds_ties : goal.branches-either-finds_ties-given {0}
-branches-either-finds_ties = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-}
-
-abbrev pub branches-either-mark_ends : goal.branches-either-mark_ends-given {0}
-branches-either-mark_ends = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-  loop-b-2 = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-2-at. Unit;
-}
-
-abbrev pub branches-either-search : goal.branches-either-search-given {0}
-branches-either-search = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-}
-
-abbrev pub branches-either-writer : goal.branches-either-writer-given {0}
-branches-either-writer = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}

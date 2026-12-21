@@ -13,17 +13,3 @@ from mathlib.Algebra.Group.TypeTags.Basic use Multiplicative, Multiplicative-mon
 use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
 from mathlib.Base.Codes use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Prelude.Base use ℕ, ◌*◌, ◌^◌, ◌≡◌
-
-pub mod Nat where
-  pub to_add-pow :
-      (a : Multiplicative ℕ) (b : ℕ) → Multiplicative.to_add· (a ^ b) ≡ Multiplicative.to_add· a * b
-  unfolding DFunLike.coe Multiplicative
-  to_add-pow a b = simp mul_comm
-
-  pub of_add-mul : (a b : ℕ) → Multiplicative.of_add· (a * b) ≡ Multiplicative.of_add· a ^ b
-  unfolding DFunLike.coe Multiplicative
-  of_add-mul a b = search to_add-pow
-
--- ── rulesets
-pub ruleset simps = (Nat.of_add-mul)

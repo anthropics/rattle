@@ -13,17 +13,3 @@ abbrev pub data-rings-has_own_parameters : goal.data-rings-has_own_parameters-gi
 data-rings-has_own_parameters = record { loop-argument = λ now. Unit }
 
 abbrev pub data-rings-impl-Ring-a-of : goal.data-rings-impl-Ring-a-of-given {0}
-data-rings-impl-Ring-a-of = record {
-  loop-member =
-      λ now. loops.Counted now.member-iterator-initial now.member-iterator λ member-index. Unit;
-  loop-variant = λ now. Unit;
-}
-
-abbrev pub data-rings-reaching_each_other : goal.data-rings-reaching_each_other-given {0}
-data-rings-reaching_each_other = record {
-  loop-holder = λ now. Unit;
-  loop-held = λ now. Unit;
-  loop-pending = λ now. Unit;
-  loop-holder-in-Some = λ now.
-      loops.Counted now.holder-iterator-initial now.holder-iterator λ holder-in-Some-index. Unit;
-}

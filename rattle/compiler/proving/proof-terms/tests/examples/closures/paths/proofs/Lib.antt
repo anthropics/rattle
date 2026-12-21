@@ -30,35 +30,3 @@ located = record { returns = λ _. refl }
 pub tracked {𝓁} : tracked-needs {𝓁}
 tracked = record { returns = λ known. known.apply.ensures.value.lower }
 
-pub quiet {𝓁} : quiet-needs {𝓁}
-quiet = record { returns = λ _. omega }
-
-pub specified {𝓁} : specified-needs {𝓁}
-specified = record {
-  apply-requires = λ _. record { lower = λ _. omega };
-  returns = λ known. known.apply.ensures.value.lower.1;
-}
-
-pub store {𝓁} : store-needs {𝓁}
-store = record { returns = λ known. known.end-slot }
-
-pub update {𝓁} : (generics : update-Generics {𝓁}) → update-needs {𝓁} generics
-update _ = record {
-  function-requires = λ known. known.requires;
-  returns = λ known. known.function.ensures.value;
-}
-
-pub lent {𝓁} : lent-needs {𝓁}
-lent = record {
-  update-requires = λ _. record { lower = omega };
-  returns = λ known. known.update.ensures.value.lower;
-}
-
-pub at {𝓁} : (generics : at-Generics {𝓁}) → at-needs {𝓁} generics
-at _ = record { function-ends = λ _ ends. ends; function-allowed = λ _ cause. cause }
-
-pub conditional {𝓁} : conditional-needs {𝓁}
-conditional = record {
-  at-ends = λ _ _. record { lower = omega };
-  at-allowed = λ _ cause. record { lower = omega cause.lower };
-}

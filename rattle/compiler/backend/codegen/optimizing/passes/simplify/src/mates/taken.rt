@@ -14,18 +14,3 @@ impl Tables {
         let word = match inst {
             Inst::Zext { src, .. } => src,
             Inst::Bin {
-                op: BinOp::Shr,
-                lhs: Operand::Reg { reg },
-                rhs: Operand::Imm { .. },
-                ..
-            } => reg,
-            _ => return false,
-        };
-        if !is_float(f, word) {
-            return false;
-        }
-        self.set_leaving(reg(word));
-        self.set_mixed(reg(word));
-        true
-    }
-}

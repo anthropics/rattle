@@ -23,28 +23,3 @@ impl Index<u32> for Only {
         }
         &self.value
     }
-}
-
-impl IndexMut<u32> for Only {
-    ghost index_mut_gives = {
-        λ it _ found last after. (found ≡ it.value) × (after.key ≡ it.key) × (after.value ≡ last)
-    };
-
-    fn index_mut(&mut self, key: u32) -> &mut u8
-        total_if { ⊤ }
-        panics_only_if { key ≡ self.old.key → ⊥ }
-    {
-        if key != self.key {
-            abort();
-        }
-        &mut self.value
-    }
-}
-
-pub fn by_its_key() -> u8
-    ensures { result ≡ 42 }
-{
-    let mut only = Only { key: 7, value: 40 };
-    only[7] += 2;
-    only[7]
-}

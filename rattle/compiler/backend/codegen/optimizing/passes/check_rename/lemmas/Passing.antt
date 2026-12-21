@@ -16,20 +16,3 @@ pub record WroteOut (st st' : State) (w : Written) : Type 0 where
   pub stepped : Stepped st st'
   pub tracks : (σ : Names)
       → Frame st
-      → Tracks st σ
-      → Sound st'
-      → Tracks st' (wrote σ (writes w).0 (writes w).1)
-
-pub record HavocPassed (st st' : State) (d : Reg) : Type 0 where
-  pub stepped : Stepped st st'
-  pub before : st'.before.values ≡ st.before.values
-  pub after : st'.after.values ≡ st.after.values
-  pub locals : st'.locals ≡ st.locals
-  pub going : Sound st' → Untouched st d.id
-
-pub record PassedRow (st st' : State) (i : Inst) : Type 0 where
-  pub stepped : Stepped st st'
-  pub before : st'.before.values ≡ st.before.values
-  pub after : st'.after.values ≡ st.after.values
-  pub locals : st'.locals ≡ st.locals
-  pub going : Sound st' → (d : Reg) × (i ≡ Inst.Havoc d) × Untouched st d.id

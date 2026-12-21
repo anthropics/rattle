@@ -6,11 +6,3 @@
 -- for nothing that the user could write out. The failure is what is told, and not "cannot be decided yet" (docs/elaborator/s5 §5.3, "A type's faces do not wait").
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-abbrev f : ℕ → ℕ
-f x = let m : ℕ = _ in let h : ((i j : 𝕀) → ℕ [ i = 0 ↦ m | i = 1 ↦ (let y : F m = x in y) | i = 1 ∧ j = 0 ↦ x | i = 0 ∧ j = 0 ↦ zero ]) → ℕ = λ z. zero in zero

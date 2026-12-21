@@ -18,22 +18,3 @@ from RattleTriples.Rule {𝓁} use
     Answer, Claim, Logic, Operation, entering, everything, once_allowed, operation_rule
 from std.Option use Option, none, some
 
-mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ where
-  pub everything_objective : (w : World) (n : ℕ) → Objective (everything w n)
-  everything_objective w n = both_objective L.objective (state_objective _ _)
-
-  -- ---- Operations
-
-  pub entered : {P : Assertion} (me : ThreadId) (callee : Option Measure) → entering me callee P ⊢ P
-  entered me none = freed me
-  entered me (some _) = itself
-
-  pub allowed_mono : (c : Claim) (o : Operation) (Φ Ψ : Answer o → Assertion)
-      → ((a : Answer o) → Φ a ⊢ Ψ a)
-      → once_allowed c o Φ ⊢ once_allowed c o Ψ
-  allowed_mono c o Φ Ψ e = alone ⨾ allowed_beside c o Φ Ψ emp λ a. first _ ⨾ e a
-
-  pub operation_mono : (c : Claim) (o : Operation) (Φ Ψ : Answer o → Assertion)
-      → ((a : Answer o) → Φ a ⊢ Ψ a)
-      → operation_rule c o Φ ⊢ operation_rule c o Ψ
-  operation_mono c o Φ Ψ e = alone ⨾ operation_beside c o Φ Ψ emp λ a. first _ ⨾ e a

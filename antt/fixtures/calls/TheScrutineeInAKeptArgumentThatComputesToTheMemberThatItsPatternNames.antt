@@ -9,13 +9,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data L : Type 0 where
-  lnil : L
-  lcons : ℕ → L → L
-
-abbrev K1 : ℕ → ℕ → ℕ
-K1 a b = a
-
-abbrev g : (n m : ℕ) → Id ℕ n m → L → ℕ
-g n m refl lnil = n
-g n m refl (lcons x xs) = elim x [ zero ↦ g n (K1 n x) refl xs | suc j ↦ zero ]

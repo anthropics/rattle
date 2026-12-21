@@ -30,34 +30,3 @@ pub mod Groupoid where
       λ h. dec (
         in_all₂ λ c d. enc {P = Subsingleton (c ⟶⟨ groC.to_category ⟩ d)} (
           Subsingleton.intro λ f g. in_eq (
-            f
-            ≡⟨ rw (inv-eq-inv, IsIso.inv-hom-id, Category.comp-id) ⟩ f ≫ Groupoid-inv g ≫ g
-            ≡⟨ (λ i.
-                f
-                ≫ of_true {P = Groupoid-inv g ≫ g ≡ Groupoid-inv f ≫ g}
-                    (simp (inv-eq-inv, IsIso.inv-hom-id, eq_iff_true_of_Subsingletonᵖ)) i) ⟩
-              f ≫ Groupoid-inv f ≫ g
-            ≡⟨ rw (inv-eq-inv, IsIso.hom-inv-id_assoc) ⟩ g ∎))))
-
-  unfoldable pub IsTotallyDisconnectedᵖ {ℓ κ} : {C : Type ℓ} (groC : Groupoid {ℓ, κ} C) → Ω
-  IsTotallyDisconnectedᵖ {C} groC = code_of ((c d : C) → (c ⟶⟨ groC.to_category ⟩ d) → c ≡ d)
-
-  -- A subgroupoid is totally disconnected if it only has loops.
-  abbrev pub IsTotallyDisconnected {ℓ κ} : {C : Type ℓ} (groC : Groupoid {ℓ, κ} C) → Type 0
-  IsTotallyDisconnected groC = El (IsTotallyDisconnectedᵖ groC)
-
-  pub mod IsTotallyDisconnected where
-    pub fold {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {groC : Groupoid {ℓ, κ} C}
-        (h : (c d : C) → (c ⟶⟨ groC.to_category ⟩ d) → c ≡ d)
-        → IsTotallyDisconnected groC
-    unfolding IsTotallyDisconnectedᵖ
-    fold h = enc h
-
-    pub «unfold» {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {groC : Groupoid {ℓ, κ} C} (h : IsTotallyDisconnected groC)
-        (c d : C)
-        → (c ⟶⟨ groC.to_category ⟩ d)
-        → c ≡ d
-    unfolding IsTotallyDisconnectedᵖ
-    «unfold» h = dec h

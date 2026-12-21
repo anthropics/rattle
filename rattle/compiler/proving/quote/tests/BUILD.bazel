@@ -21,25 +21,3 @@ rattle_binary(
     ],
 )
 
-rattle_binary(
-    name = "names.proved",
-    tags = ["manual"],
-    cc_deps = [],
-    const_eval = True,
-    axioms = ["antt"],
-    logic = "//compiler:front_logic",
-    threads = 4,
-    deps = [
-        "//compiler/antt",
-        "//compiler/base",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/mir",
-        "//compiler/proving/quote",
-        "//library/std",
-    ],
-)
-
-logic_test(
-    name = "names_test",
-    program = ":names",
-)

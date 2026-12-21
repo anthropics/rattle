@@ -26,30 +26,3 @@ holding it rewriter out = record {
   out = record it.out { old = out };
 }
 
-pub walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-resume-close-requires :
-    ⦃hidden-0 : body-BodyBuf-read-Hidden⦄ ⦃hidden-1 : buffers-ArmBuf-read-Hidden⦄
-    → goal.walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-resume-close-requires-goal
-walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-resume-close-requires generics known =
-    search bounds
-
-pub walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-resume-returns :
-    ⦃hidden-0 : body-BodyBuf-read-Hidden⦄ ⦃hidden-1 : buffers-ArmBuf-read-Hidden⦄
-    → goal.walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-resume-returns-goal
-walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-resume-returns generics known = record {
-  goes =
-      let it = steps (record {
-        rewriting = generics.R-Rewriter.rewriting;
-        table = generics.R-Rewriter.table;
-        scoping = generics.R-Rewriter.scoping;
-        exits = generics.R-Rewriter.exits;
-        reading = generics.R-Rewriter.reading;
-        typing = generics.R-Rewriter.typing;
-      }) in
-      let now = known.args.self.old in
-      rw (ended_at known.args.self known.end-self) (
-        goes_on_borrowed view names (lifted it) known.args.frame now tt
-          (holding now now.rewriter.old known.borrow-close.new) known.close.result refl
-          (goes_on_lifted it known.args.frame (view now) tt
-            (now.rewriter.old, known.borrow-close.new) _ known.close.ensures.value));
-  shrinks = grind_qf;
-}

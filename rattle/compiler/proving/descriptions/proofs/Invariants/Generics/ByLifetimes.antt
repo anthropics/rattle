@@ -17,22 +17,3 @@ generics-by_lifetimes-impl-Generics-a-ask_tables = record {
 abbrev pub generics-by_lifetimes-impl-Generics-a-assume_family_bounds :
     goal.generics-by_lifetimes-impl-Generics-a-assume_family_bounds-given {0}
 generics-by_lifetimes-impl-Generics-a-assume_family_bounds = record {
-  loop-declared = λ now. ArePlain now.jobs;
-  loop-part = λ now. ArePlain now.jobs;
-}
-
-abbrev pub generics-by_lifetimes-impl-Generics-a-end_passing_over :
-    goal.generics-by_lifetimes-impl-Generics-a-end_passing_over-given {0}
-generics-by_lifetimes-impl-Generics-a-end_passing_over = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Grows now.args.self.old now.self.old;
-}
-
-abbrev pub generics-by_lifetimes-lifetimes_taken :
-    goal.generics-by_lifetimes-lifetimes_taken-given {0}
-generics-by_lifetimes-lifetimes_taken = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

@@ -10,15 +10,3 @@ from std.List use [], ◌∷◌
 
 abbrev pub format : Format Of-Entry
 format = do
-  head ← format_of_Head
-  children_start ← compact w32
-  children_end ← compact w32
-  lifetimes_start ← compact w32
-  lifetimes_end ← compact w32
-  return (record {
-    head = head;
-    children_start = children_start;
-    children_end = children_end;
-    lifetimes_start = lifetimes_start;
-    lifetimes_end = lifetimes_end;
-  })

@@ -21,26 +21,3 @@ mod _ (it : Run) (scope : Scope) where
   IsScratch address = (base it + scope.depth ≤ address) × (address < base it + it.call.scene.area)
 
   -- Code may change temporaries, scratch bytes, and what passes these tests.
-  pub record Changes (register_may : ℕ → Bool) (AddressMay : ℕ → Type 0) (regs : Regs)
-      (bytes : Bytes) (new_regs : Regs) (new : Bytes) : Type 0 where
-    pub registers : (register : ℕ)
-        → (it.plan.is_pinned register ≡ true)
-          ⊎ ((local : Local) × (uses (it.plan.home local) register ≡ true))
-        → register_may register ≡ false
-        → new_regs register ≡ regs register
-    pub memory : (address : ℕ)
-        → (new address ≡ bytes address)
-          ⊎ ((IsScratch address ⊎ AddressMay address) × (new address < 256))
-
-mod _ (it : Run) where
-  abbrev pub AreAlike : (seen new : Bytes) → Type 0
-  AreAlike seen new =
-      (address : ℕ) → is_spill it.call.frame address ≡ false → new address ≡ seen address
-
-  abbrev pub IgnoresSpills : Facts → Type 0
-  IgnoresSpills Then =
-      (regs : Regs) (seen new : Bytes)
-      → AreBytes new
-      → AreAlike seen new
-      → Then regs seen
-      → Then regs new

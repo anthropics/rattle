@@ -28,32 +28,3 @@ pub(crate) fn toward(stop: Stop, text: &[u8], start: usize) -> usize
         let len = run_len(stop, text, end);
         if len < 32 {
             return end + len;
-        }
-        end += 32;
-    }
-    end
-}
-
-/// How many of the 32 bytes at `start` come before a stop.
-#[inline(always)]
-fn run_len(stop: Stop, text: &[u8], start: usize) -> usize
-    requires { start + 32 ≤ length text.now }
-    ensures {
-        result ≡ prefix_len (λ byte. not (stops_at stop byte)) (take 32 (drop start text.now))
-    }
-{
-    let bytes = u8x32::from_slice(&text[start..]);
-    let stops = match stop {
-        Stop::Delimiter => {
-            let braces = bytes.simd_eq(u8x32::splat(b'{')) | bytes.simd_eq(u8x32::splat(b'}'));
-            let quotes = bytes.simd_eq(u8x32::splat(b'"')) | bytes.simd_eq(u8x32::splat(b'\''));
-            let others = bytes.simd_eq(u8x32::splat(b'/')) | bytes.simd_eq(u8x32::splat(b'#'));
-            braces | quotes | others
-        }
-        Stop::Unusual => {
-            let controls = bytes.simd_lt(u8x32::splat(b' ')) & bytes.simd_ne(u8x32::splat(b'\n'));
-            controls | u8x32::splat(b'~').simd_lt(bytes)
-        }
-    };
-    stops.first_set().unwrap_or(32)
-}

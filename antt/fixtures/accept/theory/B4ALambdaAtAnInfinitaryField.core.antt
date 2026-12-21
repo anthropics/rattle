@@ -7,12 +7,3 @@
 
 data Two : Type 0 where
   a : Two
-  b : Two
-
-data W : Type 0 where
-  leaf : W
-  node : (Two → W) → W
-  cell : (k : Two → W) → (i : 𝕀) → W [i = 0 ↦ node (λ v. k v)]
-
-row : (k : Two → W) → Path W (cell k 0) (node k)
-row = λ k. ⟨_⟩ node k

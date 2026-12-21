@@ -19,24 +19,3 @@ abbrev cong_∙∙_filler-rev {ℓ ℓ'} :
       | j = 1 ↦ rev {A = B} (λ k'. f (p k')) k
       | k = 0 ↦ f x
       | k = 1 ↦ f w
-    ]
-cong_∙∙_filler-rev {A = A} {B = B'} {w = w} {x = x} f p = λ k j. hcom 0 1 (f w) [
-  | j = 0 ↦ a. f (rev_f {A = A} (λ k'. p k') k a)
-  | j = 1 ↦ a. rev_f {A = B'} (λ k'. f (p k')) k a
-  | k = 0 ↦ a. f (p a)
-  | k = 1 ↦ _. f w
-]
-
-abbrev pub cong_∙∙_filler {ℓ ℓ'} :
-    {A : Type ℓ}
-    → {B : Type ℓ'} → {x : A} → {y : A} → {z : A} → {w : A} → (f : A → B)
-    → (p : ◌≡◌ {ℓ} {A = A} w x) → (q : ◌≡◌ {ℓ} {A = A} x y) → (r : ◌≡◌ {ℓ} {A = A} y z) → (i : 𝕀)
-    → (i' : 𝕀) → (i'' : 𝕀) → B
-cong_∙∙_filler {A = A} {B = B'} {x = x} {y = y} {z = z} {w = w} f p q r k j i = hcom 0 k (f (q i)) [
-  | j = 1 ↦ k'.
-      double_comp_path_filler {ℓ'} {A = B'} {x = f w} {y = f x} {z = f y} {w = f z} (λ i'. f (p i'))
-        (λ i'. f (q i')) (λ i'. f (r i')) k' i
-  | j = 0 ↦ k'. f (double_comp_path_filler {ℓ} {A = A} {x = w} {y = x} {z = y} {w = z} p q r k' i)
-  | i = 0 ↦ k'. cong_∙∙_filler-rev {ℓ, ℓ'} {A = A} {B = B'} {w = w} {x = x} f p k' j
-  | i = 1 ↦ k'. f (r k')
-]

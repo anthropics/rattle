@@ -16,21 +16,3 @@ pub(super) fn leaf(context: &Context<'_>, statement: &Statement<'_>) -> bool {
 }
 
 fn assign(context: &Context<'_>, rvalue: &Rvalue<'_>) -> bool {
-    match rvalue {
-        Rvalue::Extract(whole, variant, index) => extract(context, *whole, *variant, *index),
-        Rvalue::Load(place) => places::is_located(context, place),
-        Rvalue::Intrinsic(intrinsic, operands) => intrinsics::open(intrinsic, operands.len()),
-        _ => true,
-    }
-}
-
-/// A closed value's field is addressed from the start of the area.
-fn extract(context: &Context<'_>, whole: Operand, variant: u32, index: u32) -> bool {
-    if context.shape_of(whole).is_none() {
-        return true;
-    }
-    match rvalues::offset_in(context, whole, variant, index) {
-        Some(offset) => offset <= i32::MAX as u64,
-        None => false,
-    }
-}

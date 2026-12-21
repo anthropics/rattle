@@ -22,26 +22,3 @@ targets-link_targets-loop-index-preserved known =
       starts = omega;
       stays = grind_qf;
       holds =
-          let (before, _, valid) = index-holds in
-          let edge = known.edge-edge.result in
-          let targets = known.loop-index.g-targets in
-          let edges = known.args.g.old.edges in
-          let listed =
-            in_at edges known.loop-index.index
-              (found edges known.loop-index.index known.edge-edge.ensures.found) in
-          let sets = known.put.ensures.items in
-          (record {
-            is = λ _ _. refl;
-            same_edges = refl;
-            same_length = rw sets (length-set targets edge.callee edge.target ∙ before.same_length);
-            each = λ id aim is.
-                elim (same_or_set targets edge.callee id edge.target (rw sets at is)) [
-                  | inl (here, same) ↦ inr (edge, listed, sym here, same)
-                  | inr (_, was) ↦ before.each id aim was
-                ];
-          },
-            refl,
-            graphs.with_targets (record known.args.g.old { targets = targets }) known.borrow-put.new
-              valid (rw sets (length-set targets _ _ ∙ valid.has_targets))
-              (rw sets (each_set _ _ valid.targeted _ _ known.edge-edge.ensures.ends.1)));
-    })

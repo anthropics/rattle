@@ -34,38 +34,3 @@ k-back {A = A} {B = B} {C = C} n f' g' iscon P h a m =
       [
         | m = 0 ↦ _. fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h a
         | m = 1 ↦ i'.
-            coe 0 i'
-              (k'. Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (
-                P (
-                  rev {A = Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g'}
-                    (λ k''. PushoutBase.push a k'') k')))
-              (h (g' a))
-      ]
-
-abbrev pub k {ℓ ℓ' ℓ'' ℓ₁} :
-    {A : Type ℓ}
-    → {B : Type ℓ'} → {C : Type ℓ''} → (n : HLevel) → (f' : C → A) → (g' : C → B)
-    → (iscon : IsConnectedFun {ℓ'', ℓ} n {A = C} {B = A} f')
-    → (P : Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g' → TypeOfHLevel {ℓ₁} n)
-    → (h : (b : B) → Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P (PushoutBase.inr b)))
-    → (d' : Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g')
-    → Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P d')
-k {A = A} {B = B} {C = C} n f' g' iscon P h (PushoutBase.inl x) =
-    ((elim-IsEquiv-precompose {ℓ'', ℓ, ℓ₁} {A = C} {B = A} f' n
-          (Q {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h) iscon).equiv_proof
-        (fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h)).0.0
-      x
-k {A = A} {B = B} {C = C} n f' g' iscon P h (PushoutBase.inr x) = h x
-k {A = A} {B = B} {C = C} n f' g' iscon P h (PushoutBase.push a i) =
-    hcom 0 1 (k-back {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h a i) [
-      | i = 0 ↦ k'.
-          rev {A = Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P (PushoutBase.inl (f' a)))}
-            (λ k''.
-              ((elim-IsEquiv-precompose {ℓ'', ℓ, ℓ₁} {A = C} {B = A} f' n
-                    (Q {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h)
-                    iscon).equiv_proof
-                  (fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h)).0.1
-                k'' a)
-            k'
-      | i = 1 ↦ _. h (g' a)
-    ]

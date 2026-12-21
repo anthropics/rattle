@@ -26,31 +26,3 @@ pub mod Functor where
         flip, of_nat_iso
 
 pub mod Functor where
-  pub mod PushoutObjObj where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-        ⦃braC : BraidedCategory 𝒞⦄ {X₁ Y₁ X₂ Y₂ : C} {f₁ : X₁ ⟶⟨ 𝒞 ⟩ Y₁} {f₂ : X₂ ⟶⟨ 𝒞 ⟩ Y₂}
-        (sq : PushoutObjObj (MonoidalCategory.curried_tensor 𝒞) f₁ f₂) where
-      -- In a braided monoidal category, from a `Functor.PushoutObjObj` structure for the bifunctor
-      -- `MonoidalCategory.curried_tensor` and two morphisms `f₁` and `f₂`, one may obtain a similar
-      -- structure for `f₂` and `f₁`.
-      abbrev pub flip_tensor : PushoutObjObj (MonoidalCategory.curried_tensor 𝒞) f₂ f₁
-      flip_tensor = of_nat_iso (flip sq) (Iso.symm (BraidedCategory.curried_braiding_nat_iso 𝒞))
-
-      pub flip_tensor-pt : flip_tensor.pt ≡ sq.pt
-      flip_tensor-pt = refl
-
-      pub flip_tensor-inr : flip_tensor.inr ≡ (β_ braC X₂ Y₁).hom ≫ sq.inl
-      unfolding BraidedCategory.curried_braiding_nat_iso
-      flip_tensor-inr = refl
-
-      pub flip_tensor-inl : flip_tensor.inl ≡ (β_ braC Y₂ X₁).hom ≫ sq.inr
-      unfolding BraidedCategory.curried_braiding_nat_iso
-      flip_tensor-inl = refl
-
-      pub flip_tensor-ι : flip_tensor.ι ≡ sq.ι ≫ (β_ braC Y₂ Y₁).inv
-      unfolding BraidedCategory.curried_braiding_nat_iso
-      flip_tensor-ι = refl
-
--- ── rulesets
-pub ruleset simps = (Functor.PushoutObjObj.flip_tensor-inr, Functor.PushoutObjObj.flip_tensor-inl,
-    Functor.PushoutObjObj.flip_tensor-ι)

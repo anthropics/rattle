@@ -10,14 +10,3 @@
 -- After mathlib 51e6992e; each part names its file.
 from std.Path use ◌≡◌
 
--- ──── Mathlib/Logic/ExistsUnique.lean
-
--- ExistsUnique.lean:22  def ExistsUnique (p : α → Prop) := ∃ x, p x ∧ ∀ y, p y → y = x
-abbrev pub ExistsUnique {ℓ ℓ'} : {A : Type ℓ} → (A → Type ℓ') → Type (ℓ ⊔ ℓ')
-ExistsUnique {A} P = (x : A) × P x × ((y : A) → P y → y ≡ x)
-
--- ──── Mathlib/Logic/IsEmpty/Defs.lean
-
--- IsEmpty/Defs.lean:27  class IsEmpty (α : Sort u) : Prop where protected false : α → False
-abbrev pub IsEmpty {ℓ} : Type ℓ → Type ℓ
-IsEmpty α = ¬ α

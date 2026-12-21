@@ -30,34 +30,3 @@ fn steps(keys: u64, count: u64) {
                 Entry::Vacant(entry) => assert_eq!(tree.insert(key, *entry.insert(step)), None),
             },
             85 => map.shrink_to_fit(),
-            86 => map.reserve(key as usize),
-            _ => assert_eq!(map.get(&key).copied(), tree.get(&key).copied()),
-        }
-        assert!(map.len() == tree.len() && map.len() <= map.capacity());
-    }
-
-    map.retain(|key, _| *key % 3 != 0);
-    let lent: Vec<u64> = map.values().copied().collect();
-    let changed: Vec<u64> = map.values_mut().map(|value| *value).collect();
-    let owned: Vec<u64> = map.into_values().collect();
-    println!("{} {} {}", lent == changed && lent == owned, lent.len(), lent.iter().sum::<u64>());
-}
-
-fn main() {
-    steps(9, 100);
-    steps(60, 300);
-
-    // Removed slots are reused, so this doesn't grow.
-    let mut window: HashSet<u64> = HashSet::new();
-    for key in 0..300 {
-        window.insert(key + 13);
-        window.remove(&key);
-    }
-    println!("{} {}", window.len(), window.capacity() <= 56);
-
-    let mut roomy: HashSet<u64> = HashSet::with_capacity(28);
-    let capacity = roomy.capacity();
-    roomy.extend(0..28);
-    roomy.clear();
-    println!("{} {}", roomy.capacity() == capacity, roomy.contains(&3));
-}

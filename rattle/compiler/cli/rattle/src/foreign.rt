@@ -16,21 +16,3 @@ pub fn check_ids(unit: &Unit, foreign: &[Name]) -> Result<(), String> {
     }
 
     let mut ids = HashSet::new();
-    'functions: for function in unit.functions() {
-        ids.insert(function.id());
-    }
-    'declarations: for declaration in unit.declarations() {
-        ids.insert(declaration.id());
-    }
-
-    'names: for name in foreign {
-        let id = object::foreign_id(name.as_str());
-        if ids.contains(&id) {
-            return Err(format!(
-                "error: {}",
-                messages::build_error(&BuildError::SameId(id), "main")
-            ));
-        }
-    }
-    Ok(())
-}

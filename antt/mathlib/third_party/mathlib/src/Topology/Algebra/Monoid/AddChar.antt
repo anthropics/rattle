@@ -18,22 +18,3 @@ from mathlib.Prelude.Base use Coded, fun_ext, in_eq, out_eq, 𝟙, ◌≡◌, �
 from mathlib.Prelude.Topology use Continuous, DenseRange, T2Space, TopologicalSpace
 pub mod DenseRange where
   pub from mathlib.Topology.DenseEmbedding.DenseRange use equalizer
-
-pub mod DenseRange where
-  pub AddChar-eq_of_eval-one-eq {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃tA : TopologicalSpace A⦄
-      ⦃mA : AddMonoidWithOne A⦄ ⦃mM : Monoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃t2M : T2Space M⦄
-      (hdr : DenseRange (ℕ↑ {R = A})) {κ₁ κ₂ : AddChar A M} (hκ₁ : Continuous ⟦ κ₁ ⟧)
-      (hκ₂ : Continuous ⟦ κ₂ ⟧) (h : ⟦ κ₁ ⟧ 𝟙 ≡ ⟦ κ₂ ⟧ 𝟙)
-      → κ₁ ≡ κ₂
-  unfolding Injectiveᵖ
-  AddChar-eq_of_eval-one-eq hdr {κ₁} {κ₂} hκ₁ hκ₂ h =
-      let hi : Injective DFunLike.coe = DFunLike.coe-Injective in
-      out_eq (
-        hi
-        ⬝ κ₁
-        ⬝ κ₂
-        ⬝ in_eq (
-            equalizer hdr hκ₁ hκ₂ (
-              fun_ext λ n. rw (← nsmul-one n, AddChar.map-nsmul-eq-pow κ₁ n 𝟙,
-                AddChar.map-nsmul-eq-pow κ₂ n 𝟙, h))))

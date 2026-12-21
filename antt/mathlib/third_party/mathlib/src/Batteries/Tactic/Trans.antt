@@ -4,9 +4,3 @@
 -- Modified by Anthropic, 2026-12-13
 
 from mathlib.Core.Prelude use Trans, Trans-trans
-
-pub mod Trans where
-  -- Compose using transitivity, homogeneous case.
-  unfoldable pub simple {ℓ κ} :
-      {α : Type ℓ} {r : α → α → Type κ} ⦃transr : Trans r r r⦄ {a b c : α} → r a b → r b c → r a c
-  simple ⦃transr⦄ {a} {b} {c} d x = Trans-trans ⦃i = transr⦄ {a = a} {b = b} {c = c} d x

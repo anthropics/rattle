@@ -3,8 +3,3 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- The two parameters are equal once the identity function is applied.
 
-record R (A : Type 0) : Type 0 where
-  f : A
-
-ok : (A : Type 0) → R A → R ((the (Type 0 → Type 0) (λ X. X)) A)
-ok = λ A r. r

@@ -31,35 +31,3 @@ impl Random {
         letters
     }
 
-    fn text(&mut self, needle: &[char]) -> String {
-        let mut text = String::new();
-        for _ in 0..self.below(8) {
-            let (front, back) = needle.split_at(self.below(needle.len() + 1));
-            for letter in [front, back, needle, front, back][self.below(5)] {
-                text.push(*letter);
-            }
-            if self.below(3) == 0 {
-                text.push(self.letter());
-            }
-        }
-        text
-    }
-}
-
-fn main() {
-    let (mut random, mut digest, mut hits) = (Random(1), 0u64, 0);
-    for _ in 0..60 {
-        let letters = random.needle();
-        let (text, needle) = (random.text(&letters), letters.iter().copied().collect::<String>());
-        let (first, last) = (text.find(&needle), text.rfind(needle.as_str()));
-        let counts = (text.split(&needle.as_str()).count(), text.rsplit(&needle).count());
-        for number in [first.unwrap_or(999), last.unwrap_or(999), counts.0, counts.1] {
-            digest = digest.wrapping_mul(1_000_003).wrapping_add(number as u64);
-        }
-        hits += first.is_some() as u32;
-    }
-    println!("{hits} {digest}");
-
-    println!("{:?} {:?}", "aé=>ü=>".split_once("=>"), "aé=>ü=>".rsplit_once("ü="));
-    println!("{:?} {:?} {:?}", "é".split("").collect::<Vec<_>>(), "ab".rfind(""), "".find("a"));
-}

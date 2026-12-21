@@ -23,27 +23,3 @@ fn kept_beside(other: Object) -> String {
 }
 
 #[test]
-fn a_function_that_is_only_called_loses_them() {
-    let caller = object_of(vec![calls("main", function("f"))]);
-    assert_eq!(kept_beside(caller), "f main |");
-}
-
-#[test]
-fn naming_any_of_them_keeps_all() {
-    let all = [Symbol::Recipe, Symbol::Thunk, Symbol::Descriptors].map(|kind| kind(id("f")));
-    for symbol in all {
-        let whole = "recipe thunk f descriptor";
-        let by_code = object_of(vec![calls("main", symbol)]);
-        assert_eq!(kept_beside(by_code), format!("{whole} main |"));
-        let by_pointer = object_of(vec![points_to("it", symbol)]);
-        assert_eq!(kept_beside(by_pointer), format!("{whole} it |"));
-        let by_import = Object::new(Vec::new(), vec![declare(symbol, "import")]);
-        assert_eq!(kept_beside(by_import), format!("{whole} | import"));
-    }
-}
-
-#[test]
-fn an_item_with_no_descriptor_keeps_its_recipe() {
-    let holder = object_of(vec![code(Symbol::Recipe(id("g")), "other", None)]);
-    assert_eq!(kept_beside(holder), "f other |");
-}

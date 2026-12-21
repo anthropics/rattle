@@ -32,36 +32,3 @@ pub mod String where
   unfoldable pub from mathlib.Data.String.Defs.String use IsPrefixᵖ, IsSuffixᵖ, leftpad, replicate
 
 pub mod String where
-  pub congr_append : (a b : String) → a ++ b ≡ of_list (to_list a ++ to_list b)
-  congr_append a b = grind only (of_list-append, of_list-to_list, of_list-to_list)
-
-  pub length-replicate : (n : ℕ) (c : Char) → length (replicate n c) ≡ n
-  unfolding replicate
-  length-replicate n c = rw (← length-to_list, to_list-of_list, List.length-replicate)
-
-  pub length-eq-List-length : (l : List Char) → length (of_list l) ≡ List.length l
-  length-eq-List-length l = length-of_list
-
-  -- The length of the String returned by `String.leftpad n c s` is equal to the larger of `n` and
-  -- `String.length s`
-  pub length-leftpad : (n : ℕ) (c : Char) (s : String) → length (leftpad n c s) ≡ max n (length s)
-  unfolding List.leftpad leftpad
-  length-leftpad n c s =
-      simp (of_list-append, of_list-to_list, length-append, length-of_list, List.length-replicate,
-          length-to_list, Nat.sub-add-eq-max)
-        refl
-
-  pub leftpad-prefix :
-      (n : ℕ) (c : Char) (s : String) → IsPrefix (replicate (n - length s) c) (leftpad n c s)
-  unfolding List.leftpad IsPrefixᵖ leftpad replicate
-  leftpad-prefix n c s =
-      List.IsPrefix.fold (∣ (to_list s, simp (to_list-of_list, length-to_list) refl) ∣₁)
-
-  pub leftpad-suffix : (n : ℕ) (c : Char) (s : String) → IsSuffix s (leftpad n c s)
-  unfolding List.leftpad IsSuffixᵖ leftpad
-  leftpad-suffix n c s =
-      List.IsSuffix.fold
-        (∣ (List.replicate (n - List.length (to_list s)) c, simp to_list-of_list refl) ∣₁)
-
--- ── rulesets
-pub ruleset simps = (String.length-leftpad, String.length-replicate)

@@ -17,21 +17,3 @@ abbrev K : ℕ → Type 1
 K n = Type 0
 
 abbrev cst : {X : Type 0} → X → ℕ → ℕ
-cst x y = y
-
-mutual
-  data NodeH (A : Type 0) : Type 0 where
-    lf : A → NodeH A
-  data ChainH (A : Type 0) : Type 0 where
-    cc : NodeH A → ChainH A
-    lk : (k : A) (i : 𝕀) → ChainH A [ i = 0 ↦ cc (lf k) | i = 1 ↦ cc (lf k) ]
-
-abbrev mutual
-  fb : (m : ℕ) → (A : K m) → ChainH A → ℕ → ℕ
-  fb m A (cc x) y = fa m A x y
-  fb m A (lk k i) y = cst k (add y y)
-  fa : (m : ℕ) → (A : K m) → NodeH A → ℕ → ℕ
-  fa m A (lf k) y = cst k (add y y)
-
-abbrev test : ℕ
-test = add (fb (suc zero) ℕ (lk (suc zero) 0) (suc zero)) (fb (suc zero) ℕ (cc (lf zero)) (suc (suc zero)))

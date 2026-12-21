@@ -7,12 +7,3 @@ load("//tests:defs.bzl", "program_test")
     program_test(
         name = source.split(".")[0],
         srcs = [source],
-        interpret = False,
-        root = source,
-        deps = ["//library/std"],
-    )
-    for source in [
-        "long_array.rs",
-        "long_lawful_array.rt",
-    ]
-]

@@ -9,13 +9,3 @@ use Rattle.typeck.crate.given {𝓁} as goal
 from Rattle.typeck.specs.Ids use Grows, HasStatement
 from RattleLemmas.Quantifiers use All
 
-abbrev pub checker-closures-futures-impl-Checker-src-take_arguments :
-    goal.checker-closures-futures-impl-Checker-src-take_arguments-given {0}
-checker-closures-futures-impl-Checker-src-take_arguments = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.self-initial.old.cx now.self.old.cx
-          × All (HasStatement now.self.old.cx) now.statements;
-}

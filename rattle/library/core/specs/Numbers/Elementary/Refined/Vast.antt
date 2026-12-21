@@ -22,27 +22,3 @@ IsExact base s exponent value = power base s exponent -ℝ R.rat (place value) �
 
 pub record Gap : Type 0 where
   pub over : ℕ
-  pub under : ℕ
-  pub value : ℕ
-  pub p : ℕ
-  pub q : ℕ
-
-abbrev pub left : Gap → ℕ
-left it = units it.over ^ it.p *ℕ units 0x7fe0000000000000 ^ it.q
-
-abbrev pub right : Gap → ℕ
-right it = units it.under ^ it.p *ℕ units it.value ^ it.q
-
-abbrev pub IsInRange : Gap → Type 0
-IsInRange it =
-    (IsPositive it.over × IsPositive it.under × IsPositive it.value)
-    × ((0 <ℕ it.p) × (it.p ≤ℕ 2 ^ 64) × (0 <ℕ it.q) × (it.q ≤ℕ 2 ^ 116))
-    × ((it.over ≡ 0x7fe0000000000000) ⊎ (it.under ≡ 0x7fe0000000000000))
-
-pub record IsGapOf (base : ℕ) (is_negative : Bool) (exponent value : ℕ) (it : Gap) : Type 0 where
-  pub range : IsInRange it
-  pub ratio : IsRatio exponent it.p it.q
-  pub marks :
-      (it.over ≡ cond is_negative 0x7fe0000000000000 base)
-      × (it.under ≡ cond is_negative base 0x7fe0000000000000)
-      × (it.value ≡ value)

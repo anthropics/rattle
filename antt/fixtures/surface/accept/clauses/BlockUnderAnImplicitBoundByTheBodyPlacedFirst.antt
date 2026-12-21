@@ -23,28 +23,3 @@ data Vec (A : Type 0) : ℕ → Type 0 where
   vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
 data EqN : ℕ → ℕ → Type 0 where
-  rfn : {b : ℕ} → EqN b b
-
-abbrev K : (A : Type 0) → ℕ → Type 0
-K A n = A
-
-abbrev f : (b : ℕ) → (a : ℕ) → (v : K ℕ a) → EqN a (suc b) → {k : ℕ} → Vec ℕ k → ℕ
-f b a v rfn = λ {k}. λ w. go true
-  where
-    go : Bool → ℕ
-    go true = v
-    go false = b
-
-abbrev g : (b : ℕ) → (a : ℕ) → (v : K ℕ a) → EqN a (suc b) → {k : ℕ} → Vec ℕ k → ℕ
-g b a v rfn = λ {k} w. elim w as (λ _ _. ℕ) [ vnil ↦ go true | vcons y ys ↦ go false ]
-  where
-    go : Bool → ℕ
-    go true = v
-    go false = b
-
-abbrev «use» : ℕ × ℕ × ℕ
-«use» =
-  ( f zero (suc zero) (suc (suc zero)) rfn vnil
-  , g zero (suc zero) (suc (suc zero)) rfn vnil
-  , g zero (suc zero) (suc (suc zero)) rfn (vcons zero vnil)
-  )

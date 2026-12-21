@@ -23,28 +23,3 @@ copy_back-loop-i-preserved known =
       (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })
 
 pub copy_back-loop-b-preserved : goal.copy_back-loop-b-preserved-goal
-copy_back-loop-b-preserved known =
-    loops.ranged_at (known.loop-b.b + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
-
-pub double-returns : goal.double-returns-goal
-double-returns known =
-    let held = known.holds.ensures.value known.if-not-holds.is in
-    let sized : Sized known.borrow-fold_loads.new = known.fold_loads.ensures.value in
-    bridge.but known.args.t.new (
-      simp (known.end-t, known.end-out) ((known.copy_back.ensures.value.0, sized,
-            inr (
-              doubled_of known.borrow-holds.new known.args.sigs.now known.args.f.old
-                known.borrow-fold_loads.new known.args.f.new held.sigs sized
-                known.copy_back.ensures.value.0 held known.copy_back.ensures.value.1)),
-          refl))
-
-pub impl-Seats-knows-returns : goal.impl-Seats-knows-returns-goal
-impl-Seats-knows-returns known =
-    let word = bridge.element_is known.args.self.now.known _ _ 0 known.element-self-known.is in
-    let first : ltb known.args.b 65536 ≡ true = grind_qf in
-    let few : ltb known.args.nth 512 ≡ true = grind_qf in
-    let bit : eqb (bit_and (known.element-self-known.value / 2 ^ (known.args.nth % 64)) 1) 1
-        ≡ bit_at known.element-self-known.value (known.args.nth % 64) =
-      grind (usual, common_steps) in
-    rw (first, few, word) bit

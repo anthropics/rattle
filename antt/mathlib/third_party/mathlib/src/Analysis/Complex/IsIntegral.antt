@@ -19,24 +19,3 @@ from mathlib.Prelude.Algebra use
     Polynomial-has_one, Polynomial-semiring, Ring-to_add_group_with_one, Ring-to_semiring,
     RingHom-coded, RingHom-fun_like, RingHom-ring_hom_class, RingHomClass-to_monoid_hom_class,
     Semiring-to_monoid, Semiring-to_non_assoc_semiring, map-one, neg-add_cancel, two-ne-zero, 𝐗, 𝐂◌
-from mathlib.Prelude.Base use #', Coded, in_and, in_eq, in_ex, 𝟙, ◌+◌, ◌^ₙ◌
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral, IsIntegralᵖ
-use mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom
-pub mod Complex where
-  pub from mathlib.Basic.Complex.Basic.Complex use I, I-sq
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂-X-pow, eval₂-add, eval₂-one
-
-  pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use X-pow-add-C
-
-pub mod Complex where
-  pub IsIntegral-I {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algR : Algebra R ℂ⦄ → IsIntegral R I
-  unfolding IsIntegralᵖ RingHom.IsIntegralElemᵖ
-  IsIntegral-I R = in_ex (𝐗 ^ₙ #' 2 + 𝐂 𝟙) (
-      in_and (Polynomial.Monic.X-pow-add-C _ two-ne-zero) (
-        in_eq (
-          simp (map-one, Polynomial.eval₂-add, Polynomial.eval₂-X-pow, I-sq, Polynomial.eval₂-one,
-            neg-add_cancel {G = ℂ} _))))

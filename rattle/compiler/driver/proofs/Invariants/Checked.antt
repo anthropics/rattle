@@ -17,22 +17,3 @@ abbrev pub checked-add_named :
     → goal.checked-add_named-given {0} generics
 checked-add_named generics = record { loop-id = λ now. now.start ≤ length now.out.old }
 
-abbrev pub checked-by_id : goal.checked-by_id-given {0}
-checked-by_id = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}
-
-abbrev pub checked-impl-Checked-items : goal.checked-impl-Checked-items-given {0}
-checked-impl-Checked-items = record {
-  loop-part = λ now.
-      loops.Counted now.part-iterator-initial now.part-iterator
-        λ part-index. length now.items ≡ part-index;
-}
-
-abbrev pub checked-impl-Gathering-end_item : goal.checked-impl-Gathering-end_item-given {0}
-checked-impl-Gathering-end_item = record {
-  loop-own = λ now. loops.Counted now.own-iterator-initial now.own-iterator λ own-index. Unit;
-}

@@ -15,20 +15,3 @@ abbrev pub plus : (x : ℕ) → (x' : ℕ) → ℕ
 plus zero m = m
 plus (suc n) m = suc (plus n m)
 
--- @generated R
-pub record R : Type 0 where
-  pub a : ℕ
-  pub b : ℕ
-
--- @generated r
-abbrev pub r : R
-r = record { a = zero ; b = zero }
-
--- @generated e
-abbrev pub e : ℕ
-e = suc zero
-
--- @generated hᴰ
-abbrev pub hᴰ : (x : ℕ) → ℕ
-hᴰ n = suc (suc (suc n))
-

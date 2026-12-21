@@ -34,39 +34,3 @@ fn check(cache: Option<&std::path::Path>, name: Option<&'static str>) -> (bool, 
         let all = check_modules(&["l.M".into()], &mut modules, opts).expect("opens");
         let m = all.module("l.M").expect("its report");
         let trust = trust_but_for_idle_axioms(&all.globals);
-        let cached = match &m.origin {
-            ModuleOrigin::Source | ModuleOrigin::SourceCached => !trust.on_trust.is_empty(),
-            ModuleOrigin::Artifact { .. } => true,
-            other => panic!("{other:?}: {:?}", m.decls),
-        };
-        assert!(m.decls.iter().all(|d| d.status == Status::Admitted));
-        (cached, is_clean(&trust))
-    })
-}
-
-#[test]
-fn the_judge_alone_is_clean() {
-    assert_eq!(check(None, None), (false, true));
-    assert_eq!(check(None, Some("other")), (false, false));
-}
-
-#[test]
-fn the_cache_keeps_kernels_apart() {
-    let dir = std::env::temp_dir().join(format!("antt-given-kernel-{}", std::process::id()));
-    let names = [Some("a"), Some("a"), None, None, Some("b")];
-    let cached = names.map(|name| check(Some(&dir), name).0);
-    std::fs::remove_dir_all(&dir).expect("removed");
-    assert_eq!(cached, [false, true, false, true, false]);
-}
-
-#[test]
-fn a_session_with_no_kernel_says_so() {
-    let mut session = antt_text::Session::on_stack(antt_terms::StackBudget::UNLIMITED);
-    let refused = session
-        .load("x : Type 1\nx = Type 0\n")
-        .expect_err("no kernel");
-    assert!(
-        refused.to_string().contains("kernel::core_session"),
-        "{refused}"
-    );
-}

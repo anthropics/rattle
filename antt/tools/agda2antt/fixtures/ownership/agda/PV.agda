@@ -5,10 +5,3 @@ open import Base
 
 module PV (n : ℕ) where
 
-data T : Set where
-  one : ℕ → T
-  two : ℕ → ℕ → T
-
-snd : T → ℕ
-snd (one a) = a
-snd (two a b) = b

@@ -10,14 +10,3 @@ use std::env;
 
 #[never_panics]
 #[total]
-fn main() -> u8
-    ensures { result ≡ specs.first_byte (specs.mode this-call.inputs.environment) }
-{
-    let Some(value) = env::var_bytes("MODE".as_bytes()) else {
-        return 0;
-    };
-    if value.len() == 0 {
-        return 0;
-    }
-    value[0]
-}

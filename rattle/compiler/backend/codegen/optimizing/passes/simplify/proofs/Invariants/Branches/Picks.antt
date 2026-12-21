@@ -32,37 +32,3 @@ branches-picks-keep = record {
 
 abbrev pub branches-picks-leads_to_join : goal.branches-picks-leads_to_join-given {0}
 branches-picks-leads_to_join = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
-}
-
-abbrev pub branches-picks-is_no_code : goal.branches-picks-is_no_code-given {0}
-branches-picks-is_no_code = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub branches-picks-shorten_all : goal.branches-picks-shorten_all-given {0}
-branches-picks-shorten_all = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. OnlyListed now.copies-initial.old now.copies.old;
-}
-
-abbrev pub branches-picks-spare : goal.branches-picks-spare-given {0}
-branches-picks-spare = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. (now.k-end ≤ COPIES) × OnlyListed now.copies-initial.old now.copies.old;
-}
-
-abbrev pub branches-picks-way_from : goal.branches-picks-way_from-given {0}
-branches-picks-way_from = record {
-  loop-passed = λ now.
-      loops.Ranged now.passed-initial
-        (λ at. now.passed-initial ≤ now.passed-end → at ≤ now.passed-end) now.passed
-        λ passed-at. Unit;
-}

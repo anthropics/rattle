@@ -19,23 +19,3 @@ mod hidden {
     }
 }
 
-enum Choice {
-    One { field: u8 },
-}
-
-fn main() {
-    offset_of!(Outer, boxed.byte);
-    offset_of!(Outer, lent.byte);
-    offset_of!(Box<Inner>, byte);
-    offset_of!(Outer, inner.missing);
-    offset_of!(hidden::Hidden, private);
-    offset_of!(Choice, field);
-}
-
-struct Waiting {
-    future: std::future::Ready<(u8,)>,
-}
-
-async fn waits() {
-    offset_of!(Waiting, future.await.0);
-}

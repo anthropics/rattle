@@ -21,25 +21,3 @@ from mathlib.Algebra.Ring.Defs use
     Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, add-mul, distrib_of_semiring,
     mul-add
 from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid
-from mathlib.GroupTheory.GroupAction.ConjAct use
-    ConjAct, ConjAct-coded, ConjAct-div_inv_monoid, ConjAct-group,
-    ConjAct-units_mul_distrib_mul_action
-from mathlib.Prelude.Base use Coded, in_eq, law
-pub mod ConjAct where
-  pub from mathlib.GroupTheory.GroupAction.ConjAct.ConjAct use units_mul_distrib_mul_action
-
-pub mod ConjAct where
-  instance abbrev pub units_mul_semiring_action {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → MulSemiringAction (ConjAct (R ˣ)) R
-  units_mul_semiring_action {R} = record {
-    to_distrib_mul_action = record {
-      to_mul_action = MulDistribMulAction-to_mul_action;
-      smul_zero' = unfold law in λ _. in_eq (simp (smul-zero {M = ConjAct (R ˣ)} {A = R} _));
-      smul_add' = unfold law in λ _ _ _. in_eq (simp (mul-add {R = R}, add-mul {R = R}));
-    };
-    smul_one' = (units_mul_distrib_mul_action {M = R}).smul_one';
-    smul_mul' = (units_mul_distrib_mul_action {M = R}).smul_mul';
-  }
-
-pub from ConjAct use units_mul_semiring_action as ConjAct-units_mul_semiring_action

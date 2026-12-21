@@ -15,20 +15,3 @@ Sem-twice N okS M okS' M' x = Defs.Sem-twice N {okS = okS'} M' x
 -- @generated S2-twice
 abbrev pub S2-twice : (N : Type 0) → (okS : ℕ → Type 0) → (M : Str okS) → (okS' : ℕ → Type 0) → (M' : Str okS') → (x : ℕ) → okS' zero
 S2-twice N okS M okS' M' = Sem-twice N okS M okS' M'
-
--- @generated use'
-abbrev pub use' : (N : Type 0) → (okS : ℕ → Type 0) → (M : Str okS) → (x : ℕ) → okS zero
-use' N okS M n = Orig-Sem-semOf N {okS = okS} M n
-
--- @generated use2
-abbrev pub use2 : (N : Type 0) → (okS : ℕ → Type 0) → (M : Str okS) → {okS' : ℕ → Type 0} → (x : Str okS') → (x' : ℕ) → okS' zero
-use2 N okS M {okS' = okS'} M' n = Orig-Sem-twice N {okS = okS'} M' (Defs.admOf N n)
-
--- @generated Sem-semOf
-abbrev pub Sem-semOf : (N : Type 0) → (okS : ℕ → Type 0) → (M : Str okS) → (okS' : ℕ → Type 0) → (M' : Str okS') → (x : ℕ) → okS' zero
-Sem-semOf N okS M okS' M' x = Defs.Sem-semOf N {okS = okS'} M' x
-
--- @generated S2-semOf
-abbrev pub S2-semOf : (N : Type 0) → (okS : ℕ → Type 0) → (M : Str okS) → (okS' : ℕ → Type 0) → (M' : Str okS') → (x : ℕ) → okS' zero
-S2-semOf N okS M okS' M' = Sem-semOf N okS M okS' M'
-

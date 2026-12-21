@@ -6,11 +6,3 @@ module Other where
 
 open import Base
 
-module Scale where
-  weight step more : ℕ
-  weight = zero
-  step = one
-  more = two
-
-data Purse : Set where
-  P : Purse

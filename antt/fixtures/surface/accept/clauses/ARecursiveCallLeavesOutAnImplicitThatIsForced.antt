@@ -9,14 +9,3 @@ data ℕ : Type 0 where
 data Px : ℕ → Type 0 where
   px : (n : ℕ) → Px n
 
-abbrev add : ℕ → ℕ → ℕ
-add zero m = m
-add (suc n) m = suc (add n m)
-
-abbrev low : (n : ℕ) → Px (add (suc n) zero) → Px (add n zero)
-low n p = px (add n zero)
-
-abbrev g : {n : ℕ} → ℕ → Px (add n zero) → Px n
-g {n = zero} m p = px zero
-g {n = suc n} zero p = px (suc n)
-g {n = suc n} (suc m) p = let u = g m (low n p) in px (suc n)

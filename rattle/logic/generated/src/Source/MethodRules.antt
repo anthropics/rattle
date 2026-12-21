@@ -22,27 +22,3 @@ mod _ (it : Method) where
       TripleText (LimitOn it.signature) (ThisCall → Curried all (Type μ))
         (ThisCall → Curried all (it.signature.result.Value → Type ν))
 
-  -- It stands for `partial` or `total`.
-  abbrev pub text_of :
-      (allows : LimitOn it.signature) (pre : ThisCall → Curried all (Type μ))
-      (run : Unit {𝓁}) (post : ThisCall → Curried all (it.signature.result.Value → Type ν))
-      → TextOf
-  text_of = triple_text _ _ _
-
-  abbrev pub rule_of : (ends : Type 𝓁) → TextOf → RuleOf it
-  rule_of ends text = record {
-    requires = λ this. map_curried all (λ (P : Type μ). Lift {μ, 𝓁} P) (text.second this);
-    ensures = λ this.
-        map_curried all (λ (P : it.signature.result.Value → Type ν) r. Lift {ν, 𝓁} (P r))
-          (text.last this);
-    total_if = λ _. constantly all ends;
-    allows = text.first;
-  }
-
-  -- Each comes with when it ends. A caller picks among several by the ghost argument `triple`.
-  abbrev pub with_rules : (ends : List (Type 𝓁)) → List TextOf → Method
-  with_rules [ ends ] [ only ] = picking it Unit (some tt) λ _. rule_of ends only
-  with_rules (ends ∷ others) (first ∷ rest) =
-      picking it (Lift {0, 𝓁} (record { triple : ℕ })) none
-        λ g. rule_of (pick_rule ends others g.lower.triple) (pick_rule first rest g.lower.triple)
-  with_rules _ _ = no_method

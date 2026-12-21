@@ -29,34 +29,3 @@ dbl n = plus n n
 abbrev pub even? : (x : ℕ) → Bool
 even? zero = true
 even? (suc zero) = false
-even? (suc (suc n)) = even? n
-
--- @generated one
-abbrev pub one : ℕ
-one = suc zero
-
--- @generated two
-abbrev pub two : ℕ
-two = suc one
-
--- @generated three
-abbrev pub three : ℕ
-three = suc two
-
--- @generated four
-abbrev pub four : ℕ
-four = suc three
-
--- @generated pick
-abbrev pub pick : (k : ℕ) → (s : Same k) → {n : ℕ} → (x : Ev n) → (x' : ℕ) → ℕ
-pick k s ez a = plus k (dbl a)
-pick k s (ess {n = n} e) a = (let e' = even? a in (elim e' [ true ↦ pick k s {n = n} e (suc a) | false ↦ suc (pick k s {n = n} e (suc (suc a))) ]))
-
--- @generated pick-it
-abbrev pub pick-it : Base⋅.◌≡◌ {A = ℕ} (pick one refl {n = suc (suc (suc (suc zero)))} (ess {n = suc (suc zero)} (ess {n = zero} ez)) zero) (dbl four)
-pick-it = refl
-
--- @generated pick-it'
-abbrev pub pick-it' : Base⋅.◌≡◌ {A = ℕ} (pick one refl {n = suc (suc (suc (suc zero)))} (ess {n = suc (suc zero)} (ess {n = zero} ez)) one) (suc (dbl (plus four two)))
-pick-it' = refl
-

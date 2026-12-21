@@ -29,33 +29,3 @@ pub mod Set where
     pub functor_to_types-map-comp : (X' Y Z : Set X) (f : X' ⟶ₛ Y) (g : Y ⟶ₛ Z)
         → ↾◌ {Y = ↥ Z} (λ (x : ↥ X').
           (x.0, unfold ◌≤ᵖ◌ in Subset.unfold (le_of_hom (f ≫⟨ ⌜ Set X ⌝ₛ ⟩ g)) x.0 x.1))
-          ≐ ↾◌ {Y = ↥ Y} (λ (x : ↥ X'). (x.0, unfold ◌≤ᵖ◌ in Subset.unfold (le_of_hom f) x.0 x.1))
-            ≫ ↾ λ x. (x.0, unfold ◌≤ᵖ◌ in Subset.unfold (le_of_hom g) x.0 x.1)
-    unfolding CategoryStruct-comp ◌≤ᵖ◌
-    functor_to_types-map-comp _ _ _ _ _ = in_refl
-
-    pub functor_to_types-mem_of_hom : {S T : Set X} (f : S ⟶ₛ T) (x : X) (hx : x ∈ S) → x ∈ T
-    unfolding ◌≤ᵖ◌
-    functor_to_types-mem_of_hom f x hx = Subset.unfold (le_of_hom f) x hx
-
-    pub functor_to_types-map-id : (X : Set X)
-        → ↾ (λ x. (x.0, unfold ◌≤ᵖ◌ in Subset.unfold (le_of_hom (𝟙ₛ X)) x.0 x.1)) ≐ 𝟙ˡ ⟨ ↥ X ⟩
-    unfolding CategoryStruct-id ◌≤ᵖ◌
-    functor_to_types-map-id _ = in_refl
-
-    -- Given `X : Type ℓ`, this is the functor `Set X ⥤ Type ℓ` which sends `A`
-    -- to its underlying type.
-    abbrev pub functor_to_types : ⌜ Set X ⌝ₛ ⥤ ⌜ U {ℓ} ⌝
-    functor_to_types = record {
-      obj = λ S. ⟨ ↥ S ⟩;
-      map = λ _ _ f. ↾ λ x. (x.0, functor_to_types-mem_of_hom f x.0 x.1);
-      map_id' = functor_to_types-map-id;
-      map_comp' = functor_to_types-map-comp;
-    }
-
-    pub functor_to_types-map : {S T : Set X} (f : S ⟶ₛ T)
-        → functor_to_types $₁ f ≡ ↾ λ x. (x.0, unfold ◌≤ᵖ◌ in Subset.unfold (le_of_hom f) x.0 x.1)
-    functor_to_types-map f = refl
-
-    pub functor_to_types-obj : (S : Set X) → functor_to_types.obj S ≡ ⟨ ↥ S ⟩
-    functor_to_types-obj S = refl

@@ -29,33 +29,3 @@ pub alike : {mark : Name → Mark} {P : Formula} → Plain mark P → Alike mark
 alike (evidently it) h = it h
 alike (in_both a b) h = λ i. fboth (alike a h i) (alike b h i)
 alike (in_either a b) h = λ i. feither (alike a h i) (alike b h i)
-alike (in_some {A} each) h = λ i. fsome₀ A λ x. alike (each x) h i
-alike (in_atomic {κ} {P} a) h = λ i. fatomic κ (as_read P (alike a h i))
-alike (in_view {V} a) h = λ i. fat V (alike a h i)
-
-mod _ {mark : Name → Mark} where
-  pub in_cond : (b : Bool) (P Q : Formula) → Plain mark P → Plain mark Q → Plain mark (cond b P Q)
-  in_cond true _ _ it _ = it
-  in_cond false _ _ _ it = it
-
-  mod _ ⦃D : Declarations⦄ (c : Concrete) (p : Pointer) (C : Cargo)
-      (passed : (v : Value) → Plain mark (C.passed v))
-      (kept : (v : Value) → Plain mark (C.kept v)) where
-    in_messages : (start : View) (followed : Bool) (all : List Message)
-        → Plain mark (fmessages c p C start followed all)
-    in_messages _ _ [] = evidently λ _. refl
-    in_messages start followed (m ∷ older) =
-        in_both
-          (in_some λ z. in_both (evidently λ _. refl) (
-            in_both (in_view (kept z.lower.0)) (
-              in_view (
-                in_cond followed ftrue (C.passed z.lower.0) (evidently λ _. refl)
-                  (passed z.lower.0)))))
-          (in_messages start m.is_update older)
-
-    pub in_word : (κ : Lifetime) → Plain mark (fword_for κ c p C)
-    in_word κ = in_some λ start. in_both (evidently λ _. refl) (
-        in_atomic (
-          in_some λ z.
-            in_both (evidently λ _. refl)
-              (in_both (evidently λ _. refl) (in_messages start.lower false z.lower.1))))

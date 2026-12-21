@@ -11,16 +11,3 @@ from std.Path use ap
 
 pub emitter-table_local_of-overflow_add-result :
     goal.emitter-table_local_of-overflow_add-result-goal
-emitter-table_local_of-overflow_add-result known =
-    let ranged = known.ranges.function-invariant.is_in_range in
-    omega only (few_flags known.args.function.function.now, ranged.place_count,
-      ranged.variable_count, known.variable_count.ensures.value, known.len.ensures.value,
-      ap length known.flagged.ensures.value, known.wide_words.address_space)
-
-pub emitter-table_local_of-overflow_add-result-2 :
-    goal.emitter-table_local_of-overflow_add-result-2-goal
-emitter-table_local_of-overflow_add-result-2 known =
-    let ranged = known.ranges.function-invariant.is_in_range in
-    omega only (few_flags known.args.function.function.now, ranged.place_count,
-      ranged.variable_count, known.variable_count.ensures.value, known.len.ensures.value,
-      ap length known.flagged.ensures.value, known.wide_words.address_space)

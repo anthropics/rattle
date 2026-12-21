@@ -13,18 +13,3 @@ from mathlib.CategoryTheory.Category.Basic use Category-to_category_struct, ◌�
 from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
 from mathlib.Prelude.Basic use PartialOrder-to_preorder, Set, SetLike-has_membership
 from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-category,
-    TopCat-concrete_category, TopCat-str
-use mathlib.Topology.Category.TopCat.Basic.TopCat
-use mathlib.Topology.Category.TopCat.Opens.Opens
-from mathlib.Topology.Defs.Induced use Subtype-topological_space
-from mathlib.Topology.Sets.Opens use
-    Opens-coded, Opens-complete_lattice, Opens-set_like, Opens-set_like-sort
-
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_opens_to_scheme_top {ℓ} :
-      {a : Scheme {ℓ}} {b : Scheme.Opens a}
-      (x : (Opens.to_top_cat (Scheme.top a)).obj b ⟶ Scheme.top a)
-      → (Opens.to_top_cat (Scheme.top a)).obj b ⟶ TopCat.of ⟨ ↥ˢ a ⟩
-  unfolding Set TopCat-carrier
-  Hom-cast_opens_to_scheme_top x = x

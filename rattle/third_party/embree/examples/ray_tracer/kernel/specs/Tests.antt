@@ -32,37 +32,3 @@ mod _ (ray box : Numbers) where
 
   unfoldable pub box_time : Float
   box_time =
-      let enter = λ (a : ℕ). lesser (crossing a a) (crossing a (3 + a)) in
-      greater (greater (enter 0) (greater (enter 1) (enter 2))) nought
-
-  unfoldable pub meets_box : (end : Float) → Bool
-  meets_box end =
-      let exit = λ (a : ℕ). greater (crossing a a) (crossing a (3 + a)) in
-      lt box_time (lesser (lesser (exit 0) (lesser (exit 1) (exit 2))) end)
-
--- If the square of half its chord is below this float, 2.7e-10, a ray misses.
-abbrev pub GRAZE : ℕ
-GRAZE = 0x2f94_6f1f
-
--- A ball is its center and then its radius.
-mod _ (ray ball : Numbers) where
-  abbrev pub ahead : (axis : ℕ) → Float
-  ahead a = minus (ball a) (ray (6 + a))
-
-  unfoldable pub middle : Float
-  middle = fma (ahead 2) (ray 11) (fma (ahead 1) (ray 10) (times (ahead 0) (ray 9)))
-
-  abbrev pub closest : (axis : ℕ) → Float
-  closest a = fma (ray (9 + a)) middle (neg (ahead a))
-
-  unfoldable pub square : Float
-  square =
-      let less = λ (a : ℕ). fma (neg (closest a)) (closest a) in
-      less 2 (less 1 (less 0 (times (ball 3) (ball 3))))
-
-  unfoldable pub ball_time : Float
-  ball_time = greater (minus middle (sqrt binary32 square)) nought
-
-  unfoldable pub meets_ball : (end : Float) → Bool
-  meets_ball end =
-      lt (float GRAZE) square && lt ball_time (lesser (plus middle (sqrt binary32 square)) end)

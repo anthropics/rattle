@@ -11,15 +11,3 @@ from Rattle.proof_terms.crate.given {𝓁} use
 
 abbrev pub flow-branches-impl-Builder-a-fork_on : flow-branches-impl-Builder-a-fork_on-given {0}
 flow-branches-impl-Builder-a-fork_on = record { loop-arm = λ now. Unit }
-
-abbrev pub flow-branches-impl-Builder-a-next_arm : flow-branches-impl-Builder-a-next_arm-given {0}
-flow-branches-impl-Builder-a-next_arm = record { loop-arms = λ now. Unit }
-
-abbrev pub flow-branches-impl-Builder-a-switch_on_variant :
-    flow-branches-impl-Builder-a-switch_on_variant-given {0}
-flow-branches-impl-Builder-a-switch_on_variant = record {
-  loop-variant = λ now.
-      loops.Ranged now.variant-initial
-        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
-        λ variant-at. Unit;
-}

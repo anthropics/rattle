@@ -27,31 +27,3 @@ pub record Group (G : Type ℓ) : Type ℓ where
   pub ◌·◌ : G → G → G
   pub inv : G → G
   pub assoc : (x y z : G) → (x · y) · z ≡ x · (y · z)
-  pub idl : (x : G) → ε · x ≡ x
-  pub idr : (x : G) → x · ε ≡ x
-  pub invl : (x : G) → inv x · x ≡ ε
-  pub invr : (x : G) → x · inv x ≡ ε
-
-pub record GroupHom (G H : Type ℓ) (𝓖 : Group G) (𝓗 : Group H) : Type ℓ where
-  pub fun : G → H
-  pub pres : (x y : G) → fun (𝓖.◌·◌ x y) ≡ 𝓗.◌·◌ (fun x) (fun y)
-
--- an isomorphism of carriers whose forward map is a homomorphism (its inverse then is one too)
-pub record GroupIso (G H : Type ℓ) (𝓖 : Group G) (𝓗 : Group H) : Type ℓ where
-  pub iso : Iso G H
-  pub pres : (x y : G) → iso.fun (𝓖.◌·◌ x y) ≡ 𝓗.◌·◌ (iso.fun x) (iso.fun y)
-
--- the loop space Ω(A, a) = (a ≡ a) under composition, refl and sym, a group wherever it is a
--- set (A a 1-type at a); without that hypothesis it would be the wild loop group
-unfoldable pub loop_group : {A : Type ℓ} (a : A) → IsSet (a ≡ a) → Group (a ≡ a)
-loop_group a h = record {
-  is_set = h;
-  ε = refl;
-  ◌·◌ = ◌∙◌;
-  inv = sym;
-  assoc = ∙_assoc;
-  idl = refl_∙;
-  idr = ∙_refl;
-  invl = sym_∙;
-  invr = ∙_sym;
-}

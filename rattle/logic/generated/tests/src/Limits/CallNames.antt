@@ -16,21 +16,3 @@ no_proof_is_written =
 a_misspelling : ¬ (IsKnownCall "wirte")
 a_misspelling known = known
 
-a_report : ¬ (IsKnownCall "report")
-a_report known = known
-
-a_call_with_a_row_for_each_command : ¬ (IsKnownCallOnANumber "ioctl")
-a_call_with_a_row_for_each_command known = known
-
-a_path_is_no_number : ¬ (IsKnownCallOnANumber "unlink")
-a_path_is_no_number known = known
-
-a_command_is_fixed : ¬ (IsKnownCallOnANumber "keyctl_read")
-a_command_is_fixed known = known
-
--- These two stop checking if either word drops its test.
-named_asks : (name : String) → IsKnownCall name → Effects
-named_asks name known = call_named name {is_known = known}
-
-on_asks : (name : String) → IsKnownCallOnANumber name → Effects
-on_asks name known = call_on name {is_known = known} 0

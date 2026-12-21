@@ -22,27 +22,3 @@ use X86.Syntax.General.FarInstr.{
 }
 
 unfoldable pub run : FarInstr → Sem Unit
-run (jmpFar _ target) = FarPointer-follow farJump target
-run (callFar size target) = FarPointer-follow (farCall (Size16Up-size size)) target
-run (retFar size popBytes) = farReturn (Size16Up-size size) popBytes
-run (int vector) = execInt (Interrupt.software SoftwareKind.interrupt vector)
-run int3 = softwareInterrupt Interrupt-int3
-run int1 = softwareInterrupt Interrupt-int1
-run into = do when (← regs).flags.of (softwareInterrupt Interrupt-into)
-run (bound size index bounds) = do
-  x ← readGpr (Size16To32-size size) index
-  let lower = do
-    low ← readMem (Size16To32-size size) bounds
-    whenQuirk Quirk.lowerBoundFirst (raiseIf (Bits.slt x low) boundRange)
-    pure low
-  let upper = do
-    raiseIf
-        (Bits.slt
-          (← readMem (Size16To32-size size)
-            (Address-plus bounds (Size.bytes (Size16To32-size size))))
-          x)
-        boundRange
-  raiseIf (Bits.slt x (← inTurn Choice.partOrderFree lower upper).0) boundRange
-run (iret size) = execIret (Size16Up-size size)
-run syscall = execSyscall
-run sysenter = execSysenter

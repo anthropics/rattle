@@ -18,23 +18,3 @@ from mathlib.Data.Nat.Cast.Defs use
     AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
 use mathlib.Data.Nat.Cast.Defs.Nat
 from mathlib.Prelude.Base use Coded, Mul, out_eq, ℕ, 𝟘, ◌*◌, ◌•◌, ◌∙◌, ◌≡◌
-use mathlib.Tactic.NormNum.Result.NormNum
-
-pub mod Tactic where
-  pub mod Ring where
-    pub cast-zero {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {a : R} → NormNum.IsNat a 0 → a ≡ 𝟘
-    cast-zero h = out_eq h.out' ∙ Nat.cast-zero
-
-    pub smul-eq-mul {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ {a a' : α} (h : a ≡ a') (b : α) → a • b ≡ a' * b
-    smul-eq-mul h b = rw h
-
-    pub Nat-smul-eq-mul {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {n n' : ℕ} {r : R} (hr : ℕ↑ n ≡ r)
-        (hn : n' ≡ n) (a : R)
-        → n' • a ≡ r * a
-    Nat-smul-eq-mul hr hn a = rw (hn, nsmul-eq-mul, hr)
-
-    pub of_eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {a b c : α} → a ≡ c → b ≡ c → a ≡ b
-    of_eq h₁ h₂ = search

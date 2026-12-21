@@ -28,33 +28,3 @@ image file_size stack_size = record {
       fileSize = file_size;
       readable = true;
       writable = false;
-      executable = true;
-    },
-    record {
-      addr = elf-STACK_TOP - stack_size;
-      memSize = stack_size;
-      offset = 0;
-      fileSize = 0;
-      readable = true;
-      writable = true;
-      executable = false;
-    },
-  ];
-  alignments = [ elf-PAGE, elf-PAGE ];
-  phdr = elf-BASE + elf-FILE_HEADER;
-  phnum = 2;
-  emptySegments = [];
-  executableStack = false;
-  interpreter = none;
-}
-
--- The stack is whole pages, has a word for each byte of the file, and starts after the file ends.
-abbrev pub Fits : (file_size stack_size : ℕ) → Type 0
-Fits file_size stack_size =
-    (stack_size % elf-PAGE ≡ 0)
-    × (8 * file_size < stack_size)
-    × (elf-BASE + file_size + stack_size ≤ elf-STACK_TOP)
-
-abbrev pub Parses : (executable : List ℕ) (stack_size : ℕ) → Type 0
-Parses executable stack_size =
-    Elf.parse (file executable) ≡ some (image (length executable) stack_size)

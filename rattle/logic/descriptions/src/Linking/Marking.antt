@@ -26,31 +26,3 @@ abbrev pub type_rule :
 type_rule id definition rule relied_on = record {
   id = id;
   definition = definition;
-  rule = rule;
-  relied_on = relied_on;
-}
-
-abbrev pub mut_rule : Rule
-mut_rule = like_part [ to_right, unfixing ]
-
--- A struct, an enum or an array.
-abbrev pub data_rule : Rule
-data_rule = like_part [ to_right ]
-
-abbrev pub ref_slice_rule : Rule
-ref_slice_rule = if_part_is_sync [ to_right, to_right ]
-
-abbrev pub builtin_rules : List TypeRule
-builtin_rules = [ type_rule 0 (λ _. scalar_type) always [], type_rule 1 (λ _. mut_type) mut_rule [],
-    type_rule 2 (λ _. ref_type) (if_part_is_sync [ to_right ]) [],
-    type_rule 3 (λ D. data_type ⦃D = D⦄) data_rule [],
-    type_rule 10 (λ _. fn_pointer_type) always [ (10, always) ],
-    type_rule array_id (λ D. array_type ⦃D = D⦄) data_rule [ (3, data_rule) ],
-    type_rule ref_slice_id (λ D. ref_slice_type ⦃D = D⦄) ref_slice_rule
-      [ (ref_slice_id, ref_slice_rule) ],
-    type_rule mut_slice_id (λ _. mut_slice_type) (like_part [ to_right, to_right, unfixing ])
-      [ (1, mut_rule), (array_id, data_rule) ],
-    type_rule code_id (λ _. code_type) always [ (code_id, always) ],
-    type_rule pin_mut_id (λ _. pin_mut_type) (like_part [ to_right, unmarking ]) [],
-    type_rule input_bounds_id (λ _. inputs_type) always [],
-    type_rule dyn_id (λ D. dyn_type (named_traits ⦃D = D⦄)) dyn_rule [] ]

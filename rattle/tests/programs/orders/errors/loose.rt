@@ -18,23 +18,3 @@ mod tight {
     }
 
     // This is accepted, since it never compares two keys.
-    impl std::cmp::PartialEq<u8> for Key {
-        fn eq(&self, other: &u8) -> bool {
-            self.0 == *other
-        }
-    }
-}
-
-impl Ord for u8 as Down {
-    fn cmp(&self, other: &u8) -> std::cmp::Ordering {
-        other.cmp(self)
-    }
-}
-
-mod down {
-    use super::Down;
-
-    fn greater(a: u8, b: u8) -> u8 {
-        a.max(b)
-    }
-}

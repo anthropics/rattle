@@ -13,17 +13,3 @@ pub fn finds_inserted(map: &mut BTreeMap<u32, u8>, key: u32, value: u8) -> Optio
 }
 
 pub fn keeps_the_others(map: &mut BTreeMap<u32, u8>, key: u32, other: u32) -> bool
-    requires { other < key }
-    ensures { result ≡ true }
-{
-    let had = map.contains_key(&other);
-    map.remove(&key);
-    had == map.contains_key(&other)
-}
-
-pub fn finds_written(map: &mut BTreeMap<u32, u8>, key: u32) -> Option<u8>
-    ensures { (result ≡ None) ⊎ (result ≡ Some 7) }
-{
-    *map.get_mut(&key)? = 7;
-    map.get(&key).copied()
-}

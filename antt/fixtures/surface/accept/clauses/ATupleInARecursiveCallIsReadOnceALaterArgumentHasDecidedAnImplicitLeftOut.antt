@@ -15,20 +15,3 @@ data Vec (A : Type 0) : ℕ → Type 0 where
 
 abbrev T : ℕ → Type 0
 T zero = ℕ
-T (suc n) = ℕ × ℕ
-
-abbrev g : ℕ → {n : ℕ} → T n → Vec ℕ n → ℕ
-g zero p v = zero
-g (suc k) {n = zero} p v = zero
-g (suc k) {n = suc m} (a , b) (cons x xs) = suc (g k (b , a) (cons x xs))
-
-g-computes : Id ℕ (g (suc (suc zero)) (zero , zero) (cons zero nil)) (suc (suc zero))
-g-computes = refl
-
-abbrev d : {n : ℕ} → T n → Vec ℕ n → ℕ
-d {n = zero} p v = zero
-d {n = suc zero} p v = zero
-d {n = suc (suc m)} (a , b) (cons x xs) = suc (d (b , a) xs)
-
-d-computes : Id ℕ (d (zero , zero) (cons zero (cons zero (cons zero nil)))) (suc (suc zero))
-d-computes = refl

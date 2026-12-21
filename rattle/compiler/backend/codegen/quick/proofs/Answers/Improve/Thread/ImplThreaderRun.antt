@@ -20,25 +20,3 @@ pub improve-thread-impl-Threader-run-drop_branches-requires :
     goal.improve-thread-impl-Threader-run-drop_branches-requires-goal
 improve-thread-impl-Threader-run-drop_branches-requires known =
     (known.requires, known.survey-survey.ensures.inside)
-
-pub improve-thread-impl-Threader-run-has_start-requires :
-    goal.improve-thread-impl-Threader-run-has_start-requires-goal
-improve-thread-impl-Threader-run-has_start-requires known =
-    let (improved, counted, indexed, unlinked) = known.drop_branches.ensures.value.0 in
-    (improved.is_shaped, counted, indexed, unlinked)
-
-pub improve-thread-impl-Threader-run-thread-requires :
-    goal.improve-thread-impl-Threader-run-thread-requires-goal
-improve-thread-impl-Threader-run-thread-requires known =
-    let ((improved, counted, indexed, unlinked), variables, _) =
-      known.drop_branches.ensures.value in
-    ((improved.is_shaped, counted, indexed, unlinked),
-      rw variables known.survey-survey.ensures.tested)
-
-pub improve-thread-impl-Threader-run-returns : goal.improve-thread-impl-Threader-run-returns-goal
-improve-thread-impl-Threader-run-returns known = elim known.if-has_start.branch [
-  | inl way ↦
-      let (threaded, counted, indexed, unlinked) = way.thread.ensures.value in
-      (one_after_another known.drop_branches.ensures.value.0.0 threaded, counted, indexed, unlinked)
-  | inr way ↦ rw way.end-b known.drop_branches.ensures.value.0
-]

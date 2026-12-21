@@ -17,22 +17,3 @@ abbrev pub own : Type 0
 own = Σ {0, 0} Nat (λ x. Nat)
 
 -- @generated zs
-abbrev pub zs : (x : Nat → Type 0) → Type 0
-zs = Cubical⋅Core⋅Everything.Σ {0, 0} Nat
-
--- @generated zt
-abbrev pub zt : Type 0
-zt = zs (λ x. Nat)
-
--- @generated pair
-abbrev pub pair : zt
-pair = (suc zero , suc (suc zero))
-
--- @generated test-own
-abbrev pub test-own : ◌≡◌ {1} {A = Type 0} own (Nat → Nat)
-test-own = λ x. own
-
--- @generated test-zt
-abbrev pub test-zt : ◌≡◌ {1} {A = Type 0} zt ((x : Nat) × Nat)
-test-zt = λ x. zt
-

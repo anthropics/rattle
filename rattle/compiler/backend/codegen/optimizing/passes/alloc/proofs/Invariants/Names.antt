@@ -9,14 +9,3 @@ use Rattle.register_alloc.crate.given {𝓁} as goal
 
 abbrev pub names-impl-Names-fill : (generics : _) → goal.names-impl-Names-fill-given {0} generics
 names-impl-Names-fill generics = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub names-impl-Names-note_all : goal.names-impl-Names-note_all-given {0}
-names-impl-Names-note_all = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. now.k-end ≤ 272;
-}

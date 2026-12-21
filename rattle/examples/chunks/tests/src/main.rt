@@ -17,21 +17,3 @@ fn is_right(len: usize, size: usize) -> bool {
                 *item -= number * size;
             }
         },
-    );
-    let mut rows = vec![len; len];
-    chunks::number_rows(&mut rows, size);
-
-    calls.load(Ordering::Relaxed) == len.div_ceil(size)
-        && (0..len).all(|at| items[at] == at % size && rows[at] == at / size)
-}
-
-fn main() -> u8 {
-    for len in 0..20 {
-        for size in 1..len + 3 {
-            if !is_right(len, size) {
-                return 1;
-            }
-        }
-    }
-    0
-}

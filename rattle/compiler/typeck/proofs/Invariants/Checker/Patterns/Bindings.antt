@@ -7,11 +7,3 @@ from Prim.Native.Nat use ◌-◌
 use Rattle.typeck.crate.given {𝓁} as goal
 from Rattle.typeck.specs.Ids use Grows, HasPattern
 from RattleLemmas.Quantifiers use All
-
-abbrev pub checker-patterns-bindings-impl-Checker-src-recover :
-    goal.checker-patterns-bindings-impl-Checker-src-recover-given {0}
-checker-patterns-bindings-impl-Checker-src-recover = record {
-  walk = λ now.
-      Grows now.self-initial.old.cx now.self.old.cx
-      × All (HasPattern now.self.old.cx) now.walk.values;
-}

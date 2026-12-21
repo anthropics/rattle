@@ -32,36 +32,3 @@ fn climbing(depth: usize, doublings: usize, end: &str) -> String {
     for k in 2..=depth {
         s += &format!("  λ i{k}. let y{k} : ℕ = y{} in\n", k - 1);
     }
-    s += &format!("  let f0 : Path ℕ y{depth} ({end}) = λ _. {end} in\n");
-    s += "  let t : T = elim big as (λ _. T) [ zero ↦ leaf | suc (m → h) ↦ node ";
-    s += &format!("y{depth} ").repeat(16);
-    s += "h ] in\n  let f1 : Path ℕ (depth t) big = λ _. depth t in\n  zero\n";
-    s
-}
-
-/// 2^10 values over a chain of 100 thunks would cost 1,605,632 units if each field walked the chain. A step limit of 40,000 allows
-/// 1,280,000. A chain that ends at an open value is never shortened: there the first field alone walks it.
-#[test]
-fn values_built_over_a_chain_through_many_branches_do_not_walk_it_each_time() {
-    admitted("zero");
-    admitted("suc x");
-}
-
-fn admitted(end: &'static str) {
-    antt_terms::with_large_stack(move |stack| {
-        let limits = Limits {
-            stack,
-            ..Limits::on(StackBudget::UNLIMITED).with_max_steps(40_000)
-        };
-        let checked = check_file_with(&climbing(100, 10, end), CheckOptions::under(limits));
-        let d = (checked.decls.iter().find(|d| d.name == "probe"))
-            .unwrap_or_else(|| panic!("`probe` is not in the report: {:?}", checked.stopped));
-        assert_eq!(
-            d.status,
-            Status::Admitted,
-            "steps {:?}: {:?}",
-            d.steps,
-            d.errors
-        );
-    });
-}

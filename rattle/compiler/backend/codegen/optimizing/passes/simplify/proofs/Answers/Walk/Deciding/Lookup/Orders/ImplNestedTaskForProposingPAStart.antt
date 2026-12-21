@@ -22,26 +22,3 @@ walk-deciding-lookup-orders-impl-Nested-Task-for-Proposing-p-a-start-returns kno
         let ready = known.requires.lower.0 in
         bridge.but known.args.self.new (
           simp (known.end-self, way.value-is)
-            (goes it it known.args.task way.given.result (Went-self it ready) ready.1 (
-                (simp (known.end-self, way.value-is) at
-                  (bridge.beside known.args.self.new way.given.ensures.value.0)).0),
-              refl))
-    | inr way ↦
-        let it = known.args.self.old in
-        let ready = known.requires.lower.0 in
-        bridge.but known.args.self.new (
-          simp (known.end-self, way.value-is)
-            (goes it it known.args.task way.chosen.result (Went-self it ready) ready.1 (
-                (simp (known.end-self, way.value-is) at
-                  (bridge.beside known.args.self.new way.chosen.ensures.value.0)).0),
-              refl))
-  ];
-  descends = elim known.match-task.branch [
-    | inl way ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr way ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-  ];
-}

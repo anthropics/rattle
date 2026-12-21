@@ -32,36 +32,3 @@ where
     kept
 }
 
-pub struct Ahead<S: Source> {
-    source: S,
-    next: S::Item,
-}
-
-/// It needs the struct's fields.
-pub async fn advance<S: Source>(ahead: &mut Ahead<S>) {
-    let next = ahead.source.take();
-    pause().await;
-    ahead.next = next;
-}
-
-pub async fn pause_twice() {
-    both(pause(), pause()).await;
-}
-
-pub trait Service {
-    type Reply<'a>: Future<Output = u8> + Drop
-    where
-        Self: 'a;
-
-    fn call<'a>(&'a mut self) -> Self::Reply<'a>;
-}
-
-/// Its slot's type takes a lifetime.
-pub async fn ask<S: Service>(service: &mut S) -> u8 {
-    service.call().await
-}
-
-pub async fn ask_again<S: Service>(service: &mut S) -> u8 {
-    ask(service).await;
-    ask(service).await
-}

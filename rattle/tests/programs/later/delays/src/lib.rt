@@ -25,29 +25,3 @@ impl Future for Pause {
 
     fn finish(pin self) {}
 }
-
-async fn set<T: Drop>(target: &mut T, value: T)
-    ensures { target.new ≡ value }
-    canceled { (target.new ≡ target.old) × T-Drop.dropped value }
-{
-    Pause { is_over: false }.await;
-    *target = value;
-}
-
-/// The future points into itself, since `set` borrows `first`.
-pub async fn second<T: Drop>(mut first: T, second: T) -> T
-    ensures { result ≡ second }
-    canceled { T-Drop.dropped first × T-Drop.dropped second }
-{
-    set(&mut first, second).await;
-    first
-}
-
-/// Pauses once, and then does what the other future does.
-pub async fn delayed<F: Future + Drop>(future: F) -> F::Output
-    requires { F-Future.reaches future future Poll.Pending }
-    ensures { (last : F) × F-Future.reaches future last (Poll.Ready result) }
-{
-    Pause { is_over: false }.await;
-    future.await
-}

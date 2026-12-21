@@ -9,14 +9,3 @@ k n = elim n [ zero ↦ 1 | x ↦ x ]
 
 abbrev g : ℕ → ℕ → ℕ
 g (suc n) (suc m) = g n m
-g x zero = x
-g _ y = y
-
-abbrev f : ℕ → ℕ → ℕ
-f zero zero = 1
-f (suc zero) (suc zero) = 2
-f (suc (suc n)) c = n
-f x _ = x
-
-values : Id (ℕ × ℕ × ℕ × ℕ) (k 7 , g 5 2 , g 2 9 , f 1 4) (7 , 3 , 7 , 1)
-values = refl

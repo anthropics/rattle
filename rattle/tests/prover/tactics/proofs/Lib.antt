@@ -8,12 +8,3 @@ from Rattle.tactics.crate.proofs.Doubling use twice_lem
 pub mod Doubling
 pub mod Whole
 
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-
-pub ruleset double_by_lemma-default_tactic = (twice_lem)
-
-pub next-overflow_add-result {𝓁} : next-overflow_add-result-goal {𝓁}
-next-overflow_add-result known = omega
-
-pub previous {𝓁} : previous-needs {𝓁}
-previous = record { overflow_sub-result = λ known. omega }

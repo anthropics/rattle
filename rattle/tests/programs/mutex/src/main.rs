@@ -22,27 +22,3 @@ fn add_often(count: &Mutex<u32>) {
 fn take(count: &Mutex<u32>) -> MutexGuard<'_, u32> {
     count.lock()
 }
-
-fn show(guard: MutexGuard<'_, u32>) {
-    println!("{}", *guard);
-}
-
-fn under<T, F: FnOnce(&mut T)>(mutex: &Mutex<T>, work: F) {
-    work(&mut *mutex.lock());
-}
-
-fn main() {
-    let count = Arc::new(Mutex::new(0));
-    let other = count.clone();
-    thread::join(move || add_often(&other), || add_often(&count));
-    show(take(&count));
-
-    under(&count, |it| *it += 1);
-    println!("{}", *count.lock());
-
-    let nested = Mutex::new(Mutex::new(vec![1]));
-    let outer = nested.lock();
-    let mut inner = outer.lock();
-    inner.push(2);
-    println!("{:?}", *inner);
-}

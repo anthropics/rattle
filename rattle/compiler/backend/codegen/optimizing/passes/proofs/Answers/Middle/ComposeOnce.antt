@@ -17,22 +17,3 @@ middle-compose_once-returns-then-not-fits-clause-refines known =
     bridge.but known.args.spare.new (simp (known.end-spare, known.end-function) (⊑_refl _, refl))
 
 pub middle-compose_once-returns-then-not-fits-2-clause-refines :
-    goal.middle-compose_once-returns-then-not-fits-2-clause-refines-goal
-middle-compose_once-returns-then-not-fits-2-clause-refines known =
-    bridge.but known.args.spare.new (simp (known.end-spare, known.end-function) (⊑_refl _, refl))
-
-pub middle-compose_once-returns-clause-refines :
-    goal.middle-compose_once-returns-clause-refines-goal
-middle-compose_once-returns-clause-refines known =
-    let copied =
-      (Copy-is _ _
-        ((rw known.if-not-fits-else-not-compose.is at known.fits-else-not-compose.ensures.value) tt)
-        known.replace_with.ensures.value).1 in
-    bridge.but known.args.spare.new (
-      simp known.end-spare
-        (rw copied (
-            expanded_refines _ _ (
-              ((simp known.end-spare at
-                  (bridge.beside known.args.spare.new known.compose.ensures.value.1)).0)
-                known.if-not-compose.is)),
-          refl))

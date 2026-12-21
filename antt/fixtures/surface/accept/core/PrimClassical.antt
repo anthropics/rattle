@@ -13,17 +13,3 @@ from Prim.Axiom use Lem, Ac
 
 abbrev IsProp-⊥ : IsProp ⊥
 IsProp-⊥ = elim [ ]
-
--- truncation recursion into a proposition: a merely-given contradiction is a contradiction
-abbrev untrunc-⊥ : ∥ ⊥ ∥₁ → ⊥
-untrunc-⊥ = ∥∥₁_rec IsProp-⊥ (λ e. e)
-
-mod _ (lem : Lem {0}) where
-  abbrev decided : Dec ⊥
-  decided = lem ⊥ IsProp-⊥
-
-postulated-choice : Ac {0, 0} → Ac {0, 0}
-postulated-choice ac = ac
-
-abbrev choice₀ : Type 1
-choice₀ = Ac {0, 0}

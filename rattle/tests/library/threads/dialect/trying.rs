@@ -17,22 +17,3 @@ fn main() {
             scope.spawn(move || {
                 barrier.wait();
                 for _ in 0..ROUNDS {
-                    drop(lock.read());
-                    if lock.try_read().is_err() {
-                        refused.fetch_add(1, Relaxed);
-                    }
-                }
-            });
-        }
-    });
-    println!("refused among readers: {}", refused.load(Relaxed));
-
-    let writer = lock.write().unwrap();
-    println!("{} {}", lock.try_read().is_ok(), lock.try_write().is_ok());
-    drop(writer);
-
-    let reader = lock.read().unwrap();
-    println!("{} {}", lock.try_read().is_ok(), lock.try_write().is_ok());
-    drop(reader);
-    println!("{}", lock.try_write().is_ok());
-}

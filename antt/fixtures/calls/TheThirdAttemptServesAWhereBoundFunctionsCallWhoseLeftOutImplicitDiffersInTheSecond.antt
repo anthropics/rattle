@@ -10,15 +10,3 @@ data ℕ : Type 0 where
 
 data Q : ℕ → Type 0 where
   q : (n : ℕ) → Q n
-
-dd : ℕ → ℕ
-dd n = n
-
-abbrev top : ℕ → ℕ
-top n = f 0 (q n) n
-  where
-    f : (i : 𝕀) → {a : ℕ} → Q a → ℕ → ℕ
-    f i {a = zero} (q _) zero = zero
-    f i {a = zero} (q _) (suc b) = b
-    f i {a = suc m} (q _) zero = m
-    f i {a = suc m} (q _) (suc b) = let z0 : ℕ = unfold dd in zero in f 0 (q m) b

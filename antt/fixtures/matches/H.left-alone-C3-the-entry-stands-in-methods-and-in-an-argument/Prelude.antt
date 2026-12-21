@@ -12,17 +12,3 @@ app nil m = m
 app (cons a l) m = cons a (app l m)
 pub data Eq {A : Type 0} (x : A) : A → Type 0 where
   rf : Eq x x
-pub data Lv : Type 0 where
-  lzero : Lv
-  param : Nt → Lv
-pub data Bl : Type 0 where
-  tt : Bl
-  ff : Bl
-abbrev pub ite : Bl → Lv → Lv → Lv
-ite tt a b = a
-ite ff a b = b
-abbrev pub elem : Nt → L → Bl
-elem i nil = ff
-elem i (cons a l) = elem i l
-pub data WF : Lv → Type 0 where
-  wf : (l : Lv) → WF l

@@ -8,13 +8,3 @@ data T : Type 0 where
   sq : (i j : 𝕀) → T [ i = 0 ↦ a | i = 1 ↦ a | j = 0 ↦ a | j = 1 ↦ a ]
 
 abbrev S : Type 0
-S = (i j : 𝕀) → T [ i = 0 ↦ a | i = 1 ↦ a | j = 0 ↦ a | j = 1 ↦ a ]
-
-abbrev g : T → T
-g x = elim x [ a ↦ a | sq i j ↦ sq i j ]
-
-abbrev through : S
-through = λ i j. g (sq i j)
-
-abbrev turned : Id S through (λ i j. sq j i)
-turned = refl

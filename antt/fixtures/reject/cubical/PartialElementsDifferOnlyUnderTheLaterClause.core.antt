@@ -10,14 +10,3 @@ data Bool : Type 0 where
   false : Bool
 
 H : ((i : 𝕀) → [i = 0 ∨ i = 1] → Bool) → Type 0
-H = λ u. Path Bool (u 0 *) (u 1 *)
-
-r : H (λ (i : 𝕀). λ [i = 0 ∨ i = 1]. true)
-r = ⟨_⟩ true
-
-bad : H (λ (i : 𝕀). λ [i = 0 ∨ i = 1]. [i = 0 ↦ true | i = 1 ↦ false])
-bad = r
-
--- what it would give (nothing reads past the refusal):
-boom : Path Bool true false
-boom = bad

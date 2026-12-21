@@ -7,11 +7,3 @@
 -- ?ℓ := 0 (s5 §5.9), and the zonked `id {0} ℕ (suc zero)` is admitted by the kernel. (Before the
 -- unification core this file lived under reject/ as UnsolvedLevel, pinning the reporting path.)
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev id {ℓ} : (A : Type ℓ) → A → A
-id A x = x
-
-abbrev two : ℕ
-two = id ℕ (suc zero)

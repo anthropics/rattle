@@ -21,26 +21,3 @@ fn has_flags(routine: Runtime, flags: u32) -> bool {
     for batch in object.batches() {
         for definition in batch.definitions() {
             if definition.symbol() != Symbol::Runtime(routine) {
-                continue;
-            }
-            if let Contents::Code(code) = definition.contents() {
-                for bytes in code.bytes().windows(4) {
-                    if bytes == wanted.as_slice() {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    false
-}
-
-#[test]
-fn a_stack_has_no_huge_pages() {
-    assert!(has_flags(Runtime::Spawn, 0x2_0022));
-}
-
-#[test]
-fn the_heap_may_have_them() {
-    assert!(has_flags(Runtime::MapPages, 0x22));
-}

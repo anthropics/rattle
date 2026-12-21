@@ -27,32 +27,3 @@ pub mod Set where
   pub from mathlib.Data.Set.Defs.Set use Nonempty
   pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold» as Nonempty-unfold
   unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ
-
-pub mod Nat where
-  instance abbrev pub order_bot : OrderBot ℕ
-  order_bot = record { to_bot = record { bot = 0 }; bot_le' = zero-le }
-
-  instance pub no_max_order : NoMaxOrder ℕ
-  no_max_order = NoMaxOrder.mk λ n. in_ex (suc n) (lt-succ_self n)
-
-  -- ### Miscellaneous lemmas
-
-  pub bot-eq-zero : ⊥ₒ {α = ℕ} ≡ 0
-  bot-eq-zero = refl
-
-  -- `Nat.find` is the minimum natural number satisfying a predicate `p`.
-  pub IsLeast-find : {p : ℕ → Ω} ⦃dp : DecidablePred p⦄ (hp : El (∃ᵖ λ (n : ℕ). p n))
-      → IsLeast (set_of p) (find hp)
-  unfolding IsLeastᵖ find Set.Unwrapᵖ lower_bounds ∀ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-  IsLeast-find hp = in_and (find_spec hp) (in_all₂ λ m. find-min' hp)
-
-pub from Nat use order_bot as Nat-order_bot, no_max_order as Nat-no_max_order
-
-pub mod Set where
-  pub mod Nonempty where
-    -- `Nat.find` is the minimum element of a nonempty set of natural numbers.
-    pub IsLeast-nat_find : {s : Set ℕ} ⦃ds : DecidablePred λ (x : ℕ). x ∈ᵖ s⦄ (hs : Nonempty s)
-        → IsLeast s (Nat.find ⦃dp = ds⦄ unfold Nonemptyᵖ in hs)
-    unfolding Set ◌∈ᵖ◌
-    IsLeast-nat_find hs =
-        Nat.IsLeast-find (in_exists (∥∥₁_map (Nonempty-unfold hs) λ (x, hx). (x, hx)))

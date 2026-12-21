@@ -28,33 +28,3 @@ data PF (k : ℕ) : Fin (suc k) → Type 0 where
   pfb : (y : Fin (suc k)) → PF k y
 data EQF (n : ℕ) (a : Fin (suc n)) : Fin (suc n) → Type 0 where
   rf : EQF n a a
-data IBn : ℕ → Type 0 where
-  inz : IBn zero
-  ins : (n : ℕ) (b : Bool) → IBn (suc n)
-data R0 : (n : ℕ) → Fin n → Type 0 where
-  r0 : {n : ℕ} (y : Fin n) → R0 n y
--- c ≔ y by the PF match (rule 2), then y matched: fz's case solves its implicit n ≔ k
-abbrev z6 : (k : ℕ) (c : Fin (suc k)) → PF k c → ℕ
-z6 k c (pfb fz) = k
-z6 k c (pfb (fs y)) = suc k
--- two constructors deep
-abbrev z7 : (k : ℕ) (c : Fin (suc (suc k))) → PF (suc k) c → ℕ
-z7 k c (pfb fz) = zero
-z7 k c (pfb (fs fz)) = suc zero
-z7 k c (pfb (fs (fs y))) = suc (suc k)
--- y0 ≔ y3 by the EQF match, its type Fin (suc n) over n; n determined by IBn; then y3 matched
-abbrev k9 : (n : ℕ) (y3 : Fin (suc n)) (y0 : Fin (suc n)) → EQF n y3 y0 → IBn n → ℕ
-k9 n y3 y0 rf inz = zero
-k9 n fz y0 rf (ins m b) = zero
-k9 n (fs z) y0 rf (ins m b) = suc m
--- structural recursion through the rule-3 case beneath the determined column: the hypothesis's
--- reading names the re-bound scrutinee at that column (matches §13's confirmation)
-abbrev a4 : (k : ℕ) (c : Fin k) → R0 k c → ℕ
-a4 k fz (r0 _) = zero
-a4 k (fs y) (r0 _) = suc (a4 _ y (r0 y))
--- an absurd case beneath the determined index: x ≔ y over Fin zero, y refuted
-abbrev z8 : (x : Fin zero) → R0 zero x → Bool → ℕ
-z8 x (r0 y) true = zero
-z8 x (r0 y) false = elim x [ ]
-abbrev probe : ℕ
-probe = a4 (suc (suc zero)) (fs fz) (r0 (fs fz))

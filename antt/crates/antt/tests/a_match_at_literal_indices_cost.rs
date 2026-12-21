@@ -29,33 +29,3 @@ beneath : V WHOLE whole → ℕ
 beneath (v k) = k
 ";
 
-/// The steps of the elaborator and of the kernel on `name`.
-fn steps(name: &str, whole: u32, stack: antt_terms::StackBudget) -> (u64, u64) {
-    let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL)
-        .select("nat")
-        .expect("nat is offered");
-    let text =
-        (TEXT.replace("HALF", &(whole / 2).to_string())).replace("WHOLE", &whole.to_string());
-    let options = CheckOptions {
-        natives,
-        ..CheckOptions::on(stack)
-    };
-    let checked = check_file_with(&text, options);
-    let f = (checked.decls.iter().find(|d| d.name == name)).expect("declared");
-    assert_eq!(f.status, Status::Admitted, "{f:?}");
-    (f.steps.elaboration, f.steps.kernel)
-}
-
-#[test]
-fn a_layer_costs_under_200_steps() {
-    antt_terms::with_large_stack(|stack| {
-        for name in ["f", "local", "beneath"] {
-            let (small, large) = (steps(name, 64, stack), steps(name, 1064, stack));
-            let more = (large.0 - small.0) + (large.1 - small.1);
-            assert!(
-                more < 200 * 1000,
-                "{name}: {large:?} steps at 1064, {small:?} at 64: the layers are probably taken one by one"
-            );
-        }
-    });
-}

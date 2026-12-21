@@ -29,33 +29,3 @@ loans-covers = record {
       AreAmong (loans_of (take loan-index now.args.wanted.now)) (loans_of now.args.loans.now);
 }
 
-abbrev pub loans-find : goal.loans-find-given {0}
-loans-find = record {
-  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ loan-index. Unit;
-}
-
-abbrev pub loans-forget : goal.loans-forget-given {0}
-loans-forget = record {
-  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ loan-index.
-      record {
-        value :
-            Forgets (loans_of now.args.loans.old) (loans_of now.kept) (source_of now.args.changed);
-        named : borrowers now.kept ≤ borrowers now.args.loans.old;
-      };
-}
-
-abbrev pub loans-lack : goal.loans-lack-given {0}
-loans-lack = record {
-  loop-loan = λ now.
-      loops.Counted now.loan-iterator-initial now.loan-iterator
-        λ loan-index. AreOfOthers (loans_of (take loan-index now.args.loans.now)) now.args.local;
-}
-
-abbrev pub loans-release : goal.loans-release-given {0}
-loans-release = record {
-  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ loan-index.
-      record {
-        value : AreBeside (loans_of now.args.loans.old) (loans_of now.kept) now.args.local;
-        named : borrowers now.kept ≤ borrowers now.args.loans.old;
-      };
-}

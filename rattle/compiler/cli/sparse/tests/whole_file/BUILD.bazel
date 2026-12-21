@@ -15,20 +15,3 @@ rattle_binary(
         "//library/std",
     ],
 )
-
-rattle_binary(
-    name = "whole_file.proved",
-    tags = ["manual"],
-    logic = "//compiler:front_logic",
-    deps = [
-        "//compiler/backend/object",
-        "//compiler/cli/sparse:sparse_file",
-        "//library/std",
-    ],
-)
-
-verdict_test(
-    name = "whole_file_verdict_test",
-    tags = ["manual"],
-    program = ":whole_file.proved",
-)

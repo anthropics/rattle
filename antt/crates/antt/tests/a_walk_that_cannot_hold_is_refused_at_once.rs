@@ -31,36 +31,3 @@ record Row : Type 0 where
   tag : ℕ
 
 abbrev row : ℕ → ℕ → Row
-row t v = record {{ a = v; b = v; tag = t }}
-
-abbrev norm : Row → Row
-norm r = record {{ a = r.a; b = r.b; tag = r.tag }}
-
-abbrev both : (ℕ → Type 0) → (ℕ → Type 0) → ℕ → Type 0
-both P R m = (x : ℕ) → P x → R x → R (suc m)
-
-abbrev clause : (ℕ → ℕ → Type 0) → {types}Row → ℕ → ℕ → Type 0
-clause Q {names}r k m = Q r.a k × Q r.b m
-
-abbrev spec : Row → (ℕ → ℕ → Type 0) → ℕ → ℕ → ℕ → Type 0
-spec r Q v e = {clauses}Q e{close}
-
-t : (Q : ℕ → ℕ → Type 0) (v : ℕ) (H : (ℕ → Type 0) → Type 0)
-  → H (spec (norm (row zero v)) Q v v) → H (spec (norm (row (suc zero) v)) Q v v)
-t Q v H h = h
-"
-    );
-    antt_terms::with_large_stack(move |stack| {
-        let checked = check_file(&text, stack);
-        let t = checked.decls.iter().find(|d| d.name == "t").expect("t");
-        (t.status, t.steps.kernel)
-    })
-}
-
-/// A walk that failed late would unfold `both`, which names the rest of the chain twice: the cost would double with each clause.
-#[test]
-fn twice_the_clauses_cost_twice_the_steps() {
-    let (short, long) = (checked(12), checked(24));
-    assert_eq!((short.0, long.0), (Status::Admitted, Status::Admitted));
-    assert!(long.1 < 3 * short.1, "{short:?} at 12, {long:?} at 24");
-}

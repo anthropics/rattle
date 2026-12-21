@@ -14,19 +14,3 @@ q = record { 0 = z; 1 = s z; ok = rfl }
 abbrev pub y : N
 y = q.1
 
-pub e : y ≡ s z
-e = rfl
-
-open q use «0» as n0, «1» as n1
-
-pub e2 : n1 ≡ s z
-e2 = rfl
-
-pub e3 : q.«1» ≡ s z
-e3 = rfl
-
-abbrev pub byte : N
-byte = b'\x02'
-
-pub e4 : byte ≡ s (s z)
-e4 = rfl

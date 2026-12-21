@@ -10,14 +10,3 @@ from Rattle.mir.types use ty-Ty as Ty
 from Rattle.x64_refinement.specs.Internal.Frame use no_repr, repr_of
 from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of
 from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
-
-abbrev pub HasRepr : Layouts → Ty → Type 0
-HasRepr layouts ty = ¬ (repr_of (shapes_of layouts) (ty_of ty) ≡ no_repr)
-
-abbrev pub EachHasRepr : Layouts → List Ty → Type 0
-EachHasRepr _ [] = Unit
-EachHasRepr layouts (ty ∷ rest) = HasRepr layouts ty × EachHasRepr layouts rest
-
-abbrev pub CoversSignature : Function → Layouts → Type 0
-CoversSignature function layouts = EachHasRepr layouts (function.result ∷ function.parameters)

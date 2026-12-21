@@ -31,35 +31,3 @@ impl-Tables-note_listed = record {
           × (now.self.old.list ≡ now.self-initial.old.list)
           × More now.self-initial.old now.self.old
           × ((j : ℕ)
-              → j < k-at
-              → Seen now.self.old now.block.id (listed_at now.self-initial.old.list j));
-}
-
-abbrev pub impl-Tables-note_readers : goal.impl-Tables-note_readers-given {0}
-impl-Tables-note_readers = record {
-  loop-r = λ now.
-      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
-        λ r-at. TablesSized now.self.old;
-  loop-b = λ now. TablesSized now.self.old × NotedBelow now.f.now now.self.old now.b;
-  loop-b-measure = λ now. now.b_end - now.b;
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          TablesSized now.self.old
-          × NotedBelow now.f.now now.self.old now.b
-          × (now.row-initial ≤ row-at)
-          × (row-at ≤ now.row-end)
-          × NotedLines now.f.now now.self.old now.b now.row-initial (row-at - now.row-initial);
-}
-
-abbrev pub rewrite : goal.rewrite-given {0}
-rewrite = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          Sized now.out.old
-          × (b-at ≤ now.f.now.nblocks)
-          × DoingBy now.f.now (old_of now.f.now) now.out.old b-at
-          × TablesSized now.t.old
-          × Noted now.f.now now.t.old;
-}

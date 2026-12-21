@@ -13,18 +13,3 @@ mod shapes {
         One,
     }
 }
-
-/// It has the function's name, but not its path.
-struct main {}
-
-#[inline(never)]
-fn name<T: Any>() -> &'static str {
-    type_name::<T>()
-}
-
-fn main() {
-    println!("{} {} {}", name::<u64>(), name::<usize>(), name::<()>());
-    println!("{} {}", name::<shapes::Point>(), name::<shapes::Point>());
-    println!("{}", type_name_of_val(&shapes::AVeryLongNameThatTakesMoreThanTwoPiecesToSpell::One));
-    println!("{} {}", name::<shapes::main>(), name::<main>().ends_with("::main"));
-}

@@ -21,26 +21,3 @@ pub struct Outline {
 // No type with a function pointer is `Spelled`, so this doesn't overlap the other impl.
 impl<T> Identity for (T, fn()) {}
 
-#[inline]
-fn table<T>() -> *mut () {
-    intrinsics::raw_table_of::<(T, fn())>()
-}
-
-impl Outline {
-    #[inline]
-    pub fn of<T>() -> Outline {
-        Outline { table: table::<T>() }
-    }
-}
-
-mod unproved {
-    use super::{NotGeneric, Outline, table};
-    use crate::intrinsics::{is_same, retype};
-
-    impl Outline {
-        #[inline]
-        pub fn is<T: NotGeneric>(self) -> bool {
-            unsafe { is_same(retype(self.table), retype(table::<T>())) }
-        }
-    }
-}

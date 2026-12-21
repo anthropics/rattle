@@ -6,11 +6,3 @@
 -- WATCH: f
 -- TRUE: ok
 
-data B2 : Type 0 where
-  b2 : Bool → B2
-
-abbrev f : B2 → Bool
-f x = elim x [ b2 true ↦ false | b2 false ↦ true ]
-
-ok : Id Bool (f (b2 true)) false
-ok = refl

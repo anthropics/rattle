@@ -5,9 +5,3 @@
 -- would bring it to the head of an application (docs/kernel/hits.md, "External arguments are bound").
 data K (A : Type 0) : Type 0 where
   pt : A → K A
-  ln : (h : A → A → A) → (a : A) → (x : 𝕀) → K A [x = 0 ↦ pt (h a a) | x = 1 ↦ pt a]
-  sq : (a : A) → (x y : 𝕀) → K A
-         [ x = 0 ↦ pt a
-         | x = 1 ↦ pt a
-         | y = 0 ↦ ln A (λ c. [⊤ ↦ λ b. b]) a x
-         | y = 1 ↦ ln A (λ c. [⊤ ↦ λ b. b]) a x ]

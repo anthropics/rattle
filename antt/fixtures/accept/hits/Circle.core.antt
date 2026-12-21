@@ -19,24 +19,3 @@ data S¹ : Type 0 where
 Ω = Path S¹ base base
 
 loopΩ : Ω
-loopΩ = ⟨i⟩ loop i
-
--- the induction principle is the eliminator
-ind : (P : S¹ → Type 0) (b : P base) (l : PathP (i. P (loop i)) b b) (x : S¹) → P x
-ind = λ P b l x. elim S¹ {0} P b l x
-
--- its computation rules, by refl: on the point, and on the path constructor at a VARIABLE i
-ind-base : (P : S¹ → Type 0) (b : P base) (l : PathP (i. P (loop i)) b b) → Path (P base) (ind P b l base) b
-ind-base = λ P b l. ⟨_⟩ b
-
-ind-loop : (P : S¹ → Type 0) (b : P base) (l : PathP (i. P (loop i)) b b) (i : 𝕀)
-         → Path (P (loop i)) (ind P b l (loop i)) (l @ i)
-ind-loop = λ P b l (i : 𝕀). ⟨_⟩ l @ i
-
--- a non-dependent use: the identity on S¹ by recursion (composition AT S¹ — going around
--- twice — is the later slice's fhcom); applied along the loop it gives the loop back
-idS : S¹ → S¹
-idS = λ x. elim S¹ {0} (λ _. S¹) base (⟨i⟩ loop i) x
-
-around : Ω
-around = ⟨i⟩ idS (loop i)

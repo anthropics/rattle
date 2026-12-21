@@ -24,29 +24,3 @@ sink-merged-check-block_holds = record {
 
 abbrev pub sink-merged-check-holds : goal.sink-merged-check-holds-given {0}
 sink-merged-check-holds = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          SeenFit now.seen.old
-          × Room now.list
-          × ((j : ℕ) → j < b-at → MergedAt now.f.now now.g.now now.plan.now j);
-}
-
-abbrev pub sink-merged-check-impl-Here-all_stand :
-    goal.sink-merged-check-impl-Here-all_stand-given {0}
-sink-merged-check-impl-Here-all_stand = record {
-  loop-fact = λ now.
-      loops.Ranged now.fact-initial (λ at. now.fact-initial ≤ now.fact-end → at ≤ now.fact-end)
-        now.fact λ fact-at. AllStand now.self.now now.next fact-at;
-}
-
-abbrev pub sink-merged-check-impl-Here-hands_on :
-    goal.sink-merged-check-impl-Here-hands_on-given {0}
-sink-merged-check-impl-Here-hands_on = record {
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at.
-          (j : ℕ)
-          → j < nth-at
-          → AllStand now.self.now (edge_at now.self.now.g.now now.term.now j) 64;
-}

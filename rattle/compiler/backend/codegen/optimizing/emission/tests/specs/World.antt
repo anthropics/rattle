@@ -34,38 +34,3 @@ pub record World (names : Names) (f : Fun) (code : Code) : Type 1 where
   pub entry : ℕ
   pub is_loaded : IsLoaded linked entry code
   pub start : Cpu Registers
-  pub is_at_entry :
-      IsAtEntry {scene = scene_of (host_of x86) names floats entry 0 f}
-        (record { start = start; base = 0 })
-  -- An instruction that may run can retire.
-  pub Live : Cpu Registers → Type 0
-  pub is_mapped : AreMapped (may_read x86.setting) (in_range x86.setting.stack)
-  pub starts_live : Live start
-  pub is_sane : (cpu : Cpu Registers) → Live cpu → IsSane x86.setting cpu.bytes
-  pub retires : (cpu : Cpu Registers)
-      → Live cpu
-      → MayRun x86.machine x86.setting.image (few_rights x86.setting) cpu
-      → (later : Cpu Registers) × Step x86.machine x86.setting.image
-          (few_rights x86.setting)
-          cpu later
-        × Live later
-  -- Nothing may run after the function.
-  pub caller_traps :
-      is_kernel_entry x86.setting.image
-        (return_address (core (scene_of (host_of x86) names floats entry 0 f) start))
-      ≡ true
-  -- Code that goes to the abort routine at once has only overflowed its stack.
-  pub abort_is_apart :
-      let abort = linked.address (Symbol.Runtime Runtime.Overflow) in
-      (entry + 16 ≤ abort)
-      × ¬ (return_address (core (scene_of (host_of x86) names floats entry 0 f) start) ≡ abort)
-  pub words_differ :
-      let it = core (scene_of (host_of x86) names floats entry 0 f) start in
-      ¬ (it.register Rdi ≡ it.register Rsi) × ¬ (it.register Rbx ≡ it.register Rsi)
-
-abbrev pub IsRefused : Names → Fun → Code → Type 1
-IsRefused names f code =
-    (it : World names f code) (base : ℕ)
-    → Emitted {scene = scene_of (host_of it.x86) names it.floats it.entry 0 f}
-        (record { start = it.start; base = base }) f
-    → ⊥

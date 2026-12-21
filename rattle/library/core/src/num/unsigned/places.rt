@@ -18,23 +18,3 @@ macro_rules! highest_place {
             }
         }
     )*};
-}
-
-highest_place! {
-    u8 8;
-    u16 16;
-    u32 32;
-    u64 64;
-    usize if !0usize == 0xffff_ffff { 32 } else { 64 };
-}
-
-impl u128 {
-    #[inline]
-    pub(crate) const fn highest_place(self) -> u32
-        requires { 0 < self }
-        ensures { (2 ^ result ≤ self) × (self < 2 ^ result * 2) }
-    {
-        let high = (self >> 64) as u64;
-        if high == 0 { (self as u64).highest_place() } else { high.highest_place() + 64 }
-    }
-}

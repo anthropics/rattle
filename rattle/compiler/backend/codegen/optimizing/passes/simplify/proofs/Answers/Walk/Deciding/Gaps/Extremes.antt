@@ -26,30 +26,3 @@ walk-deciding-gaps-extremes-chosen-returns known =
         (known.fits-else-not-fits.ensures.value (rw known.if-not-fits-else-not-fits.is tt)))
 
 pub walk-deciding-gaps-extremes-capped-returns :
-    goal.walk-deciding-gaps-extremes-capped-returns-goal
-walk-deciding-gaps-extremes-capped-returns known = elim known.after-if-same.branch [
-  | inl way ↦
-      let yes = known.same.ensures.value.0 (rw way.if-same.is tt) ∙ known.imm.ensures.value in
-      let no =
-        way.same-then-same.ensures.value.0 (rw way.if-same-then-same.is tt)
-        ∙ way.reg-then-same.ensures.value in
-      rw way.value-is (
-        PartOf-capped _ _ known.args.r known.in-Select.dst known.in-Reg.reg known.in-Imm-rhs.bits
-          known.requires.0 known.requires.1
-          (rw (known.in-Select.is, known.in-Int.is, known.in-Ugt.is, known.in-W64.is,
-              known.in-Reg.is, known.in-Imm-rhs.is, yes, no, known.reg.ensures.value)
-            at known.def-one.ensures.value))
-  | inr way ↦ rw way.value-is tt
-]
-
-pub walk-deciding-gaps-extremes-under_cap-returns :
-    goal.walk-deciding-gaps-extremes-under_cap-returns-goal
-walk-deciding-gaps-extremes-under_cap-returns known = elim known.after-if-id-id.branch [
-  | inl way ↦
-      let a = known.args in
-      rw way.value-is (
-        GapFrom-part a.out.now a.v.now a.p a.q a.low a.high a.strict known.in_ok-wholes.field-0
-          (rw known.in_ok-wholes.is at known.beside-wholes.ensures.value) way.if-id-id.is
-          way.if-id-id-then-id-id.is)
-  | inr way ↦ rw way.value-is λ _ _ _ _ _ _. tt
-]

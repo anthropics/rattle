@@ -15,19 +15,3 @@ data Eq (A : Type 0) (a : A) : A → Type 0 where
 abbrev sel : ℕ → ℕ → ℕ
 sel zero a = suc a
 sel (suc m) a = zero
-
-abbrev G : ℕ → Type 0
-G zero = ℕ
-G (suc n) = ℕ × ℕ
-
-abbrev pgs : (m a : ℕ) → ℕ → ℕ → G (sel m a)
-pgs zero a x y = (y, x)
-pgs (suc m) a x y = zero
-
-data P : Type 0 where
-  mk : (n : ℕ) → G n → P
-
-abbrev f : (p : P) → ℕ → ℕ
-f (mk zero z) k = zero
-f (mk (suc a) (x, y)) zero = x
-f (mk (suc a) (x, y)) (suc k) = f (mk (sel (suc zero) a) (pgs (suc zero) a x y)) k

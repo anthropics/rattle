@@ -23,28 +23,3 @@ instances-write_instance-write-requires-clause-serves known =
 pub instances-write_instance-write-requires-clause-can :
     goal.instances-write_instance-write-requires-clause-can-goal
 instances-write_instance-write-requires-clause-can known =
-    let id = known.args.id in
-    let held = known.requires.serves.1.holds in
-    still_can_finish id held
-      (steps_serves known.drop_latest.ensures.steps known.requires.serves.1).1
-      (instance_can_finish id held known.requires.named)
-
-pub instances-write_instance-returns-clause-writes :
-    goal.instances-write_instance-returns-clause-writes-goal
-instances-write_instance-returns-clause-writes known = record {
-  at = λ program held lent.
-      let (middle, follows, _) = known.drop_latest.ensures.steps.at program held tt in
-      let (last, follows_too, code) =
-        known.write.ensures.code.at program middle (known.drop_latest.ensures.is_open, lent) in
-      (last, follows_twice follows follows_too,
-        if_some known.write.result code
-          λ _ is callee stands. is callee (still_stands held follows.moves stands));
-}
-
-pub instances-write_instance-returns-clause-lends :
-    goal.instances-write_instance-returns-clause-lends-goal
-instances-write_instance-returns-clause-lends known = search bounds
-
-pub instances-write_instance-returns-clause-valid :
-    goal.instances-write_instance-returns-clause-valid-goal
-instances-write_instance-returns-clause-valid known = known.write.ensures.valid

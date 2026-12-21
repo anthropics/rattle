@@ -32,36 +32,3 @@ tables-table-impl-Table-K-V-pad_past-loop-self-preserved generics known = grind 
 pub tables-table-impl-Table-K-V-pad_past-returns-clause-rows :
     goal.tables-table-impl-Table-K-V-pad_past-returns-clause-rows-goal
 tables-table-impl-Table-K-V-pad_past-returns-clause-rows generics known =
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, known.end-self)
-        (gains_only (
-            (simp (known.len.ensures.value, known.end-self) at
-              (bridge.beside known.len.result known.loop-self.invariant)).0),
-          refl))
-
-pub tables-table-impl-Table-K-V-pop-returns-clause-rows :
-    goal.tables-table-impl-Table-K-V-pop-returns-clause-rows-goal
-tables-table-impl-Table-K-V-pop-returns-clause-rows generics known =
-    bridge.but known.len-len.result
-      (simp (known.len-len.ensures.value, known.end-self) (search (rules, has_taken), refl))
-
-pub tables-table-impl-Table-K-V-push-returns-clause-rows :
-    goal.tables-table-impl-Table-K-V-push-returns-clause-rows-goal
-tables-table-impl-Table-K-V-push-returns-clause-rows generics known =
-    bridge.but known.len-index.result
-      (simp (known.len-index.ensures.value, known.end-self) (search (rules, has_pushed), refl))
-
-pub tables-table-impl-Table-K-V-refill-returns-clause-rows :
-    goal.tables-table-impl-Table-K-V-refill-returns-clause-rows-goal
-tables-table-impl-Table-K-V-refill-returns-clause-rows generics known =
-    bridge.but known.args.self.new (
-      simp known.end-self
-        (rw (known.resize_with_copies.ensures.value, known.clear.ensures.empties)
-            (has_filled known.args.len _ known.args.row),
-          refl))
-
-pub tables-table-impl-Table-K-V-set-returns-clause-rows :
-    goal.tables-table-impl-Table-K-V-set-returns-clause-rows-goal
-tables-table-impl-Table-K-V-set-returns-clause-rows generics known =
-    bridge.but known.deref_mut.result.new
-      (simp (known.end-value, known.end-self) (search (rules, has_set), refl))

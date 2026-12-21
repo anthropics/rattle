@@ -21,25 +21,3 @@ tri (suc k) = h
   ih = tri k
   h : ℕ
   h = go (suc k)
-    where
-    go : ℕ → ℕ
-    go x = plus x ih
-
-tri-it : tri (suc (suc (suc zero))) ≡ suc (suc (suc (suc (suc (suc zero)))))
-tri-it = refl
-
--- 'at-head' is used only by its sibling 'entry', whose clauses bind a variable of their own
-dbl : ℕ → ℕ
-dbl zero    = zero
-dbl (suc k) = entry (suc zero) true
-  where
-  ih : ℕ
-  ih = dbl k
-  at-head : ℕ
-  at-head = suc (suc ih)
-  entry : ℕ → Bool → ℕ
-  entry x true  = at-head
-  entry x false = plus x ih
-
-dbl-it : dbl (suc (suc zero)) ≡ suc (suc (suc (suc zero)))
-dbl-it = refl

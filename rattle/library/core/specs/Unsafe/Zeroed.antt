@@ -26,30 +26,3 @@ zeros _ = byte 0 no_provenance
 abbrev pub zeros_at : Pointer → (size : ℕ) → Formula
 zeros_at p size = fatom (has_bytes whole p size zeros)
 
-abbrev pub owns_zeros : Name → Option Layout → Formula
-owns_zeros _ none = ftrue
-owns_zeros T (some layout) =
-    fsome (Model × (v : Value) × (layout.decode zeros ≡ some v)) λ z. fown T z.0 z.1
-
-abbrev pub owns_zeros_as : Name → Model → Option Layout → Formula
-owns_zeros_as _ _ none = ftrue
-owns_zeros_as T m (some layout) =
-    fsome ((v : Value) × (layout.decode zeros ≡ some v)) λ z. fown T m z.0
-
-mod _ ⦃D : Declarations⦄ where
-  -- What the value that zeros stand for owns. A type with no layout is never allocated.
-  abbrev pub zero_value : Name → Formula
-  zero_value T = owns_zeros T (layout_of D (concrete_of T))
-
-  abbrev pub zeros_as : Name → Model → Formula
-  zeros_as T = read_as T zeros
-
-  -- The same, with its model.
-  abbrev pub zero_value_as : Name → Model → Formula
-  zero_value_as T m = owns_zeros_as T m (layout_of D (concrete_of T))
-
-  abbrev pub zeros_for : Name → Pointer → (count : ℕ) → Formula
-  zeros_for T p zero = ftrue
-  zeros_for T p (suc count) =
-      fgiven (IsPlace (concrete_of T) p) (zeros_at p (size_of T))
-      ⋆ zeros_for T (offset_by p (size_of T)) count

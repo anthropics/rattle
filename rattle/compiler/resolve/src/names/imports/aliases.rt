@@ -14,18 +14,3 @@ use types::{ItemKind, Items};
 /// to one of `core`'s traits.
 pub(super) fn check_alias(items: &Items, progress: &Progress<'_, '_>) -> Outcome<()> {
     if let Some(alias) = progress.import.name
-        && is_built_in(alias.as_str())
-        && alias.as_str() != progress.import.last_name()
-        && (progress.as_macro.is_some() || may_be_derivable(items, progress.as_type))
-    {
-        return Err((alias.span(), Error::DuplicateName));
-    }
-    Ok(())
-}
-
-fn may_be_derivable(items: &Items, target: Option<Target>) -> bool {
-    let Some(Target::Item(id)) = target else {
-        return false;
-    };
-    items.find(id).is_some_and(|it| matches!(it.kind(), ItemKind::Trait(_)) && it.krate() == "core")
-}

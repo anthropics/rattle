@@ -24,28 +24,3 @@ pub chooser-control-impl-Chooser-scope-invariant_of-self :
     goal.chooser-control-impl-Chooser-scope-invariant_of-self-goal
 chooser-control-impl-Chooser-scope-invariant_of-self known = grind (usual, elements)
 
-pub chooser-control-impl-Chooser-suspend-declaration-requires :
-    goal.chooser-control-impl-Chooser-suspend-declaration-requires-goal
-chooser-control-impl-Chooser-suspend-declaration-requires known =
-    let variable-same : known.into_iter.result ≡ known.variables-2.result.now = grind_qf in
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let variable-item =
-      loops.counted_item variable-loop variable-same variable-steps
-        known.in-Some-next.field-0.now in
-    grind usual
-
-pub chooser-control-impl-Chooser-suspend-loop-variable-preserved :
-    goal.chooser-control-impl-Chooser-suspend-loop-variable-preserved-goal
-chooser-control-impl-Chooser-suspend-loop-variable-preserved known =
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step variable-loop variable-steps grind_qf
-
-pub chooser-control-impl-Chooser-suspend-new-waiting-requires-clause-paths :
-    goal.chooser-control-impl-Chooser-suspend-new-waiting-requires-clause-paths-goal
-chooser-control-impl-Chooser-suspend-new-waiting-requires-clause-paths known = grind needs_rules

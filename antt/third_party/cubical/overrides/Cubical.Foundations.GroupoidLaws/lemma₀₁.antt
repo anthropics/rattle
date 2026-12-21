@@ -30,34 +30,3 @@ lemma₀₁ {A = A} {x = x} {y = y} {z = z} {w = w} {v = v} p q r s i j i₁ =
         | j = 1 ↦ k. meet {A = A} (λ k'. r k') k i
         | i₁ = 1 ↦ k. meet {A = A} (λ k'. r k') k i
       ])
-      [
-        | j = 1 ↦ k.
-            hcom 0 1
-              (hcom 0 1 (r 0) [
-                | i₁ = 0 ↦ a. meet {A = A} (λ k'. r k') i a
-                | i₁ = 1 ↦ a. kjoin {A = A} (λ k'. r k') k i a
-                | k = 0 ↦ a. meet {A = A} (λ k'. r k') i a
-                | k = 1 ↦ a. kjoin {A = A} (λ k'. r k') i₁ i a
-                | i = 0 ↦ a. kmeet {A = A} (λ k'. r k') i₁ k a
-                | i = 1 ↦ a. r a
-              ])
-              [
-                | i₁ = 0 ↦ k'. r i
-                | k = 0 ↦ k'. r i
-                | i = 1 ↦ k'. hcom 0 1 (s 0) [
-                  | k' = 0 ↦ a. s 0
-                  | k' = 1 ↦ a. kmeet {A = A} (λ k''. s k'') k i₁ a
-                  | k = 0 ↦ a. s 0
-                  | k = 1 ↦ a. kmeet {A = A} (λ k''. s k'') k' i₁ a
-                  | i₁ = 0 ↦ a. s 0
-                  | i₁ = 1 ↦ a. kmeet {A = A} (λ k''. s k'') k' k a
-                ]
-                | i₁ = 1 ∧ k = 1 ↦ k'. s k'
-              ]
-        | i₁ = 0 ↦ k.
-            hcom 0 1 (q j)
-              [ i = 0 ↦ k'. q j | j = 0 ↦ k'. y | j = 1 ↦ k'. meet {A = A} (λ k''. r k'') k' i ]
-        | i₁ = 1 ↦ k.
-            hcom 0 1 (join {A = A} (λ k'. r k') i k)
-              [ k = 0 ↦ k'. r i | k = 1 ↦ k'. s k' | i = 1 ↦ k'. meet {A = A} (λ k''. s k'') k k' ]
-      ]

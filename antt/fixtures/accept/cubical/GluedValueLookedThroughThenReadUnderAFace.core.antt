@@ -10,14 +10,3 @@
 -- inhabits it.
 
 data Bool : Type 0 where
-  true : Bool
-  false : Bool
-
-Sel : Bool → Type 0
-Sel = λ b. elim Bool {1} (λ c. Type 0) (Bool → Bool) Bool b
-
-looksAgain : (x : Bool) (q : Path Bool true x) (W : Type 0 → Type 0) (i : 𝕀)
-  (w : W (elim Bool {1} (λ c. Type 0) (Bool → Bool) Bool (q @ i))) → [ i = 0 ] → Bool → Bool
-looksAgain = λ x q W (i : 𝕀) w.
-  let t : Type 0 = Sel (q @ i)
-  in (the (W t → ([ i = 0 ] → t) → [ i = 0 ] → t) (λ r s. s)) w (λ [ i = 0 ]. λ b. b)

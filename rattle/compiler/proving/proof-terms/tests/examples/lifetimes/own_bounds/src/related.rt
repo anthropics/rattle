@@ -21,25 +21,3 @@ trait Keeps<'a> {
 struct One<'a>(&'a u8);
 
 impl<'a> Keeps<'a> for One<'a> {
-    fn keep<'b: 'a, G: Gives<&'b u8>>(&mut self, from: &G) {
-        self.0 = from.give();
-    }
-}
-
-/// Its impl has more lifetimes than the trait.
-#[derive(Drop)]
-struct Second<'x, 'y>(&'x u8, &'y u8);
-
-impl<'x, 'y> Keeps<'y> for Second<'x, 'y> {
-    fn keep<'b: 'y, G: Gives<&'b u8>>(&mut self, from: &G) {
-        self.1 = from.give();
-    }
-}
-
-fn calls(first: &u8) -> u8 {
-    let (old, new) = (1, 2);
-    let (mut one, mut second) = (One(&old), Second(first, &old));
-    one.keep(&&new);
-    second.keep(&&new);
-    *one.0 ^ *second.0 ^ *second.1
-}

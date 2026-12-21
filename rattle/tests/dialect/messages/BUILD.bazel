@@ -19,23 +19,3 @@ rattle_binary(
 
 rattle_binary(
     name = "messages.baseline",
-    baseline = True,
-    deps = ["//library/std"],
-)
-
-BUILDS = [
-    "messages",
-    "messages.o3",
-    "messages.baseline",
-]
-
-sh_test(
-    name = "messages_test",
-    size = "small",
-    srcs = ["check.sh"],
-    args = ["$(rootpath %s)" % name for name in BUILDS],
-    data = BUILDS + ["messages.txt"],
-    tags = [
-        "runs_program",
-    ],
-)

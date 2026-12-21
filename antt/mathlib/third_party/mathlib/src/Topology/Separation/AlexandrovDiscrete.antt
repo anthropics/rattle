@@ -20,25 +20,3 @@ mod Filter where
   pub from mathlib.Order.Filter.Defs.Filter use principal
   pub from mathlib.Order.Filter.Map.Filter use principal-singleton
 
-pub nhds_ker-eq_of_T1Space {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ (s : Set X)
-    → nhds_ker s ≡ s
-nhds_ker-eq_of_T1Space s = Set.ext λ x.
-    Iff.trans mem-nhds_ker_iff_Specializes
-      (λ h. obtain h λ y (hy, hxy).
-          let e : x ≡ y = dec (subst (λ r. El (r x y)) Specializes.eq-eq hxy) in rw e hy,
-        λ h. ∣ (x, (h, subst (λ r. El (r x x)) (sym Specializes.eq-eq) in_refl)) ∣₁)
-
-pub discrete_topology_of_alexandrov_discrete {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃adX : AlexandrovDiscrete X⦄
-    ⦃t1X : T1Space X⦄
-    → DiscreteTopology X
-discrete_topology_of_alexandrov_discrete = DiscreteTopology.iff_nhds.1 λ x.
-    sym (principal-nhds_ker-singleton x)
-    ∙ ap Filter.principal (nhds_ker-eq_of_T1Space ｛ x ｝ˢ)
-    ∙ Filter.principal-singleton x
-
--- ── rulesets
-pub ruleset simps = (nhds_ker-eq_of_T1Space)
-
-pub ruleset unmarked = (discrete_topology_of_alexandrov_discrete)

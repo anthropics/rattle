@@ -15,19 +15,3 @@ from std.Path use refl
 
 pub emit-location-impl-Emitter-location-operands-requires :
     emit-location-impl-Emitter-location-operands-requires-goal
-emit-location-impl-Emitter-location-operands-requires known = grind bounds
-
-pub emit-location-impl-Emitter-own_location-ty-requires :
-    emit-location-impl-Emitter-own_location-ty-requires-goal
-emit-location-impl-Emitter-own_location-ty-requires known =
-    bridge.but known.len.result (simp known.len.ensures.value (grind bounds, refl))
-
-pub emit-location-impl-Emitter-own_location-returns :
-    emit-location-impl-Emitter-own_location-returns-goal
-emit-location-impl-Emitter-own_location-returns known =
-    bridge.but known.len.result (simp known.len.ensures.value (grind bounds, refl))
-
-pub emit-location-impl-Emitter-location-operands-in-None-requires :
-    emit-location-impl-Emitter-location-operands-in-None-requires-goal
-emit-location-impl-Emitter-location-operands-in-None-requires known =
-    grind bounds

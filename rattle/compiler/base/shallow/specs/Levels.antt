@@ -11,15 +11,3 @@ pub record Levels (Task Frame : Type 0) : Type 0 where
   -- The level of the task that left the frame.
   pub frame : Frame → ℕ
   -- How many more times that task may take a `Call` step.
-  pub calls : Frame → ℕ
-  -- How many times any task may.
-  pub width : ℕ
-
-abbrev pub Descends : {Task Frame Value : Type 0}
-    → Levels Task Frame
-    → (level calls : ℕ) → Step Task Frame Value
-    → Type 0
-Descends _ _ _ (Step.Done _) = Unit
-Descends it level _ (Step.Tail next) = it.task next < level
-Descends it level calls (Step.Call inner frame) =
-    (it.task inner < level) × (it.frame frame ≤ level) × (it.calls frame < calls)

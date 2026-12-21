@@ -12,17 +12,3 @@ from RattleLemmas.Proofs.Rules use bounds
 from std.List use [], ◌∷◌
 from std.Path use refl, ◌≡◌
 
-pub place-blank-fill-returns : goal.place-blank-fill-returns-goal
-place-blank-fill-returns known = search bounds
-
-pub place-blank-needs_no_code-returns : goal.place-blank-needs_no_code-returns-goal
-place-blank-needs_no_code-returns known = λ is_blank ty.
-    let pass = known.args.pass.old in
-    let same : known.args.pass.new ≡ pass =
-      (rw known.in-Constant.is at known.value.ensures.value).0 in
-    repeats_in_memory pass pass pass known.args.local known.args.operand _ _
-      (found_in_slice pass.homes known.args.local _ known.home-home.ensures.value)
-      (rw same at known.value.ensures.value) refl ty [] known.in-Memory.field-0 known.in-Memory.is
-      (fills_nothing pass.out known.in-Memory.field-0 known.value.result
-        (Word.Imm (known.home-home.result.size / known.value.result.size))
-        (known.is_blank.ensures.value is_blank))

@@ -26,31 +26,3 @@ lanes-shifts-by_constant-bytes_right-requires-clause-exist known = grind_qf
 
 pub lanes-shifts-by_constant-signed_bytes_right-requires-clause-exist :
     goal.lanes-shifts-by_constant-signed_bytes_right-requires-clause-exist-goal
-lanes-shifts-by_constant-signed_bytes_right-requires-clause-exist known = grind_qf
-
-pub lanes-shifts-by_constant-returns-clause-meaning :
-    goal.lanes-shifts-by_constant-returns-clause-meaning-goal
-lanes-shifts-by_constant-returns-clause-meaning known = elim known.if-width-gt1.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (at_once _ known.args.operator known.args.width _ known.args.amount
-            (grind_qf only known.requires.known.0) way.at_once.ensures.meaning,
-          refl))
-  | inr way ↦ elim way.if-operator-eq4.branch [
-    | inl way_2 ↦ grind_qf
-    | inr way_2 ↦ elim way_2.if-operator-eq5.branch [ inl way_3 ↦ grind_qf | inr way_3 ↦ grind_qf ]
-  ]
-]
-
-pub lanes-shifts-by_constant-returns-clause-exists :
-    goal.lanes-shifts-by_constant-returns-clause-exists-goal
-lanes-shifts-by_constant-returns-clause-exists known = elim known.if-width-gt1.branch [
-  | inl way ↦ search bounds
-  | inr way ↦ elim way.if-operator-eq4.branch [
-    | inl way_2 ↦ search bounds
-    | inr way_2 ↦ elim way_2.if-operator-eq5.branch [
-      | inl way_3 ↦ search bounds
-      | inr way_3 ↦ search bounds
-    ]
-  ]
-]

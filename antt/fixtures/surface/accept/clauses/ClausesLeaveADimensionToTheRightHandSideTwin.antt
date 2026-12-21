@@ -7,11 +7,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-abbrev h : ℕ → (i : 𝕀) → ℕ
-h zero i = zero
-h (suc n) i = suc (h n i)
-
-abbrev h' : ℕ → (i : 𝕀) → ℕ [ ]
-h' zero = λ i. zero
-h' (suc n) = λ i. suc (h' n i)

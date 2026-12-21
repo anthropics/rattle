@@ -23,28 +23,3 @@ fn regular() -> io::Result<()> {
 
     fs::set_permissions("source", fs::Permissions::from_mode(0o640))?;
     symlink("source", "link")?;
-    let count = fs::copy("link", "fresh")?;
-    println!("{count} {}", fs::metadata("fresh")?.permissions() == fs::metadata("source")?.permissions());
-
-    File::create("sparse")?.set_len(1 << 20)?;
-    println!("{} {}", fs::copy("sparse", "target")?, fs::read("target")?.iter().all(|byte| *byte == 0));
-    println!("{}", fs::copy("target", "target")?);
-    Ok(())
-}
-
-/// The kernel copies only between regular files, so these bytes are read and written.
-fn into_a_device() -> io::Result<()> {
-    fs::write("source", pattern(20000))?;
-    println!("{}", fs::copy("source", "/dev/null")?);
-
-    let mut kept = Vec::new();
-    File::open("source")?.read_to_end(&mut kept)?;
-    println!("{}", kept == pattern(20000));
-    Ok(())
-}
-
-fn main() -> io::Result<()> {
-    env::set_current_dir(env::args().nth(1).unwrap())?;
-    regular()?;
-    into_a_device()
-}

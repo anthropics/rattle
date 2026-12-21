@@ -32,36 +32,3 @@ allocate-objects-stack-loop-index-preserved known =
             or_is objects index _ known.item-room.ensures.value in
           let mark =
             λ (are : AreStacked objects marks known.args.from end known.loop-index.offsets index).
-              sym (are.others index (inl (omega only)))
-              ∙ or_is known.loop-index.offsets index _ known.item.ensures.value in
-          elim known.after-if-item-ne4294967295.branch [
-            | inl w ↦
-                let is_tidy =
-                  known.requires.objects.1.1 index
-                    (is_below objects index known.item-room.ensures.value) in
-                let larger : w.max.result ≡ max known.item-room.result.size 8 =
-                  w.max.ensures.value in
-                let next : known.after-if-item-ne4294967295.end ≡ end
-                      + max (room_at objects index).size 8 =
-                  rw room (omega only (w.end-is, w.end.is, larger)) in
-                rw (w.offsets-is, w.put.ensures.items) (rw length-set count,
-                    (omega only (next, bound, is_tidy.size),
-                    λ fits.
-                      let are = stacked (omega only (fits, next)) in
-                      let low : w.low.result ≡ end = omega only (w.low.ensures.value, fits, next) in
-                      let lasts = rw (← room) at w.if-outer-eq4294967294.is in
-                      rw (next, low)
-                        (stacks_one objects marks are
-                          (grind_qf only (mark are, w.if-item-ne4294967295.is), lasts)
-                          w.put.ensures.in_range (is_tidy.words lasts).1)))
-            | inr w ↦
-                rw (w.end-is, w.offsets-is) (count, (omega only bound,
-                    λ fits.
-                      let are = stacked fits in
-                      stacks_nothing objects marks are λ (shown, lasts).
-                        elim w.not-then-item-ne4294967295.branch [
-                          | inl v ↦ grind_qf only (shown, mark are, v.if-item-ne4294967295.is)
-                          | inr v ↦ v.if-outer-eq4294967294.is (rw room at lasts)
-                        ]))
-          ];
-    })

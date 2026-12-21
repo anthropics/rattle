@@ -6,11 +6,3 @@
 
 data Q : Type 0 where
   q : {a b : ℕ} → F a → F b → Q
-abbrev qb : Q → ℕ
-qb (q {b = x} u v) = x
-
-reads-true : Eq ℕ (qb (q (mkF zero) (mkF (suc zero)))) (suc zero)
-reads-true = rfl
-
-reads-false : Eq ℕ (qb (q (mkF zero) (mkF (suc zero)))) zero
-reads-false = rfl

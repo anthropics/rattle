@@ -12,17 +12,3 @@ use antt_terms::native::NativeExtension;
 #[derive(Debug)]
 pub struct List;
 
-impl NativeExtension for List {
-    fn name(&self) -> &'static str {
-        "list"
-    }
-    fn comes_with_antt(&self) -> bool {
-        true
-    }
-    fn requires(&self) -> &'static [&'static str] {
-        &["nat"]
-    }
-    fn summary(&self) -> &'static str {
-        "a name only so far: it binds no type and computes nothing (planned: lists with a native spine)"
-    }
-}

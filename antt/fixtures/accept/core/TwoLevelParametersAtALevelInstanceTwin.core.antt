@@ -10,15 +10,3 @@ data PUnit {u} : Type u where
 
 R2 {α β} : Type ((α + 1) ⊔ (β + 1))
 R2 = {A : Type α; B : Type β}
-
-flip {α β} : Type ((α + 1) ⊔ (β + 1))
-flip = R2 {β, α}
-
-direct : R2 {1, 0}
-direct = record {A = Type 0; B = PUnit {0}}
-
-flipped : flip {0, 1}
-flipped = record {A = Type 0; B = PUnit {0}}
-
-joined {α β} : R2 {α ⊔ β, (α + 1) ⊔ (β + 1)}
-joined = record {A = PUnit {α ⊔ β}; B = Type (α ⊔ β)}

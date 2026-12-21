@@ -32,36 +32,3 @@ fn check(path: &str) -> io::Result<u8> {
     if !fails_with(INVALID_ARGUMENT, &file, u64::MAX) {
         return Ok(2);
     }
-
-    // The position is still at the start.
-    file.write(&[1])?;
-    file.close()?;
-
-    let mut file = File::open(path)?;
-    if !fails_with(BAD_DESCRIPTOR, &file, 0) {
-        return Ok(3);
-    }
-    let mut bytes = [9; 6];
-    let count = file.read(&mut bytes)?;
-    match (count, bytes) {
-        (5, [1, 2, 3, 0, 4, _]) => Ok(7),
-        _ => Ok(4),
-    }
-}
-
-#[unconfined]
-#[never_panics]
-fn main() -> u8 {
-    let Ok(mut arguments) = env::try_args() else {
-        return 1;
-    };
-    let Some(mut path) = arguments.next_back() else {
-        return 1;
-    };
-    path.push_str("/out");
-
-    match check(path.as_str()) {
-        Ok(status) => status,
-        Err(_) => 1,
-    }
-}

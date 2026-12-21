@@ -10,15 +10,3 @@ data ℕ : Type 0 where
 
 record Up : Type 1 where
   lower : ℕ
-
-isInType1 : Type 1
-isInType1 = Up
-
-up : Up
-up = record {lower = suc zero}
-
-beta : (P : ℕ → Type 0) → P (suc zero) → P (up.lower)
-beta = λ P x. x
-
-eta : (P : Up → Type 0) → (x : Up) → P x → P (record {lower = x.lower})
-eta = λ P x p. p

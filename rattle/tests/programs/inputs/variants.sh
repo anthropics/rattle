@@ -17,21 +17,3 @@ check_echo() {
     fails inputs/echo 'printing the first argument last' '`known.borrow-next_bytes.new` (expected)'
 
     edit $source 'print(text.as_slice())' 'let mut fixed = Vec::new(); fixed.push(10); print(fixed.as_slice())'
-    fails inputs/echo 'printing a fixed string' '`known.lines-text.result` (expected)'
-
-    edit $source "b'\\n'" "b' '"
-    fails inputs/echo 'printing them on one line' 'do not join `known.borrow-push.new`'
-}
-
-check_variable() {
-    local source=inputs/variable/src/main.rt
-
-    edit $source 'if value.len()' 'let _none = 0; if value.len()'
-    proves inputs/variable 'an unused variable'
-
-    edit $source '"MODE"' '"MOOD"'
-    fails inputs/variable 'reading another variable' '`79 ∷ 68 ∷ []` (found)'
-
-    edit $source '    value[0]' '    value[0] = 1; value[0]'
-    fails inputs/variable 'changing the variable' "isn't mutable"
-}

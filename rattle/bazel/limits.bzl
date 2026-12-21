@@ -23,27 +23,3 @@ LIMITS = [
     "max_copied_static_bytes",
     "max_expanded_bytes",
     "max_foreign_types",
-    "max_guarded_alternatives",
-    "max_implied_bounds",
-    "max_interpreted_block_bytes",
-    "max_interpreted_call_depth",
-    "max_interpreted_elements",
-    "max_interpreted_steps",
-    "max_macro_depth",
-    "max_macro_steps",
-    "max_nested_screenings",
-    "max_nested_solvers",
-    "max_type_depth",
-    "search_depth",
-]
-
-LIMIT_ATTRIBUTES = {
-    "_limits": attr.label_list(default = ["//bazel:" + name for name in LIMITS]),
-}
-
-def limit_words(ctx, max_type_depth = -1):
-    """A `max_type_depth` that isn't negative takes the place of the build's."""
-    if max_type_depth < 0:
-        return [word for it in ctx.attr._limits for word in it[_LimitInfo].words]
-    others = [it for it in ctx.attr._limits if it.label.name != "max_type_depth"]
-    return [word for it in others for word in it[_LimitInfo].words] + ["--max-type-depth", str(max_type_depth)]

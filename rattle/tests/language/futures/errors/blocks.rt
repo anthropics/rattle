@@ -7,12 +7,3 @@ async fn outlives() -> u8 {
     {
         let local = 1u8;
         let borrow = &local;
-        escaped = async move { borrow }.await;
-    }
-    *escaped
-}
-
-// Its maker shows the bounds that its body needs.
-async fn stores<'a>(mut long: &'static u8, short: &'a u8) {
-    async { long = short }.await
-}

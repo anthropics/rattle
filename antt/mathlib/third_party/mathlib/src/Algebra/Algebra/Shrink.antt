@@ -24,28 +24,3 @@ mod Equiv where
 
 pub mod Shrink where
   instance abbrev pub algebra {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smallα : Small {κ, μ} α⦄
-      ⦃sR : CommSemiring R⦄ ⦃sα : Semiring α⦄ ⦃algRα : Algebra R α⦄
-      → Algebra R (Shrink {κ, μ} α)
-  algebra {R} {α} ⦃algRα⦄ = Equiv.algebra R (Equiv.symm (equiv_shrink α)) algRα
-
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃smallα : Small {κ, μ} α⦄
-      ⦃sR : CommSemiring R⦄ ⦃sα : Semiring α⦄ ⦃algRα : Algebra R α⦄ where
-    -- Shrinking `α` to a smaller universe preserves algebra structure.
-    unfoldable pub alg_equiv : Shrink {κ, μ} α ≃ₐ⟨ R ⟩ α
-    alg_equiv = Equiv.alg_equiv R (Equiv.symm (equiv_shrink α))
-
-    pub alg_equiv_apply :
-        (a : Shrink {κ, μ} α) → ⟦ alg_equiv ⟧ a ≡ ⟦ Equiv.symm (equiv_shrink {κ, μ} α) ⟧ a
-    unfolding alg_equiv
-    alg_equiv_apply a = Equiv.alg_equiv_apply (Equiv.symm (equiv_shrink α)) a
-
-    pub alg_equiv_symm_apply : (a : α) → ⟦ AlgEquiv.symm alg_equiv ⟧ a ≡ ⟦ equiv_shrink {κ, μ} α ⟧ a
-    unfolding AlgEquiv.symm DFunLike.coe Equiv.alg_equiv Equiv.ring_equiv MulEquiv.symm
-        RingEquiv.symm alg_equiv
-    alg_equiv_symm_apply a = refl
-
-pub from Shrink use algebra as Shrink-algebra
-
--- ── rulesets
-pub ruleset simps = (Shrink.alg_equiv_apply, Shrink.alg_equiv_symm_apply)

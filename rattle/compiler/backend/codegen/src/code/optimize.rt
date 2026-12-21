@@ -30,35 +30,3 @@ where
         ensures is_optimized {
             IfSome result (IsOptimized id function.now layouts.now signatures.now)
         };
-}
-
-/// For a build that has only the one-pass backend.
-#[derive(Drop)]
-pub struct NoBackend;
-
-impl ProvedBackend for NoBackend {
-    #[total]
-    fn compile_proved<'a>(
-        &mut self,
-        _id: ItemId,
-        _function: &'a Function<'a>,
-        _layouts: &'a Layouts<'a>,
-        _signatures: &'a Signatures<'a>,
-    ) -> Option<Compiled> {
-        None
-    }
-}
-
-#[never_panics]
-pub(crate) fn optimize<'a, B: ProvedBackend>(
-    backend: &mut B,
-    id: ItemId,
-    function: &'a Function<'a>,
-    layouts: &'a Layouts<'a>,
-    signatures: &'a Signatures<'a>,
-) -> Option<Compiled>
-    ensures { IfSome result (IsCode id function.now layouts.now signatures.now) }
-{
-    let compiled = backend.compile_proved(id, function, layouts, signatures)?;
-    Some(compiled)
-}

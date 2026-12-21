@@ -35,39 +35,3 @@ impl Add for Fraction {
     type Output = Fraction;
 
     fn add(self, other: Fraction) -> Fraction {
-        Fraction::new(self.num * other.den + other.num * self.den, self.den * other.den)
-    }
-}
-
-impl Mul for Fraction {
-    type Output = Fraction;
-
-    fn mul(self, other: Fraction) -> Fraction {
-        Fraction::new(self.num * other.num, self.den * other.den)
-    }
-}
-
-impl fmt::Display for Fraction {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        if self.den == 1 {
-            write!(f, "{}", self.num)
-        } else {
-            write!(f, "{}/{}", self.num, self.den)
-        }
-    }
-}
-
-fn main() {
-    let a = Fraction::new(3, 4);
-    let b = Fraction::new(5, -6);
-    println!("{a} + {b} = {}", a + b);
-    println!("{a} * {b} = {}", a * b);
-    println!("Is 6/8 the same as {a}? {}", Fraction::new(6, 8) == a);
-
-    let mut harmonic = Fraction::new(0, 1);
-    for n in 1..=8 {
-        harmonic = harmonic + Fraction::new(1, n);
-        println!("H({n}) = {harmonic} (about {:.4})", harmonic.to_f64());
-    }
-    println!("{:?}", harmonic);
-}

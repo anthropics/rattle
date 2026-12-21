@@ -8,13 +8,3 @@
 -- remembered. With `At` unfolded that pair is met again under `P`.
 data N : Type 0 where
   z : N
-  s : N → N
-
-At : (N → Type 0) → N → Type 0
-At = λ P n. P n
-
-m : N
-m = s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (z))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-
-bad : (P : N → Type 0) → At P m → At P (s m)
-bad = λ P p. p

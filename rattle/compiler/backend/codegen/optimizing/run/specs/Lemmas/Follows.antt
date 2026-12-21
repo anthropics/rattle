@@ -31,36 +31,3 @@ mod _ (f f' : Fun) (pauses : Pauses f) (R : f.S → f'.S → Mem → Type 0) whe
             → Replies X f' Q (answered rs at w) t' (refill m at w))
         → Replies X f' Q (before (pauses.may_pause s)) t m
     pub on_ret : (s : f.S) (t : f'.S) (m : Mem) (rs : List ℕ)
-        → R s t m
-        → f.act s m ≡ ret rs
-        → Q.Returned rs m
-        → Replies X f' Q (before (pauses.may_pause s)) t m
-
-  abbrev Level : f.S → Mem → f'.S → Mem → Type 0
-  Level s m t n = (m ≡ n) × R s t m
-
-  lags : (X : Calls) (Q : Goal f'.S) → Follows X Q → Lags f f' pauses Level X Q
-  lags X Q follows =
-      let From = λ (s : f.S). Replies X f' Q (before (pauses.may_pause s)) in
-      record {
-        on_go = λ s m m' t _ k (same, r) e next _.
-            subst (From s t) same
-              (follows.on_go s t m m' k r e λ z t' later. next z t' m' (refl, later));
-        on_call = λ s m t _ g ws k (same, r) e need next. subst (From s t) same (
-            follows.on_call s t m g ws k r e need λ rs at w z t' words bytes gives later.
-              next rs at w z t' _ words bytes gives (refl, later));
-        on_ret = λ s m t _ rs (same, r) e q. subst (From s t) same (follows.on_ret s t m rs r e q);
-      }
-
-  pub refines :
-      f'.area ≡ f.area
-      → ((X : Calls) (Q : Goal f'.S) → Follows X Q)
-      → ((base : ℕ) (ws : List ℕ) (m : Mem) (at : Bytes) (z' : Junk)
-          → AreWords ws
-          → Fresh m base f.area at
-          → (z : Junk) × R (f.enter base ws z) (f'.enter base ws z') (grant m base f.area at))
-      → f ⊑ f'
-  refines area follows start =
-      Lags-refines f f' pauses Level area (λ X Q. lags X Q (follows X Q))
-        λ base ws m at z' words fresh.
-          let first = start base ws m at z' words fresh in (first.0, (refl, first.1))

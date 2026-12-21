@@ -13,17 +13,3 @@ pub struct Pair(pub u8, pub u64);
 pub enum Side {
     Left,
     Right(Pair),
-}
-
-#[derive(Clone, Copy)]
-pub struct Both<T> {
-    pub one: T,
-    pub other: T,
-}
-
-#[derive(Clone, Copy)]
-pub struct Lent<'a>(pub &'a Pair);
-
-pub fn copied(sides: &[Side]) -> Vec<Side> {
-    sides.to_vec()
-}

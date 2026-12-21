@@ -18,22 +18,3 @@ where
 {
     tagged.tag
 }
-
-fn assumed_of_library<T>(option: Option<T>) -> bool
-where
-    Option<T>: Copy,
-{
-    option.is_some()
-}
-
-fn by_length<const N: usize>(_buffer: Buffer<N>) -> u8 {
-    0
-}
-
-fn main() -> u8 {
-    if assumed_of_library(Some(1u8)) {
-        assumed(Tagged { value: 1u8, tag: 0 }) + by_length(Buffer([1, 2]))
-    } else {
-        1
-    }
-}

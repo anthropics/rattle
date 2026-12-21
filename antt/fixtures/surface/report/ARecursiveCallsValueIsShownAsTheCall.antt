@@ -24,29 +24,3 @@ carried : ℕ → ℕ → ℕ
 carried zero m = m
 carried (suc n) m = let r : Q (carried n (suc m)) = ? in zero
 
-a-let : ℕ → ℕ → ℕ
-a-let zero m = m
-a-let (suc n) m = let k : ℕ = a-let n (suc m) in let r : Q k = ? in k
-
-two-down : ℕ → ℕ
-two-down zero = zero
-two-down (suc zero) = zero
-two-down (suc (suc n)) = let r : Q (two-down n) = ? in zero
-
-under-a-binder : ℕ → ℕ → ℕ
-under-a-binder zero m = m
-under-a-binder (suc n) m = let k : ℕ → ℕ = λ y. under-a-binder n y in let b : ℕ → ℕ = λ z. let r : Q (under-a-binder n (suc z)) = ? in z in m
-
-hidden : ℕ → ℕ → ℕ
-hidden zero m = m
-hidden (suc n) m = let k : ℕ = hidden n (suc m) in let hidden : ℕ = zero in let r : Q k = ? in k
-
-vsum : {n : ℕ} → Vec ℕ n → ℕ
-vsum = elim [ nil ↦ zero | cons x (xs → h) ↦ let r : Q h = ? in h ]
-
-idT : (A : Type 0) → Tr A → Tr A
-idT A = elim [ inc a ↦ inc a | squash (x → hx) y i ↦ ? ]
-
-idC : (A : Type 0) → Tr A → Tr A
-idC A (inc a) = inc a
-idC A (squash x y i) = ?

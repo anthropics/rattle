@@ -22,27 +22,3 @@ before = refl
 
 abbrev before-zero : Id ℕ (pred 0) 0
 before-zero = refl
-
--- the clauses, at variables
-abbrev min-zero : (m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ min zero m | i = 1 ↦ zero ]
-min-zero m = min.zero m
-
-abbrev max-zero : (m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ max zero m | i = 1 ↦ m ]
-max-zero m = max.zero m
-
-abbrev min-suc : (n m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ min (suc n) (suc m) | i = 1 ↦ suc (min n m) ]
-min-suc n m = min.suc-suc n m
-
-abbrev max-suc : (n m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ max (suc n) (suc m) | i = 1 ↦ suc (max n m) ]
-max-suc n m = max.suc-suc n m
-
--- a numeral beside a variable: the lemma meets the numeral as the constructor term that it abbreviates
-abbrev min-two : (m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ min 2 (suc (suc m)) | i = 1 ↦ suc (min 1 (suc m)) ]
-min-two m = min.suc-suc 1 (suc m)
-
--- divisibility and the numbers below a bound
-abbrev three-divides : 3 ∣ 369369369369369369369
-three-divides = ∣ (123123123123123123123, λ i. 369369369369369369369) ∣₁
-
-abbrev below : Fin 2
-below = (1, suc-le-suc (suc-le-suc zero-le))

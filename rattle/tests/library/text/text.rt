@@ -26,31 +26,3 @@ fn decode(bytes: &[u8]) {
 fn edit(text: &str) {
     let mut owned: String = text.chars().rev().collect();
     owned.insert(0, '>');
-    println!("{:?} {}", owned.pop(), owned.remove(1));
-    println!("{}", owned + &text.to_lowercase() + &text.to_uppercase());
-}
-
-fn main() {
-    search("aaaéa", "aa");
-    search("aé", "");
-    search("", "a");
-
-    split(" one\r\n\ntwo\u{3000}é!\r");
-
-    parse("");
-    parse("-0");
-    parse("+255");
-    parse("256x");
-    parse("-9223372036854775808");
-    parse("-9223372036854775809");
-
-    decode(b"\xf0\x9f\xa6\x80");
-    decode(b"a\xed\xa0\x80");
-    decode(b"a\xe2\x82");
-
-    edit("ΟΔΟΣ Σ ßİ");
-
-    // The last of these is inside a character.
-    println!("{:?} {:?} {}", "aé".get(1..=2), "aé".get(2..), &"aé"[..1]);
-    println!("{}", &"aé"[..2]);
-}

@@ -22,27 +22,3 @@ mod _ {S : Type 0} {source : Source S} {P : Meaning → Type 0} {x y : S} {a b :
 
   pub Parts-so : {Q : Meaning → Type 0} {learned : List KnownPart}
       → PartsStep source x y a b known learned P
-      → ((m : Meaning) → Explains m a → P m → Q m)
-      → PartsStep source x y a b known learned Q
-  Parts-so it follows = record {
-    step =
-        Step-so it.step
-          λ m explains next right. ((next right).0, follows m explains (next right).1);
-  }
-
-  pub Parts-then : {Q : Meaning → Type 0} {z : S} {c : List Node} {between learned : List KnownPart}
-      → PartsStep source x y a b known between P
-      → PartsStep source y z b c between learned Q
-      → PartsStep source x z a c known learned λ m. P m × Q m
-  Parts-then first second = record {
-    step = Step-so (Step-then first.step second.step) λ _ _ (earlier, later) right.
-        let it = later (earlier right).0 in (it.0, ((earlier right).1, it.1));
-  }
-
-  pub Parts-fresh : {learned : List KnownPart}
-      → PartsStep source x y a b known learned P
-      → known ≡ []
-      → Step source x y a b P
-  Parts-fresh it empty =
-      Step-so it.step
-        λ m _ next. (next (subst (Each (IsPart m)) (sym empty) (each_of_none (IsPart m)))).1

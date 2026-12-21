@@ -20,25 +20,3 @@ fn inked(text: &str, x: f64, y: f64) -> bool {
             // Each letter is a thick stroke, its thin reflection, and serifs.
             let slant = match letter {
                 b'V' => 0.12 * (y + 1.0),
-                b'X' => 0.24 * y,
-                _ => 0.0
-            };
-            let x = x - width(letter) / 2.0;
-            return (x + slant).abs() < 0.125 || (x - slant).abs() < 0.055 || y.abs() > 0.9;
-        }
-        x -= width(letter);
-    }
-    false
-}
-
-/// The twelve hours round a circle. Lengths are in half heights of a letter.
-pub fn hours(turns: f64, reach: f64, y: f64) -> bool {
-    let hour = 12.0 * turns + 3.0;
-    let text = HOURS[hour.round() as usize % 12];
-    inked(text, offset(hour, 1.0) / 12.0 * TAU * reach, y)
-}
-
-/// Even marks round a circle, each taking a share of its space.
-pub fn ticks(turns: f64, count: f64, share: f64) -> bool {
-    offset(turns * count, 1.0).abs() < share / 2.0
-}

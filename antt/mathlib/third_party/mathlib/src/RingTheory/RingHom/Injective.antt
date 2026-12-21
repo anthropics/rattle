@@ -18,23 +18,3 @@ pub mod RingHom where
   pub from mathlib.RingTheory.RingHomProperties.RingHom use RespectsIso, StableUnderComposition
 
   pub mod StableUnderComposition where
-    pub from mathlib.RingTheory.RingHomProperties.RingHom.StableUnderComposition use
-        fold, respects_iso
-
-pub mod RingHom where
-  pub Injective-StableUnderComposition {ℓ} :
-      StableUnderComposition {ℓ} λ _ _ _ _ f. Injectiveᵖ ⟦ f ⟧
-  unfolding DFunLike.coe
-  Injective-StableUnderComposition =
-      StableUnderComposition.fold
-        λ R S T i j k f g hf hg. Injective.comp ⦃cα = R.coded⦄ ⦃cβ = S.coded⦄ ⦃cγ = T.coded⦄ hg hf
-
-  pub Injective-RespectsIso {ℓ} : RespectsIso {ℓ} λ _ _ _ _ f. Injectiveᵖ ⟦ f ⟧
-  unfolding DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-  Injective-RespectsIso =
-      StableUnderComposition.respects_iso (Injective-StableUnderComposition) λ R.
-        let instance cR = R.coded in
-        λ S.
-          let instance cS = S.coded in
-          λ _ _ e.
-            Bijective.injective (RingEquiv.bijective ⦃mulR = _⦄ ⦃mulS = _⦄ ⦃addR = _⦄ ⦃addS = _⦄ e)

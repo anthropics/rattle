@@ -18,23 +18,3 @@ SuspS¹→S²→SuspS¹-σ = λ k l i. hcom 0 i north [
   | l = 1 ↦ n. meet {0} {A = Susp {0} S¹} (λ k'. merid base k') k n
 ]
 
-abbrev SuspS¹→S²→SuspS¹-H :
-    (a : S¹)
-    → PathP {0}
-        (λ i. ◌≡◌ {0} {A = Susp {0} S¹} (S²→SuspS¹ (SuspS¹→S² (merid a i))) (merid a i))
-        (λ k. north)
-        (λ k. merid base k)
-SuspS¹→S²→SuspS¹-H base = λ i k. meet {0} {A = Susp {0} S¹} (λ k'. merid base k') k i
-SuspS¹→S²→SuspS¹-H (loop j) = λ i k. hcom 0 1 (merid (loop j) i) [
-  | k = 0 ↦ l. meridian_contraction i j l
-  | k = 1 ↦ _. merid (loop j) i
-  | i = 0 ↦ _. north
-  | i = 1 ↦ l. SuspS¹→S²→SuspS¹-σ k l 1
-  | j = 0 ↦ l. SuspS¹→S²→SuspS¹-σ k l i
-  | j = 1 ↦ l. SuspS¹→S²→SuspS¹-σ k l i
-]
-
-abbrev pub SuspS¹→S²→SuspS¹ : (x : SuspS¹) → ◌≡◌ {0} {A = Susp {0} S¹} (S²→SuspS¹ (SuspS¹→S² x)) x
-SuspS¹→S²→SuspS¹ north = λ k. north
-SuspS¹→S²→SuspS¹ south = λ k. merid base k
-SuspS¹→S²→SuspS¹ (merid a i) = λ k. SuspS¹→S²→SuspS¹-H a i k

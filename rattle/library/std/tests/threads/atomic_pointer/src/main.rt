@@ -22,26 +22,3 @@ fn node<T>(value: T) -> Node<T> {
 }
 
 fn raw<T>(value: T) -> *mut T {
-    Box::into_raw(Box::new(value))
-}
-
-fn append<T>(last: &Node<T>, value: T) -> bool {
-    last.next.compare_exchange(null_mut(), raw(node(value)), AcqRel, Acquire).is_ok()
-}
-
-fn main() {
-    let (mut head, mut one, mut other) = (node(0u8), false, false);
-    thread::scope(|scope| {
-        scope.spawn(|| one = append(&head, 1));
-        scope.spawn(|| other = append(&head, 2));
-    });
-    assert!(one != other && head.value == 0);
-    *head.next.get_mut() = null_mut();
-    assert!(head.next.into_inner().is_null());
-
-    let (first, second) = (raw(1), raw(2));
-    LATEST.store(first, Release);
-    assert!(ptr::eq(LATEST.swap(second, SeqCst), first));
-    assert!(LATEST.fetch_update(SeqCst, SeqCst, |_| Some(first)).is_ok());
-    assert!(ptr::eq(LATEST.load(Acquire), first));
-}

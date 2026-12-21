@@ -20,24 +20,3 @@ callees-recursion-impl-Builder-a-below_limit = record {
   loop-binders = λ now. Unit;
 }
 
-abbrev pub callees-recursion-impl-Builder-a-impls_in :
-    callees-recursion-impl-Builder-a-impls_in-given {0}
-callees-recursion-impl-Builder-a-impls_in = record { loop-pending = λ now. Unit }
-
-abbrev pub callees-recursion-impl-Builder-a-limited_members :
-    callees-recursion-impl-Builder-a-limited_members-given {0}
-callees-recursion-impl-Builder-a-limited_members = record {
-  loop-member =
-      λ now. loops.Counted now.member-iterator-initial now.member-iterator λ member-index. Unit;
-  loop-method =
-      λ now. loops.Counted now.method-iterator-initial now.method-iterator λ method-index. Unit;
-  loop-method-2 =
-      λ now. loops.Counted now.method-iterator-initial now.method-iterator λ method-2-index. Unit;
-  loop-keyword = λ now. Unit;
-}
-
-abbrev pub callees-recursion-impl-Builder-a-members_below :
-    callees-recursion-impl-Builder-a-members_below-given {0}
-callees-recursion-impl-Builder-a-members_below = record {
-  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index. Unit;
-}

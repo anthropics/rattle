@@ -20,24 +20,3 @@ impl<T> RefCell<T> {
     }
 
     pub fn set(&self, it: T) {
-        *self.borrow_mut() = it;
-    }
-
-    pub fn replace(&self, it: T) -> T {
-        std::mem::replace(&mut self.borrow_mut(), it)
-    }
-
-    pub fn get(&self) -> T
-    where
-        T: Copy,
-    {
-        *self.borrow()
-    }
-
-    pub fn take(&self) -> T
-    where
-        T: Default,
-    {
-        std::mem::take(&mut self.borrow_mut())
-    }
-}

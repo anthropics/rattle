@@ -29,34 +29,3 @@ tables-fill-pairs-preserved k =
     let bits : k.pairs.a + (k.borrow-widen.new.bits - k.pairs.a) ≡ k.borrow-widen.new.bits =
       omega in
     let sound = k.pairs.invariant.0 in
-    elim k.if-first-ends.branch [
-      | inl b ↦ rw (b.steps-is, b.totals-is) ((rw bits at b.put_pairs.ensures.keeps) _ sound, omega)
-      | inr b ↦ rw (b.steps-is, b.totals-is) (sound, omega)
-    ]
-
-pub tables-fill-matches-preserved : needs.tables-fill-matches-preserved-goal
-tables-fill-matches-preserved k = elim k.if-bits-bits.branch [
-  | inl b ↦
-      let run = k.put_lengths-count.ensures.runs.1 _ _ k.matches-test.is k.element-runs.is in
-      rw (b.steps-is, b.totals-is) (b.put_matches.ensures.keeps _ run k.matches.invariant)
-  | inr b ↦ rw (b.steps-is, b.totals-is) k.matches.invariant
-]
-
-pub tables-impl-Tables-set-fill-requires-clause-canonical :
-    needs.tables-impl-Tables-set-fill-requires-clause-canonical-goal
-tables-impl-Tables-set-fill-requires-clause-canonical k =
-    let ds = k.args.back_lengths.now in
-    grind_qf (k.set-2.ensures.canonical (grind_qf (whole_is ds, lone_is ds, codeless_is ds)))
-
-pub tables-impl-Tables-set-fill-2-requires-clause-canonical :
-    needs.tables-impl-Tables-set-fill-2-requires-clause-canonical-goal
-tables-impl-Tables-set-fill-2-requires-clause-canonical k =
-    let ls = k.args.lengths.now in
-    grind_qf (k.set.ensures.canonical (grind_qf (whole_is ls, lone_is ls)))
-
-pub tables-impl-Tables-set-returns-clause-allowed :
-    needs.tables-impl-Tables-set-returns-clause-allowed-goal
-tables-impl-Tables-set-returns-clause-allowed k =
-    let ls = k.args.lengths.now in
-    grind_qf (literals_do_is ls, distances_do_is k.args.back_lengths.now,
-      read ls 256 _ k.element-lengths.is)

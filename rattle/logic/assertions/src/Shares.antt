@@ -14,18 +14,3 @@ pub data Share : Type 0 where
 -- What one owner has of a cell: nothing, or a share of its value.
 abbrev pub Piece : Type 0 → Type 0
 Piece X = Option (Share × X)
-
--- The first piece is the other two together.
-pub data Splits {X : Type 0} : Piece X → Piece X → Piece X → Type 0 where
-  to_first : {a : Piece X} → Splits a a none
-  to_second : {a : Piece X} → Splits a none a
-  in_halves : {q : Share} {x : X} → Splits (some (q, x)) (some (half q, x)) (some (half q, x))
-
--- Only the owner of a whole cell can change it.
-pub data Changes {X : Type 0} : Piece X → Piece X → Type 0 where
-  stays : {a : Piece X} → Changes a a
-  becomes : {x y : X} → Changes (some (whole, x)) (some (whole, y))
-
--- A table has a cell for every three numbers.
-abbrev pub Pieces : Type 0 → Type 0
-Pieces X = ℕ → ℕ → ℕ → Piece X

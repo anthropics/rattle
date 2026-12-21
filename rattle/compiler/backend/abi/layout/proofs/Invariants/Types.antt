@@ -15,20 +15,3 @@ from std.List use map
 from std.Option use some
 
 abbrev pub types-environment_of : goal.types-environment_of-given {0}
-types-environment_of = record {
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index. record {
-        step :
-            (m : Meaning)
-            → Agrees m now.environment
-                (map some (map (value_of m) (take argument-index now.arguments.now)));
-        known : (nodes : _) → Each (Knows nodes) now.arguments.now → KnowsAll nodes now.environment;
-      };
-}
-
-abbrev pub types-impl-Types-a-owns_all : goal.types-impl-Types-a-owns_all-given {0}
-types-impl-Types-a-owns_all = record {
-  loop-handle = λ now.
-      loops.Counted now.handle-iterator-initial now.handle-iterator
-        λ handle-index. Each (Owns now.self.now) (take handle-index now.handles.now);
-}

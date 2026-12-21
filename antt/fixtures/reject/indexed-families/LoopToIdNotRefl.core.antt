@@ -13,18 +13,3 @@ data S¹ : Type 0 where
   base : S¹
   loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
 data Unit : Type 0 where
-  tt : Unit
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  refl : Id A a a
-
--- Path→Id is transport of refl in `Id A a –`; coe at the indexed sort is the value fcoe ∘ tcoe
--- (docs/kernel/kan-data.md "Coercion"). Written beneath a Π from when coe headed by Id was refused;
--- the detour is harmless and kept.
-pathToId : (A : Type 0) (a b : A) → Path A a b → Id A a b
-pathToId = λ A a b p. (coe 0 1 (i. Unit → Id A a (p @ i)) (λ _. refl)) tt
-
-data IdId (q : Id S¹ base base) : Id S¹ base base → Type 0 where
-  rr : IdId q q
-
-isRefl : IdId refl (pathToId S¹ base base (⟨i⟩ loop i))
-isRefl = rr

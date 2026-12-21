@@ -24,28 +24,3 @@ pub from mathlib.Core.Data.UInt.Lemmas.UInt8 use
     to_fin-of_fin, to_nat-inj, to_nat-lt, to_nat-mod-size, to_nat-of_nat', to_nat-to_uint32,
     to_nat_inj, to_uint8-to_uint32, zero-mul
 pub from mathlib.Core.GrindInstances.Ring.UInt.UInt8 use
-    int_cast, int_cast-neg, int_cast-of_nat, nat_cast
-pub from mathlib.Core.Prelude use UInt8
-pub from mathlib.Core.Prelude.UInt8 use
-    Le, Lt, NoConfusionType⁰, NoConfusionType⁰-encodes, NoConfusionType⁰-mere, NoConfusionType⁰ᵖ,
-    coded, dec_eq, dec_le, dec_lt, decidable_eq, has_le, has_lt, inhabited, no_confusion⁰,
-    of_bit_vec, of_nat, of_nat_lt, size
-unfoldable pub from mathlib.Core.Prelude.UInt8 use Leᵖ, Ltᵖ
-pub from mathlib.Data.LawfulXor.Basic.UInt8 use lawful_xor
-pub from mathlib.Data.UInt.UInt8 use
-    comm_monoid, comm_ring, non_unital_comm_ring, to_bit_vec-Injective, to_bit_vec-int_cast,
-    to_bit_vec-nat_cast, to_bit_vec-nsmul, to_bit_vec-zsmul, to_fin-Injective
-unfoldable pub from mathlib.Data.UInt.UInt8 use
-    is_ascii_alpha, is_ascii_alphanum, is_ascii_digit, is_ascii_lower, is_ascii_upper, to_char
-pub from mathlib.Link.Agree.UInt8 use size_agrees
-pub mod IsUtf8FirstByte where
-  pub from mathlib.Core.Data.String.Decode.UInt8.IsUtf8FirstByte use
-      fold, get_elem-utf8_encode_char, get_elem-utf8_encode_charᵖ, «unfold»
-pub mod Le where
-  pub from mathlib.Core.Prelude.UInt8.Le use fold, «unfold»
-pub mod Lt where
-  pub from mathlib.Core.Prelude.UInt8.Lt use fold, «unfold»
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.Data.UInt.UInt8.to_bit_vec-int_cast, mathlib.Data.UInt.UInt8.to_bit_vec-zsmul)

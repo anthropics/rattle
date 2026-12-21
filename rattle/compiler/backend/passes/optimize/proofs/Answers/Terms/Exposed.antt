@@ -30,34 +30,3 @@ terms-exposed-add_members-methods-preserved known =
       starts = omega;
       stays = grind_qf;
       holds =
-          let so_far = methods-holds in
-          record {
-            learns = λ w h. so_far.learns w (known.method.ensures.learns w h).0;
-            items = grind only (so_far.items, known.method.ensures.items);
-            accepting = λ h. known.method.ensures.accepting (so_far.accepting h);
-            witnesses = terms_stay _ _ _ known.method.ensures.items.1 so_far.witnesses;
-            has =
-                known.add_instance.ensures.value (λ it. it.term < count_of known.borrow-method.new)
-                  known.method.ensures.has
-                  λ k other inside.
-                    omega only (so_far.has k other inside, known.method.ensures.items.1);
-            resolved =
-                known.add_instance.ensures.value _ known.method.ensures.resolved
-                  (still_resolved _ known.method.ensures.learns so_far.resolved);
-          };
-    })
-
-pub terms-exposed-add_witness-returns : goal.terms-exposed-add_witness-returns-goal
-terms-exposed-add_witness-returns known = grind (usual, common_steps)
-
-pub terms-exposed-exposed_by-returns-clause-resolved :
-    goal.terms-exposed-exposed_by-returns-clause-resolved-goal
-terms-exposed-exposed_by-returns-clause-resolved known = elim known.match-pointer.branch [
-  | inl way ↦ bridge.but (way.instances-is 0) (
-      simp way.instances-is
-        (way.add_instance.ensures.value _ (resolved_if_found _ _ way.callee.ensures.learns)
-            (all_new (IsResolved known.args.terms.new) known.new-instances.ensures.value),
-          refl))
-  | inr (inl way) ↦ grind_qf
-  | inr (inr way) ↦ grind_qf
-]

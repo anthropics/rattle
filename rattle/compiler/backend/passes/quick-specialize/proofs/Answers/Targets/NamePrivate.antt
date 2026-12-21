@@ -18,23 +18,3 @@ pub targets-name_private-wrap-requires-clause-terms :
 targets-name_private-wrap-requires-clause-terms known =
     let (rest, it) = known.requires.records.1 in
     can_wrap known.args.g.now known.args.id known.copied_term.result [ known.args.owner ] it
-      (stays (core rest known.args.terms.old known.args.g.now) λ _ _. (adds_nothing _,
-        λ _. elim [
-          | inl is ↦ inl (inl is)
-          | inr (inl is) ↦ inr (rw is known.requires.owner)
-          | inr (inr never) ↦ absurd never
-        ]))
-      refl known.copied_term.ensures.value
-
-pub targets-name_private-returns-clause-changes :
-    goal.targets-name_private-returns-clause-changes-goal
-targets-name_private-returns-clause-changes known = λ rest.
-    wrapped known.args.g.now known.args.id known.copied_term.result known.wrap.result Kind.Private
-      [ known.args.owner ]
-      (stays (core rest known.args.terms.old known.args.g.now) λ _ _. (adds_nothing _,
-        λ _. elim [
-          | inl is ↦ inl (inl is)
-          | inr (inl is) ↦ inr (rw is known.requires.owner)
-          | inr (inr never) ↦ absurd never
-        ]))
-      refl known.copied_term.ensures.value refl known.wrap.ensures.steps

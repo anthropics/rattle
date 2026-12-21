@@ -4,9 +4,3 @@
 -- `f` has one level parameter of its own (matches §11.1).
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-mod _ {κ} where
-  f {ℓ} : ℕ → ℕ
-  f zero = zero
-  f (suc n) = f {κ, ℓ} n

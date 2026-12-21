@@ -9,14 +9,3 @@ from std.Logic use inl, inr
 
 pub main-returns-in-Ok : goal.main-returns-in-Ok-goal
 main-returns-in-Ok known _ ends = rw (only_own ends) (record {
-  plain = tt;
-  io = λ is_zero. elim (known.run.ensures.value _ known.in-Ok.is) [
-    | inl is_mir ↦ inl (
-        rw known.args-1.ensures.value at
-          (known.parse-options.ensures.value _ known.in-Some.is is_mir))
-    | inr compiles ↦
-        let (moved, ended) = known.write_output.ensures.io is_zero in
-        inr (moved.none_failed, ended,
-          rw (moved.reads, moved.writes, known.as_slice.ensures.value) compiles)
-  ];
-})

@@ -26,31 +26,3 @@ MIR=$PWD/build/verified.mir LISTING=$PWD/build/listing RUN_UNDER= \
 ```
 
 Each step has passed, but with other scripts in place of Bazel and `listing.sh`. These commands use no sandbox. To rule out a hostile stage, set `KERNEL=both`, set `RUN_UNDER` to a sandbox for steps 1, 4 and 5, and run step 2 in one. It has to end all of a step's processes before it returns. Even so, Cargo runs outside the sandbox on two files that stage 1 writes, `antt.shims` and `rattle.imports`. So a hostile stage 1 can have the compiler's binary include any file that you can read.
-
-| Step | What it gives | What it trusts, besides the list below |
-|---|---|---|
-| 1 | Stage 1, which acts as its MIR does, and later stages that it builds | The reference front end, and that its MIR never faults |
-| 2 | Proofs of `verified`, by the last stage | That no stage could change this tree or AnTT |
-| 3 | `listing`, which has the front end, and is built as stage 1 is | The same as step 1, but its own source has no proof of safety |
-| 4 | `verified`'s MIR, by `listing` | The front end's source |
-| 5 | A check that those proofs are of that MIR, and a proved compiler | The source of `cli/listing` and `quote`, and `quote.awk`, which turn that MIR into modules |
-
-So `verified`'s source is proved, with all three backends, and `build/verified` meets its claim, with no more trust than that in a binary that they built. **That doesn't cover stages 2 to 5.** They are compiled a crate at a time and linked with an image, by code that has no theorem. `rattle` also links AnTT as foreign code.
-
-Step 3 takes as long as stage 1. The last step takes about 35 minutes on 16 cores, and 33 GB. With `KERNEL=both` it needs about 41 GB.
-
-## What is trusted
-
-- AnTT, `antt-core`, and the toolchain that builds them.
-- The logic's definitions, the model of x86-64 and Linux, and [the statement of the backend's theorem](../../compiler/backend/refinement/DETAILS.md#reading-order).
-- The claim, the specs that it cites, and `types/`. The compiler makes those types from a crate's source, so read them beside it.
-- `Result.antt`, `Meets` in the proof's `Index`, and [what the backend's theorem trusts](../BACKEND.md#what-is-trusted), but for the reference.
-- These scripts, with `../assemble.sh`, `../modules.sh`, `../steps.sh` and `../mounts/generate.sh`. `quote.awk` counts only with a file of MIR.
-
-## What a compiler's claim leaves out
-
-- It says nothing unless the exit status is 0, so check that. A compiler that always fails or never ends meets it.
-- An output that overflows at once counts as compiled.
-- The output is right only if the input's MIR has all that it names, gives each static a value of its type and never faults, at the limits in the file. Step 5 shows that of `cut.mir`.
-- `verified` claims nothing of its step `mir`.
-- Only a claim at the lowest levels, `Claim {0, 0}`, can be rechecked, and only of a program with no `async` code, `asm fn` or foreign function.

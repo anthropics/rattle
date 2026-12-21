@@ -16,21 +16,3 @@ pub witnesses-lasting-arguments_last-loop-index-preserved :
 witnesses-lasting-arguments_last-loop-index-preserved known =
     loops.ranged_at (known.loop-index.index + 1) (grind usual)
       (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
-
-pub witnesses-lasting-impl-Lasting-includes-loop-pending-preserved :
-    goal.witnesses-lasting-impl-Lasting-includes-loop-pending-preserved-goal
-witnesses-lasting-impl-Lasting-includes-loop-pending-preserved known = grind (usual, common_steps)
-
-pub witnesses-lasting-impl-Lasting-includes-lasts_by_parts-requires-clause-pending :
-    goal.witnesses-lasting-impl-Lasting-includes-lasts_by_parts-requires-clause-pending-goal
-witnesses-lasting-impl-Lasting-includes-lasts_by_parts-requires-clause-pending known =
-    grind (usual, common_steps)
-
-pub witnesses-lasting-impl-Lasting-includes-loop-taken_back-preserved :
-    goal.witnesses-lasting-impl-Lasting-includes-loop-taken_back-preserved-goal
-witnesses-lasting-impl-Lasting-includes-loop-taken_back-preserved known =
-    let taken_back-loop = known.loop-taken_back.invariant in
-    let taken_back-steps : known.loop-taken_back.taken_back-iterator
-        ≡ known.in-Some-next.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step taken_back-loop taken_back-steps grind_qf

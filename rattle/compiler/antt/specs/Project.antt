@@ -26,30 +26,3 @@ pub record Definition : Type 0 where
 abbrev pub definition_of : definition-Definition → Definition
 definition_of it = record { name = it.name; type = term_of it.ty; body = term_of it.body }
 
-abbrev pub definitions_of : Module → List Definition
-definitions_of it = map definition_of it.definitions
-
--- Contracts see nothing of an author's files, or of a large module.
-pub data Library : Type 0 where
-  generated : List Definition → Library
-  unseen : Library
-  -- Generated modules find its items at this other path.
-  sent_to : Path → Library
-
-abbrev pub library_of : Source → Library
-library_of (Source-variants.Module it) = generated (definitions_of it)
-library_of (Source-variants.Files _) = unseen
-library_of (Source-variants.Large _) = unseen
-library_of (Source-variants.Redirect to) = sent_to to
-
-abbrev pub Libraries : Type 0
-Libraries = List (Path × Library)
-
-abbrev pub libraries_of : Project → Libraries
-libraries_of project = map (λ (it : Path × Source). (it.0, library_of it.1)) project.libraries
-
--- antt found no error or hole in a project that has these libraries, in this order. They rest on no
--- axiom but those of these names, whose statements contracts don't see. Only `Project::check_last`
--- gives this, and nothing follows from it.
-abbrev pub Accepted : (axioms : List Text) → Libraries → Type 0
-Accepted axioms libraries = receipt.Accepted {Asked = List Text × Libraries} (axioms, libraries)

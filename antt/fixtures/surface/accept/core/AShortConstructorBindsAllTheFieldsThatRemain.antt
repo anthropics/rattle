@@ -29,33 +29,3 @@ data T : Type 0 where
   mk : ℕ → ℕ → {u : U} → T
 
 abbrev type_of : {A : Type 0} → A → Type 0
-type_of {A} a = A
-
-unknown : type_of (let z : _ = mk zero in z) → ℕ → U → T
-unknown f = f
-
-known_in_part : type_of (let z : _ → _ = mk zero in z) → ℕ → U → T
-known_in_part f = f
-
-known : ℕ → U → T
-known = mk zero
-
-data Sum (A B : Type 0) : Type 0 where
-  inl : A → {u : U} → Sum A B
-
-parameters_stay_outside : Sum ℕ ℕ
-parameters_stay_outside = let z : _ → _ → _ = inl in z zero tt
-
-infixl 6 ◌⊕◌
-data P : Type 0 where
-  ◌⊕◌ : ℕ → ℕ → ℕ → ⦃s : ℕ⦄ → P
-  inl : ℕ → {u : U} → P
-
-operator : ℕ → ℕ → P
-operator = zero ⊕ zero
-
-section : ℕ → ℕ → ℕ → P
-section = (zero ⊕◌)
-
-shared_name : ℕ → U → P
-shared_name = inl

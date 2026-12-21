@@ -25,29 +25,3 @@ fn solve() -> Option<u8>
     let a = read_number(8)?;
     let b = read_number(8)?;
     let c = read_number(8)?;
-
-    let (a, b, c) = (f64::from_bits(a), f64::from_bits(b), f64::from_bits(c));
-    if !is_in_range(a, b, c) {
-        return Some(2);
-    }
-    let Some(x) = roots::root(a, b, c) else {
-        return Some(1);
-    };
-
-    write_number(x.to_bits(), 8)?;
-    Some(0)
-}
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Own (specs.IsSolving []) io.log }
-    ensures io {
-        let calls = specs.all_calls io.log in
-        specs.Solves [] calls result ⊎ ((result ≡ 3) × specs.IsStopped calls)
-    }
-{
-    let Some(status) = solve() else {
-        return 3;
-    };
-    status
-}

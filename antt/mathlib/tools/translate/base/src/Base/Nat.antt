@@ -25,29 +25,3 @@ Nat-pred a = Nat-rec {motive = λ _. ℕ} zero (λ n _. n) a
 
 abbrev pub Nat-sub : (a b : ℕ) → ℕ
 Nat-sub a zero = a
-Nat-sub a (suc b) = Nat-pred (Nat-sub a b)
-
-abbrev pub Nat-beq : (a b : ℕ) → Bool
-Nat-beq zero zero = true
-Nat-beq zero (suc m) = false
-Nat-beq (suc n) zero = false
-Nat-beq (suc n) (suc m) = Nat-beq n m
-
-abbrev pub Nat-ble : (a b : ℕ) → Bool
-Nat-ble zero m = true
-Nat-ble (suc n) zero = false
-Nat-ble (suc n) (suc m) = Nat-ble n m
-
-abbrev pub Nat-div : (x y : ℕ) → ℕ
-Nat-div x y = N.◌/◌ x y
-
-abbrev pub Nat-mod_core : (x y : ℕ) → ℕ
-Nat-mod_core x y = N.◌%◌ x y
-
-abbrev pub Nat-shift_left : (n m : ℕ) → ℕ
-Nat-shift_left n zero = n
-Nat-shift_left n (suc m) = Nat-shift_left (Nat-mul 2 n) m
-
-abbrev pub Nat-shift_right : (n m : ℕ) → ℕ
-Nat-shift_right n zero = n
-Nat-shift_right n (suc m) = Nat-div (Nat-shift_right n m) 2

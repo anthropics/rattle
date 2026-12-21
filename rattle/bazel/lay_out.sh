@@ -7,12 +7,3 @@
 set -euo pipefail
 
 tree=$1
-shift
-
-for word; do
-  to=$tree/${word%%=*} project=${word#*=}
-  mkdir -p "$to"
-  # antt follows links, which lead out of the sandbox.
-  cp -L "$project" "$to/antt-project.json"
-  cp -rL "$(dirname "$project")/src" "$to"
-done

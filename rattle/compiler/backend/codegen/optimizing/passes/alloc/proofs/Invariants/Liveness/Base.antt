@@ -14,18 +14,3 @@ liveness-base-first_want generics = record {
       loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
         λ nth-at. Unit;
 }
-
-abbrev pub liveness-base-names_frame :
-    (generics : _) → goal.liveness-base-names_frame-given {0} generics
-liveness-base-names_frame generics = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub liveness-base-vacate : (generics : _) → goal.liveness-base-vacate-given {0} generics
-liveness-base-vacate generics = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-}

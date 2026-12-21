@@ -14,19 +14,3 @@ from RattleReference.Program.Definitions use define
 from RattleStage0 use items_of
 
 abbrev verdict : (source : Text) → String
-verdict source =
-    let library = items_of every.earlier last_library in
-    let crate : Crate = record {
-      name = text "app";
-      dependencies = [ text "std", text "declared" ];
-      files = [ ([], source) ];
-    } in
-    elim ((add_crate library crate >>= λ items. try_flat_map (since library.count items) (define items)) tt) [
-      | accepted _ ↦ "valid"
-      | refused (Failure.invalid reason) ↦ "invalid: " ++ reason
-      | refused (Failure.undecided reason) ↦ "undecided: " ++ reason
-      | refused Failure.no_fuel ↦ "no_fuel"
-      | refused _ ↦ "internal_error"
-    ]
-
-abbrev pub value : String

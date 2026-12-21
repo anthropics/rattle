@@ -9,13 +9,3 @@ from Rattle.elaborate.crate.given {𝓁} use
 use Rattle.goal_lemmas.specs.Loops as loops
 
 abbrev pub draft-opened-depth_of_certainty : draft-opened-depth_of_certainty-given {0}
-draft-opened-depth_of_certainty = record {
-  loop-depth = λ now. now.depth-iterator.end ≤ now.depth-iterator-initial.end;
-}
-
-abbrev pub draft-opened-impl-Draft-is_still_lent : draft-opened-impl-Draft-is_still_lent-given {0}
-draft-opened-impl-Draft-is_still_lent = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

@@ -17,21 +17,3 @@
 //! (`docs/tooling.md`, "Dependencies"). Single-threaded: one message at a time, analysis
 //! inline — adequate for the file sizes antt has and the simplest thing that is correct.
 
-#![forbid(unsafe_code)]
-// (these macros panic when a write fails: a line for standard error goes through `server::log`)
-#![cfg_attr(
-    not(test),
-    deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)
-)]
-
-mod framing;
-pub mod info;
-mod position;
-pub mod server;
-
-pub use framing::{read_message, write_message};
-pub use position::LineIndex;
-pub use server::{Server, run};
-
-#[cfg(test)]
-mod tests;

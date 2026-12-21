@@ -21,25 +21,3 @@ const FINE: u8 = {
 const OVERFLOWS: u8 = FINE + 254;
 
 const OUT_OF_RANGE: &str = {
-    let _make = numbers;
-    ["a", "b"][FINE as usize]
-};
-
-const DROPS: () = {
-    let _both = (numbers, Loud);
-};
-
-struct Slot<I, F: Fn() -> I>(F, Option<I>);
-
-const NEEDS_A_LAYOUT: u8 = {
-    let _slot = Slot(numbers, None);
-    FINE - 4
-};
-
-const ZERO: std::num::MaybeNan<f64> = 0.0;
-
-// Each use runs this body, though it gives a scalar.
-const NAN_BITS: u64 = {
-    let (_make, nan) = (numbers, ZERO / ZERO);
-    unsafe { *(&raw const nan as *const u64) }
-};

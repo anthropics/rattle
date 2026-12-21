@@ -13,17 +13,3 @@ outlasting = record { returns = λ known. known.end-both.0 }
 
 pub broken_in_a_loop {𝓁} : broken_in_a_loop-needs {𝓁}
 broken_in_a_loop = record {
-  loop-again-init = λ _. tt;
-  loop-again-preserved = λ _. tt;
-  invariant_of-twins = λ _. record { same = refl };
-}
-
-pub lent_across_a_loop {𝓁} : lent_across_a_loop-needs {𝓁}
-lent_across_a_loop = record { loop-again-init = λ _. tt; loop-again-preserved = λ _. tt }
-
-pub boxed {𝓁} : boxed-needs {𝓁}
-boxed = record {
-  returns = λ known.
-      let is_held = known.new-held.ensures.value in
-      (λ i. (sym is_held i).new) ∙ known.drop-held.lower ∙ λ i. (is_held i).old;
-}

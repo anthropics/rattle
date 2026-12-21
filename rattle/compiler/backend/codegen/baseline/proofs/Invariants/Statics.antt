@@ -19,24 +19,3 @@ from std.Path use ◌≡◌
 
 abbrev pub statics-bytes_of : goal.statics-bytes_of-given {0}
 statics-bytes_of = record {
-  loop-number = λ now.
-      loops.Counted now.number-iterator-initial now.number-iterator
-        λ number-index. HasOnly (take number-index now.number-iterator-initial) now.out;
-}
-
-abbrev pub statics-push_copies : goal.statics-push_copies-given {0}
-statics-push_copies = record {
-  loop-out = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ out-at.
-          now.out.old ≡ now.args.out.old ++ copied_bytes now.number.size now.number.bits out-at;
-}
-
-abbrev pub statics-push_number : goal.statics-push_number-given {0}
-statics-push_number = record {
-  loop-left = λ now.
-      (now.out.old ++ low_bytes now.left now.rest
-        ≡ now.out-initial.old ++ low_bytes now.left-initial now.rest-initial)
-      × (length now.out.old + now.left < 2 ^ 64);
-}

@@ -8,13 +8,3 @@ genrule(
     srcs = [
         "compiler.path",
         "pause.sh",
-    ],
-    outs = ["pausing_rattle.sh"],
-    cmd = "sed \"s|RATTLE|$$(cat $(location compiler.path))|\" $(location pause.sh) > $@",
-    executable = True,
-    tags = [
-        "local",
-        "manual",
-    ],
-    visibility = ["//visibility:public"],
-)

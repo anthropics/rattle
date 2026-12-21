@@ -24,28 +24,3 @@ impl Table {
             }
             if seen.is_new(part) {
                 walk.enter(self.children_at(part));
-            }
-        }
-        false
-    }
-}
-
-impl Inference {
-    /// Like [`Table::any_part`], and it looks inside unknowns that have been found.
-    #[inline]
-    pub fn any_part<F: Drop + Fn(Ty) -> bool>(&self, ty: Ty, test: F) -> bool
-        requires has { Has self.now.table ty }
-        requires callable { (part : Ty) → Has self.now.table part → F-Fn.pre test part }
-    {
-        let (mut walk, mut seen) = (Preorder::new(ty), Seen::new());
-        while let Some(part) = walk.next() {
-            if test(part) {
-                return true;
-            }
-            if seen.is_new(self.resolve(part)) {
-                walk.enter(self.children(part));
-            }
-        }
-        false
-    }
-}

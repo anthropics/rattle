@@ -9,13 +9,3 @@ data ℕ : Type 0 where
 
 record Row : Type 1 where
   Denot : Type 0
-  op : Denot → Denot → Denot
-
-Late : (A : Type 0) → A → Row → Type 0
-Late A a R = ℕ
-
-written_out : ((R : Row) (a b : R.Denot) → Late R.Denot (R.op a b) R) → (f : ℕ → ℕ → ℕ) (x y : ℕ) → Late ℕ (f x y) (record { Denot = ℕ; op = f })
-written_out late f x y = late _ _ _
-
-at_a_variable : ((R : Row) (a b : R.Denot) → Late R.Denot (R.op a b) R) → (R : Row) (x y : R.Denot) → Late R.Denot (R.op x y) R
-at_a_variable late R x y = late _ _ _

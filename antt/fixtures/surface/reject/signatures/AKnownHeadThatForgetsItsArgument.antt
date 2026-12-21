@@ -14,19 +14,3 @@ record Cat : Type 1 where
   Ob  : Type 0
   Hom : Ob → Ob → Type 0
   id  : {X : Ob} → Hom X X
-
-record Fun (C D : Cat) : Type 0 where
-  obj : C.Ob → D.Ob
-  map : {X Y : C.Ob} → C.Hom X Y → D.Hom (obj X) (obj Y)
-
-abbrev fib : {A : Type 0} {B : A → Type 0} (s : (a : A) → B a) {a : A} → B a → B a
-fib s x = x
-
-abbrev idn : ℕ → ℕ
-idn n = n
-
-abbrev named : ℕ → ℕ
-named z = fib idn {a = zero} z
-
-abbrev forgets : ℕ → ℕ
-forgets z = fib idn z

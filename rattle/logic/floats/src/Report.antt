@@ -22,27 +22,3 @@ reached g [] st = (st, 0)
 reached g (s ∷ code) st = elim (after g st s) [
   | some next ↦ reached g code next
   | none ↦ (st, suc (reached g code st).1)
-]
-
-abbrev terms : Poly → ℕ
-terms nil = 0
-terms (term _ _ p) = suc (terms p)
-
-abbrev lengths : List Poly → List ℕ
-lengths [] = []
-lengths (p ∷ ps) = terms p ∷ lengths ps
-
-abbrev errors : List Atom → List ℕ
-errors [] = []
-errors (a ∷ atoms) = places a.most ∷ errors atoms
-
-abbrev distances : Setting → State → List Claim → List ℕ
-distances g st [] = []
-distances g st (c ∷ cs) = whole_part (distance g st c * nat (Nat.◌^◌ 2 80)) ∷ distances g st cs
-
--- How many steps failed, each atom's size, each register's terms, and each distance times 2 ^ 80.
-pub report : Setting → List Atom → List Expr → List Step → List Claim → ℕ × List ℕ × List ℕ × List ℕ
-unfolding tests
-report g atoms es code cs =
-    let it = reached g code (start g atoms es) in
-    (it.1, errors it.0.atoms, lengths it.0.registers, distances g it.0 cs)

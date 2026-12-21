@@ -29,34 +29,3 @@ abbrev pub verdict-add_thunkless : goal.verdict-add_thunkless-given {0}
 verdict-add_thunkless = record {
   loop-version = λ now.
       loops.Counted now.version-iterator-initial now.version-iterator λ version-index.
-        IsAmong now.args.out.old now.out.old
-        × HasThunkless (take version-index now.versions.now) now.out.old;
-}
-
-abbrev pub verdict-all_needed_by : goal.verdict-all_needed_by-given {0}
-verdict-all_needed_by = record {
-  loop-copy = λ now.
-      loops.Counted now.copy-iterator-initial now.copy-iterator
-        λ copy-index. now.ids ≡ gather needed_by (take copy-index now.copies.now);
-}
-
-abbrev pub verdict-check_limits : goal.verdict-check_limits-given {0}
-verdict-check_limits = record {
-  loop-share = λ now.
-      loops.Counted now.share-iterator-initial now.share-iterator
-        λ share-index. Every (HasLimits now.limits) (take share-index now.shares.now);
-}
-
-abbrev pub verdict-shown_in : goal.verdict-shown_in-given {0}
-verdict-shown_in = record {
-  loop-share = λ now.
-      loops.Counted now.share-iterator-initial now.share-iterator
-        λ share-index. now.all ≡ shown_in (versions_of (take share-index now.shares.now));
-}
-
-abbrev pub verdict-thunkless_in : goal.verdict-thunkless_in-given {0}
-verdict-thunkless_in = record {
-  loop-share = λ now.
-      loops.Counted now.share-iterator-initial now.share-iterator
-        λ share-index. HasThunkless (versions_of (take share-index now.shares.now)) now.ids;
-}

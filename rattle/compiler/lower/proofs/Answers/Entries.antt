@@ -19,23 +19,3 @@ entries-impl-Context-a-typing_header-typing_header_in-requires-clause-item known
     declared_describes _ known.declared-declared.result.marks.now.value _ (
       rw (known.new.ensures.items, known.new.ensures.local, known.items.ensures.value,
           known.local.ensures.value)
-        known.item.ensures.declared)
-
-pub entries-impl-Erasure-of_coroutine-of_coroutine_in-requires :
-    goal.entries-impl-Erasure-of_coroutine-of_coroutine_in-requires-goal
-entries-impl-Erasure-of_coroutine-of_coroutine_in-requires known =
-    rw known.coroutine.ensures.value (
-      coroutine_can_visit known.new-context.result known.body.result.coroutine.now
-        (known.args.admitted.marks.now.value,
-          rw (known.new-context.ensures.items, known.new-context.ensures.local,
-              known.items.ensures.value, known.local.ensures.value)
-            (record {
-              view = known.body.ensures.view;
-              typed = record {
-                in_range = known.body.ensures.in_range;
-                typed = known.body.ensures.typed;
-                reached = known.body.ensures.reached;
-              };
-              planned = known.body.ensures.planned;
-            }))
-        known.body.range-invariant.has_frame)

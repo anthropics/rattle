@@ -29,34 +29,3 @@ tmove : (F : 𝕀 → Type 0) (x y : Trunc (F 0)) (i : 𝕀) → Trunc (F 1)
 tmove = λ F x y (i : 𝕀). coe 0 1 (z. Trunc (F z)) (squash (F 0) x y i)
 
 tmove0 : (F : 𝕀 → Type 0) (x y : Trunc (F 0)) (i : 𝕀) (u : Trunc (F 1)) → Path (Trunc (F 1)) (tmove F x y i) u
-       → [i = 0] → Path (Trunc (F 1)) (coe 0 1 (z. Trunc (F z)) x) u
-tmove0 = λ F x y (i : 𝕀) u α. λ [i = 0]. α
-tmove1 : (F : 𝕀 → Type 0) (x y : Trunc (F 0)) (i : 𝕀) (u : Trunc (F 1)) → Path (Trunc (F 1)) (tmove F x y i) u
-       → [i = 1] → Path (Trunc (F 1)) (coe 0 1 (z. Trunc (F z)) y) u
-tmove1 = λ F x y (i : 𝕀) u α. λ [i = 1]. α
-
--- backward, and between variables
-tback : (F : 𝕀 → Type 0) (r s : 𝕀) (x y : Trunc (F r)) (i : 𝕀) → Trunc (F s)
-tback = λ F (r s : 𝕀) x y (i : 𝕀). coe r s (z. Trunc (F z)) (squash (F r) x y i)
-tbackDiag : (F : 𝕀 → Type 0) (r s : 𝕀) (x y : Trunc (F r)) (i : 𝕀) (u : Trunc (F s)) → Path (Trunc (F s)) (tback F r s x y i) u
-          → [r = s] → Path (Trunc (F r)) (squash (F r) x y i) u
-tbackDiag = λ F (r s : 𝕀) x y (i : 𝕀) u α. λ [r = s]. α
-
-cmove : (F : 𝕀 → Type 0) (a : F 0) (i j : 𝕀) → Cyl (F 1)
-cmove = λ F a (i j : 𝕀). coe 0 1 (z. Cyl (F z)) (sq (F 0) a i j)
-cmove-i0 : (F : 𝕀 → Type 0) (a : F 0) (i j : 𝕀) (u : Cyl (F 1)) → Path (Cyl (F 1)) (cmove F a i j) u
-         → [i = 0] → Path (Cyl (F 1)) (coe 0 1 (z. Cyl (F z)) (seg (F 0) a j)) u
-cmove-i0 = λ F a (i j : 𝕀) u α. λ [i = 0]. α
-cmove-j1 : (F : 𝕀 → Type 0) (a : F 0) (i j : 𝕀) (u : Cyl (F 1)) → Path (Cyl (F 1)) (cmove F a i j) u
-         → [j = 1] → Path (Cyl (F 1)) (inr (coe 0 1 (z. F z) a)) u
-cmove-j1 = λ F a (i j : 𝕀) u α. λ [j = 1]. α
-cmove-corner : (F : 𝕀 → Type 0) (a : F 0) (i j : 𝕀) (u : Cyl (F 1)) → Path (Cyl (F 1)) (cmove F a i j) u
-         → [(i = 1) ∧ (j = 0)] → Path (Cyl (F 1)) (inl (coe 0 1 (z. F z) a)) u
-cmove-corner = λ F a (i j : 𝕀) u α. λ [(i = 1) ∧ (j = 0)]. α
-
--- coe through a composite at the truncation
-thru : (F : 𝕀 → Type 0) (x y : Trunc (F 0)) (i : 𝕀) → Trunc (F 1)
-thru = λ F x y (i : 𝕀). coe 0 1 (z. Trunc (F z)) (hcom 0 1 (Trunc (F 0)) [i = 0 ↦ k. x | i = 1 ↦ k. squash (F 0) x y k] x)
-thru1 : (F : 𝕀 → Type 0) (x y : Trunc (F 0)) (i : 𝕀) (u : Trunc (F 1)) → Path (Trunc (F 1)) (thru F x y i) u
-      → [i = 1] → Path (Trunc (F 1)) (coe 0 1 (z. Trunc (F z)) y) u
-thru1 = λ F x y (i : 𝕀) u α. λ [i = 1]. α

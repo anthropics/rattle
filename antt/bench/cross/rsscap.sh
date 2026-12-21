@@ -23,27 +23,3 @@ monitor() {
     while [[ -n "$frontier" ]]; do
       next=""
       for p in $frontier; do
-        for t in /proc/"$p"/task/*/children; do c=""; read -r c 2>/dev/null < "$t"; next="$next $c"; done
-      done
-      # shellcheck disable=SC2086 # a list of process ids, split on purpose
-      set -- $next; next="$*"   # squeeze blanks; empty when no process in the frontier has children
-      frontier=$next; [[ -n "$next" ]] && pids="$pids $next"
-    done
-    rss=0
-    for p in $pids; do
-      while read -r line; do
-        case "$line" in VmRSS:*) r=${line#VmRSS:}; r=${r% kB}; rss=$(( rss + r ));; *) ;; esac
-      done 2>/dev/null < "/proc/$p/status"
-    done
-    if [[ "$rss" -gt "$cap_kb" ]]; then
-      echo "rsscap: killed at ${rss} kB resident (cap ${cap_kb} kB)" >&2
-      # shellcheck disable=SC2086 # a list of process ids, split on purpose
-      kill -9 $pids 2>/dev/null
-      return 0
-    fi
-  done
-}
-monitor & mon=$!
-wait "$pid" 2>/dev/null; ec=$?
-kill "$mon" 2>/dev/null; wait "$mon" 2>/dev/null
-exit "$ec"

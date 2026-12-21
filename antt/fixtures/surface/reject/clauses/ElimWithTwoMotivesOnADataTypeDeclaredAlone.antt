@@ -16,21 +16,3 @@ infixl 7 ◌*◌
 abbrev ◌*◌ : ℕ → ℕ → ℕ
 zero * n = zero
 suc m * n = n + m * n
-
-abbrev n1 : ℕ
-n1 = suc zero
-
-abbrev n2 : ℕ
-n2 = suc n1
-
-abbrev n3 : ℕ
-n3 = suc n2
-
-abbrev n10 : ℕ
-n10 = (n2 + n3) + (n2 + n3)
-
-abbrev F : ℕ → ℕ → Type 0
-F m n = ℕ
-
-a : ℕ → ℕ → ℕ
-a m n = elim n as F m [ zero ↦ zero | suc k ↦ k ]

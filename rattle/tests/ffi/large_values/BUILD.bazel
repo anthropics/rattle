@@ -9,14 +9,3 @@ cc_library(
     srcs = ["values.c"],
     copts = ["-mcmodel=medium"],
 )
-
-# It takes about 22 GB of memory.
-program_test(
-    name = "large_values",
-    cc_deps = [":values"],
-    interpret = False,
-    proved = False,
-    status = 42,
-    tags = ["manual"],
-    ulimits = ["-s unlimited"],
-)

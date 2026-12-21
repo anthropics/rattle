@@ -30,34 +30,3 @@ sending_options flags address = [ flags, 1, length address, 0, 0 ]
 
 abbrev pub receiving_options : (flags address_size : ℕ) → List ℕ
 receiving_options flags zero = [ flags, 0, 0, 0, 0, 1, 1 ]
-receiving_options flags _ = [ flags, 1, 1, 0, 0, 1, 1 ]
-
-abbrev pub unless_empty : (address : List ℕ) → List (List ℕ)
-unless_empty [] = []
-unless_empty address = [ address ]
-
--- This is only what was asked: a connected socket may ignore the address.
-pub record Sends (socket : ℕ) (buffers : List (List ℕ)) (address : List ℕ) (flags : ℕ)
-    (before after : List Exchange) : Type 0 where
-  pub call : Exchange
-  pub is_next : before ++ [ call ] ≡ after
-  pub name : call.request.name ≡ "sendmsg"
-  pub arguments :
-      call.request.arguments ≡ socket ∷ length buffers ∷ sending_options flags address
-        ++ map length buffers
-  pub sent : call.request.sent ≡ buffers ++ unless_empty address
-  pub at_most : count_of call ≤ length (joined buffers)
-
-abbrev pub Receives :
-    (socket : ℕ) (sizes : List ℕ) (address_size flags : ℕ) (before after : List Exchange) → Type 0
-Receives socket sizes address_size flags =
-    Scatters "recvmsg" socket (receiving_options flags address_size) sizes
-
--- What the call wrote to the address's buffer, which may be nothing or more than the address.
-abbrev pub address_in : Exchange → List ℕ
-address_in call =
-    let argument = λ (index : ℕ). get_or call.request.arguments index 0 in
-    cond (eqb (argument 3) 1) (get_or (drop (argument 1) call.received) 0 []) []
-
-abbrev pub HoldsAddress : (size : ℕ) (room : List ℕ) → Exchange → Type 0
-HoldsAddress size room call = let it = take size (address_in call) in take (length it) room ≡ it

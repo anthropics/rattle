@@ -14,19 +14,3 @@ lanes-shifts-bytes_left-filled-kept-requires known = grind_qf
 pub lanes-shifts-bytes_left-on_lanes-low-requires :
     goal.lanes-shifts-bytes_left-on_lanes-low-requires-goal
 lanes-shifts-bytes_left-on_lanes-low-requires known = grind_qf
-
-pub lanes-shifts-bytes_left-at_once-requires-clause-exist :
-    goal.lanes-shifts-bytes_left-at_once-requires-clause-exist-goal
-lanes-shifts-bytes_left-at_once-requires-clause-exist known = grind_qf
-
-pub lanes-shifts-bytes_left-returns-clause-meaning :
-    goal.lanes-shifts-bytes_left-returns-clause-meaning-goal
-lanes-shifts-bytes_left-returns-clause-meaning known =
-    goes_left known.args.amount known.requires.known known.filled-kept.ensures.meaning
-      known.on_lanes-low.ensures.meaning known.at_once.ensures.meaning
-
-pub lanes-shifts-bytes_left-returns-clause-exists :
-    goal.lanes-shifts-bytes_left-returns-clause-exists-goal
-lanes-shifts-bytes_left-returns-clause-exists known =
-    grind_qf only (known.filled-kept.ensures.exists, known.on_lanes-low.ensures.exists,
-      known.at_once.ensures.exists)

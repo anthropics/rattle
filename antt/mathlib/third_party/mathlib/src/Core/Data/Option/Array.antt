@@ -16,20 +16,3 @@ pub mod Option where
   unfoldable pub from mathlib.Core.Data.Option.Basic.Option use to_array
 
 pub mod Option where
-  pub mem-to_array {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {a : α} {o : Option α} → a ∈ to_array o ↔ o ≡ some a
-  unfolding to_array
-  mem-to_array {o = none} = (λ h. absurd (List.not-mem-nil (List.mem-to_array.0 h)),
-      λ e. absurd (subst (λ z. elim z [ none ↦ Unit | some _ ↦ ⊥ ]) e tt))
-  mem-to_array {o = some b} =
-      (λ h.
-          or_elim (List.mem-cons.0 (List.mem-to_array.0 h)) (λ e. ap some (sym e))
-            λ m. absurd (List.not-mem-nil m),
-        λ e. List.mem-to_array.1 (List.mem-cons.1 (or_inl (sym (ap (λ z. get_d z b) e)))))
-
-  pub mem-to_arrayᵖ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {a : α} {o : Option α} → a ∈ᵖ to_array o ≡ o ≡ᵖ some a
-  mem-to_arrayᵖ {a} {o} = eqv (mem-to_array {a = a} {o = o})
-
--- ── rulesets
-pub ruleset simps = (Option.mem-to_array, Option.mem-to_arrayᵖ)

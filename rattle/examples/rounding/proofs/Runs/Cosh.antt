@@ -9,14 +9,3 @@ from std.Path use refl
 
 above : AllDone of_cosh false
 above =
-    let done = start of_cosh false in
-    let done = up_to done 1000000 unfold runs in refl in
-    let done = up_to done 6000000 unfold runs in refl in
-    let done = up_to done 16000000 unfold runs in refl in
-    let done = up_to done 29000000 unfold runs in refl in
-    let done = up_to done 46000000 unfold runs in refl in
-    let done = up_to done 62000000 unfold runs in refl in
-    let done = up_to done 82000000 unfold runs in refl in up_to done 92000000 unfold runs in refl
-
-pub cosh_swept : IsSwept of_cosh (test of_cosh)
-cosh_swept = cosh_mirrored above

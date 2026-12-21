@@ -29,33 +29,3 @@ mod _ {program : Program} where
   mover (schedules _ _ id thread _ _ _) = some (id, thread)
   mover _ = none
 
-  abbrev pub missed_writes : {before after : State} → Step program before after → List Message
-  missed_writes (schedules _ world _ _ _ _ (performs request _ _ choice _ _ _)) =
-      passed_over world request choice
-  missed_writes _ = []
-
-mod _ {program : Program} (may_hang : MayHang) (run : Run program) where
-  abbrev pub HasTurn : ThreadId → (time : ℕ) → Type 0
-  HasTurn id time =
-      is_runnable may_hang (run.state time) id ≡ true
-      → (thread : Thread) × (mover (run.step time) ≡ some (id, thread))
-
-  pub record IsFair : Type 0 where
-    pub to_threads : (id : ThreadId) (now : ℕ) → (later : ℕ) × now ≤ later × HasTurn id later
-    pub to_writes : (now : ℕ)
-        → (settled : ℕ) × ((time : ℕ)
-            → settled ≤ time
-            → all
-                (λ (write : Message). leb (access_count (run.state now)) write.access)
-                (missed_writes (run.step time))
-              ≡ true)
-
-abbrev pub NeverHalts : {program : Program} → Run program → Type 0
-NeverHalts run =
-    (time : ℕ)
-    → (threads : List Thread) × (world : World) × (run.state time ≡ running threads world)
-
-abbrev pub Terminates :
-    (program : Program) (main : Invocation) (Assumed : Run program → Type 0) → Type 0
-Terminates program main Assumed =
-    (run : Run program) → Starts program main (run.state 0) → Assumed run → ¬ (NeverHalts run)

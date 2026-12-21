@@ -34,38 +34,3 @@ abbrev pub arrived_bytes : Passing → (words : List ℕ) → Bytes → ℕ → 
 arrived_bytes (in_many_words _) words = result_bytes in_word 0 words
 arrived_bytes passing words = result_bytes passing (get_or words 0 0) words
 
--- The first locals have got their arguments, but for those that borrow the caller's memory.
-abbrev pub received_but : (is_lent : ℕ → Bool) → Known → (ℕ → Arrival) → (count : ℕ) → Known
-received_but _ known _ zero = known
-received_but is_lent known arrival (suc count) =
-    let earlier = received_but is_lent known arrival count in
-    cond (is_lent count) earlier
-      (with_value earlier count (arrival count).value (arrival count).image)
-
-abbrev pub received : Known → (ℕ → Arrival) → (count : ℕ) → Known
-received = received_but λ _. false
-
-mod _ (this : Activation) (now : MirState) where
-  pub record IsInCallers (part : Range) : Type 0 where
-    pub is_above : ((the_start this).top ≤ part.start) × (end_of part ≤ end_of (setting this).stack)
-    pub each : (address : ℕ)
-        → in_range part address ≡ true
-        → is_private (setting this) now.memory address ≡ true
-
-  mod _ (it : Arrival) where
-    abbrev pub size_of : ℕ
-    size_of = type_size (setting this).program.declarations (type_of it.value)
-
-    pub record HasArrived (bytes : Bytes) : Type 0 where
-      pub is_image : IsImage (setting this).program.declarations it.value it.image
-      pub are_words : AreWords it.words
-      pub has_count : length it.words ≡ length (places_for it.passing none_taken)
-      pub lies :
-          it.passing ≡ by_address → IsInCallers (range (get_or it.words 0 0) (padded size_of))
-      pub spells : (i : ℕ)
-          → ¬ (it.passing ≡ not_passed)
-          → i < size_of
-          → Stands this now (it.image i) (arrived_bytes it.passing it.words bytes i)
-
-    abbrev pub Waits : Regs → Bytes → Type 0
-    Waits regs bytes = (map regs it.registers ≡ it.words) × HasArrived bytes

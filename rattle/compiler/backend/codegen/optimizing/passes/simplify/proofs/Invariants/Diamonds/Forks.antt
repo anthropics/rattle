@@ -31,36 +31,3 @@ diamonds-forks-cost_of_rest = record {
 }
 
 abbrev pub diamonds-forks-load_from : goal.diamonds-forks-load_from-given {0}
-diamonds-forks-load_from = record {
-  loop-at = λ now.
-      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
-        λ at-at. Unit;
-}
-
-abbrev pub diamonds-forks-move_loads : goal.diamonds-forks-move_loads-given {0}
-diamonds-forks-move_loads = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          Sized now.out.old × (length now.plans.old.of ≡ BLOCKS) × (now.b-end ≡ now.f.now.nblocks);
-}
-
-abbrev pub diamonds-forks-plan : goal.diamonds-forks-plan-given {0}
-diamonds-forks-plan = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. length now.plans.old.of ≡ BLOCKS;
-}
-
-abbrev pub diamonds-forks-plan_common : goal.diamonds-forks-plan_common-given {0}
-diamonds-forks-plan_common = record {
-  loop-left = λ now. (length now.plans.old.of ≡ BLOCKS) × (now.left ≤ now.left-initial);
-  loop-left-measure = λ now. now.left;
-}
-
-abbrev pub diamonds-forks-plan_in_maps : goal.diamonds-forks-plan_in_maps-given {0}
-diamonds-forks-plan_in_maps = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. length now.plans.old.of ≡ BLOCKS;
-}

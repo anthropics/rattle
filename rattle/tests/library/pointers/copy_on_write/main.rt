@@ -20,25 +20,3 @@ impl Drop for Loud {
     }
 }
 
-fn main() {
-    for (has_other, has_weak) in [(false, false), (false, true), (true, false), (true, true)] {
-        let mut first = Rc::new(Loud(1));
-        let other = has_other.then(|| first.clone());
-        let weak = if has_weak {
-            Rc::downgrade(&first)
-        } else {
-            Weak::new()
-        };
-        let place = Rc::as_ptr(&first);
-
-        Rc::make_mut(&mut first).0 = 2;
-        println!(
-            "{} {} {} {:?} {:?}",
-            Rc::strong_count(&first),
-            Rc::weak_count(&first),
-            place == Rc::as_ptr(&first),
-            other.as_ref().map(|it| it.0),
-            weak.upgrade().map(|it| it.0),
-        );
-    }
-}

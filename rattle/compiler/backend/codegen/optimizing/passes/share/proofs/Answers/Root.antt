@@ -10,14 +10,3 @@ use Rattle.share.crate.needs {𝓁} as goal
 from Rattle.wide_low.specs.Graph use graph
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use ◌≡◌
-
-pub check_allocation-returns-clause-refines : goal.check_allocation-returns-clause-refines-goal
-unfolding graph
-check_allocation-returns-clause-refines generics known = elim known.if-holds.branch [
-  | inl way ↦ λ _.
-      let allocated = (rw way.if-holds.is at known.holds.ensures).allocated tt in
-      let same : known.args.after.now.id.id ≡ known.args.before.now.id.id = allocated.id in
-      (same, allocated_refines _ _ _ allocated)
-  | inr way ↦ grind_qf
-]

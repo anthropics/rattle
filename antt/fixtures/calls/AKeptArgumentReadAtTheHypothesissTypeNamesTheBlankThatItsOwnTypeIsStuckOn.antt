@@ -25,29 +25,3 @@ data T5 : ℕ → Type 0 where
 data ZZJ {ℓ} {A : Type ℓ} (a : A) : A → Type ℓ where
   zzjr : ZZJ a a
 
-abbrev zzsame {ℓ κ} : {A : Type ℓ} {B : Type κ} → (b x : B) → A → ZZJ b x → A
-zzsame b x r p = r
-
-data Wp : Type 0 where
-  wp : (n c : ℕ) → Wp
-
-abbrev fn : Wp → ℕ
-fn (wp n c) = n
-
-data Vx : ℕ → Type 0 where
-  vv : {n : ℕ} → Vx n
-  v2 : {n : ℕ} → Vx n
-
-abbrev T : ℕ → Type 0
-T zero = Vx zero
-T (suc n) = Vx (suc n)
-
-abbrev f : (w : Wp) → (d : ℕ) → T d → T5 (pz (fn w)) → ℕ
-f (wp n c) zero vv e0 = zero
-f (wp n c) zero v2 e0 = zero
-f (wp n c) (suc d) y e0 = zero
-f (wp zero c) zero vv (e1 p) = zero
-f (wp zero c) zero v2 (e1 p) = zero
-f (wp n c) (suc d) y (e1 p) = zero
-f (wp (suc k) c) zero v2 (e1 p) = zero
-f (wp (suc k) c) zero vv (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzd : ℕ = _ in zzsame zzd (suc zero) (suc (f (wp (suc k) c) zzd (vv {n = zzd}) p)) zzjr

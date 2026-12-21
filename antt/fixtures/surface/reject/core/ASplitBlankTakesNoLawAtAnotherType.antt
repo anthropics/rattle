@@ -11,16 +11,3 @@ data ⊥ : Type 0 where
 
 data Eq (a : ℕ) : ℕ → Type 0 where
   rfl : Eq a a
-
-record S (n : ℕ) : Type 0 where
-  a : ℕ
-  law : Eq a (suc n) → ⊥
-
-same : (n : ℕ) {s : S n} → Eq s.a s.a
-same n = rfl
-
-good : (s : S zero) → Eq s.a s.a
-good s = same zero
-
-bad : (s : S zero) → Eq s.a s.a
-bad s = same (suc zero)

@@ -12,17 +12,3 @@ from std.List use [], ◌∷◌
 abbrev pub map_each : Function
 map_each =
     fn [ usize ] raw_pointer [ bool, usize, raw_pointer, usize ]
-      λ size is_large rounded page address.
-        is_large ≔ binary gt usize (copy size) (word 64)
-        ⨾ Statement.cond (copy is_large) (rounded ≔ copy_of size ⨾ skip)
-            (rounded ≔ operand (word 64) ⨾ skip)
-        ⨾ page ≔ intrinsic map_pages [ copy rounded ]
-        ⨾ address ≔ intrinsic addr [ copy page ]
-        ⨾ switch (copy address) (arm [ 0 ] (abort heap_overflow ⨾ skip) (otherwise skip))
-        ⨾ address ≔ binary bit_and usize (copy address) (word 63)
-        ⨾ switch (copy address) (arm [ 0 ] skip (otherwise no_room))
-        ⨾ return (copy page)
-        ⨾ skip
-
-abbrev pub never_free : Function
-never_free = fn [ raw_pointer, usize ] unit [] λ _ _. return (constant unit 0) ⨾ skip

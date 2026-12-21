@@ -30,35 +30,3 @@ fn fixed<T: for<'a> Fixes<'a>>(item: T::Item) -> &'static u8 {
 }
 
 fn unequal<'x, 'y, T>()
-where
-    for<'a> T: Pairs<'a, 'a>,
-    <T as Pairs<'x, 'y>>::Pair: Copy,
-{
-}
-
-trait AlwaysLends: for<'a> Lends<'a> {}
-
-fn through_supertrait<T: AlwaysLends<Item = &'static u8>>() {}
-
-struct Same;
-
-impl<'a> Lends<'a> for Same {
-    type Item = &'a u8;
-}
-
-trait Lengthens: for<'a> Lends<'a> {
-    fn lengthen(short: &u8) -> &'static u8;
-}
-
-impl Lengthens for Same {
-    fn lengthen(short: &u8) -> Self::Item {
-        short
-    }
-}
-
-fn from_nothing<T, F>(make: F)
-where
-    T: for<'a> Lends<'a>,
-    F: for<'a> Fn(<T as Lends<'a>>::Item) -> &'a u8,
-{
-}

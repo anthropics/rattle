@@ -11,15 +11,3 @@ from std.Path use refl
 
 pub walker-impl-Walker-a-queue_exposed-returns :
     goal.walker-impl-Walker-a-queue_exposed-returns-goal
-walker-impl-Walker-a-queue_exposed-returns known =
-    let advances =
-      (simp known.end-self at
-        (bridge.beside known.args.self.new known.next_exposed.ensures.advances)).0 in
-    let stays = known.queue.ensures.stays in
-    let out = known.args.self.old.worker in
-    bridge.but known.args.self.new (
-      simp known.end-self
-        (walks_on _ _ (rw stays.same_lender advances.lends) λ program working lent.
-            after_stay _ _ out program stays
-              (after_advance _ _ out program advances working (rw stays.same_lender at lent)),
-          refl))

@@ -23,28 +23,3 @@ impl<'s, C: Drop> Nested<'s, C> {
         }
     }
 
-    pub(crate) fn context(&self) -> &C {
-        &self.context
-    }
-
-    pub(crate) fn enter(&mut self, mut items: Vec<ItemIn<'s>>, context: C) {
-        items.reverse();
-        let rest = std::mem::replace(&mut self.rest, items);
-        self.outer
-            .push((rest, std::mem::replace(&mut self.context, context)));
-    }
-
-    pub(crate) fn next(&mut self) -> Option<ItemIn<'s>> {
-        while self.rest.is_empty() {
-            self.leave()?;
-        }
-        self.rest.pop()
-    }
-
-    fn leave(&mut self) -> Option<()> {
-        let (rest, context) = self.outer.pop()?;
-        self.rest = rest;
-        self.context = context;
-        Some(())
-    }
-}

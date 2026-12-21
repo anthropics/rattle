@@ -35,39 +35,3 @@ unfoldable pub SvmGuest-takesVirtual : (g : SvmGuest) (r : Regs) → Bool
 SvmGuest-takesVirtual g r =
     SvmGuest-acceptsEvents r && (! Vmcb.flag g.vmcb vGifEnable || Vmcb.flag g.vmcb vGif)
 
-unfoldable pub SvmGuest-nmiPending : (g : SvmGuest) → Bool
-SvmGuest-nmiPending g = Vmcb.flag g.vmcb vNmiEnable && Vmcb.flag g.vmcb vNmi
-
-unfoldable pub SvmGuest-nmiDue : (g : SvmGuest) (r : Regs) → Bool
-SvmGuest-nmiDue g r =
-    SvmGuest-nmiPending g && ! Vmcb.flag g.vmcb vNmiMask && SvmGuest-takesVirtual g r
-
-unfoldable pub SvmGuest-requested : (g : SvmGuest) → Bool
-SvmGuest-requested g =
-    if Vmcb.flag g.vmcb avicEnable then Option.isSome g.offered else Vmcb.flag g.vmcb vIrq
-
-unfoldable pub SvmGuest-interruptOffered : (g : SvmGuest) → Bool
-SvmGuest-interruptOffered g =
-    if Vmcb.flag g.vmcb avicEnable
-    then Option.any (λ x. Vmcb.vTpr g.vmcb <ᵇ Bits.field x 4 4) g.offered
-    else Vmcb.flag g.vmcb vIrq
-      && (Vmcb.flag g.vmcb vIgnTpr || Vmcb.vTpr g.vmcb <ᵇ Vmcb.vIntrPrio g.vmcb)
-
-unfoldable pub SvmGuest-interruptDue : (g : SvmGuest) (r : Regs) → Bool
-SvmGuest-interruptDue g r =
-    SvmGuest-interruptOffered g && r.systemFlags.ie && SvmGuest-takesVirtual g r
-
-unfoldable pub SvmGuest-route : (g : SvmGuest) (r : Regs) → Arrival → Route
-SvmGuest-route g r init = divert
-SvmGuest-route g r nmi = Route-unless (Route-divertIf (Vmcb.intercepts g.vmcb SvmExit.nmi)) (
-    (r.nmiBlocked || r.interruptShadow == InterruptShadow.movSs) && ! g.exitsEarly
-    || Regs-trapDue r)
-SvmGuest-route g r interrupt = Route-unless (Route-divertIf (Vmcb.intercepts g.vmcb SvmExit.intr)) (
-    ! (
-      SvmGuest-interruptFlag g r && (SvmGuest-acceptsEvents r || g.exitsEarly && ! Regs-trapDue r)))
-SvmGuest-route g r sipi = deliver
-SvmGuest-route g r user = deliver
-SvmGuest-route g r preemption = deliver
-SvmGuest-route g r doorbell = Route-unless divert (! Vmcb.flag g.vmcb avicEnable)
-SvmGuest-route g r virtualNmi = Route-unless divert (! SvmGuest-nmiDue g r)
-SvmGuest-route g r owed = Route-unless divert (! SvmGuest-interruptDue g r)

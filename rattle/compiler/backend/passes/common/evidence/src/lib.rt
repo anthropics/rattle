@@ -26,31 +26,3 @@ where
     l >= 1,
     logic l
 {
-    value: T,
-    claim: std::marker::PhantomData<C>,
-    ghost holds: { C-Claim.holds value },
-}
-
-impl<T, C: Claim<T>> Proved<T, C> {
-    pub fn new(value: T) -> Self
-        requires { C-Claim.holds value }
-        ensures { result.value ≡ value }
-    {
-        Proved {
-            value,
-            claim: std::marker::PhantomData,
-        }
-    }
-
-    pub fn get(&self) -> &T {
-        &self.value
-    }
-
-    pub fn into_inner(self) -> T
-        ensures holds { C-Claim.holds result }
-        ensures same { result ≡ self.value }
-    {
-        let Proved { value, claim: _ } = self;
-        value
-    }
-}

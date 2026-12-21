@@ -28,33 +28,3 @@ from mathlib.Prelude.Algebra use
 from mathlib.Prelude.Base use Coded, or_elim, or_inl, or_inr, ∥∥₁_mere, 𝟙, -◌, ◌*◌, ◌-◌, ◌≡◌
 from mathlib.Prelude.Basic use
     DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder, PartialOrder-to_preorder,
-    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order,
-    distrib_lattice_of_linear_order, le_of_lt, lt-or-gt_of_ne, not-lt
-pub mod Units where
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
-  pub from mathlib.Algebra.Ring.Subring.Units.Units use mem-pos_subgroup, pos_subgroup
-
-pub mod Units where
-  pub index-pos_subgroup {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
-      → Subgroup.index (pos_subgroup R) ≡ 2
-  unfolding Units-computes
-  index-pos_subgroup R =
-      let instance i = is_left_cancel_add_of_add_left_reflect_le {α = R} in
-      Subgroup.index-eq-two_iff.1 (
-        ∣ (- 𝟙,
-          λ a. Xor.fold (
-            or_elim (lt-or-gt_of_ne (ne-zero a))
-              (λ h.
-                or_inl
-                  ((mem-pos_subgroup (a * - 𝟙)).1 (
-                      rw (mul-neg, mul-one ⦃moM = Monoid.to_mul_one_class⦄ a.val)
-                        (Left.neg-pos_iff.1 h)),
-                    λ m. not-lt.1 (le_of_lt h) ((mem-pos_subgroup a).0 m)))
-              λ h. or_inr ((mem-pos_subgroup a).1 h,
-                λ m.
-                  not-lt.1
-                    (le_of_lt (Left.neg-pos_iff.0 (
-                        rw (mul-neg, mul-one ⦃moM = Monoid.to_mul_one_class⦄ a.val) at
-                          ((mem-pos_subgroup (a * - 𝟙)).0 m))))
-                    h))) ∣₁)

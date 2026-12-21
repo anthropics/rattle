@@ -11,16 +11,3 @@ Mount this folder as `cubical`, and write `from cubical.Cubical.Hits.S1.Base use
 ## Regenerating
 
 `port/cubical/regen.sh [WORKDIR]`, on a machine with `agda` and cubical-0.9. It builds `antt` and `agda2antt` in release, runs Agda, translates, checks every module for the residue tables, prunes, and formats. It writes `WORKDIR/tree` and leaves `src/` alone: carry over by hand what is newly admitted.
-
-Cost, measured once while other work ran on the machine (release build warm): 11 min 29 s wall, 692 s user, 3.88 GiB peak resident memory (4,070,428 KiB), for 2,613 generated declarations.
-
-## Where it stands
-
-| generated | admitted | rejected | translator's holes | blocked |
-|---|---|---|---|---|
-| 2,613 | 2,531 | 43 | 8 | 31 |
-
-Of the 44 rejected in the run before this one, by AnTT's message: 15 boundary and 14 type mismatches (19 of them print `rev`: Agda's De Morgan reversal against AnTT's Cartesian interval, which wants a hand override), 10 "a hole cannot stand for a type yet" at the translator's own `?`, 2 implicits not determined (docs/elaborator/s4-bidirectional-rules.md §4.11), 2 `rev` applied as a function, and 1 refused by AnTT's own surface rule that every clause of one function takes the same number of explicit argument patterns, where Agda lets them differ (`¬evenAndOdd`).
-That last one is not a defect of the clause compiler: it goes away when the translator η-expands the short clauses (each gets a variable pattern for every argument it leaves out, and its right-hand side is applied to them) or with a hand override.
-None is a step-limit refusal.
-The row was made from kept dumps of the forty roots (Agda 2.8.0, cubical-0.9: the inputs have not changed), not by a new run of Agda; `¬evenAndOdd` and `isPropEvenOrOdd` are admitted in it.

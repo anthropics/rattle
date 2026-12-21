@@ -32,36 +32,3 @@ inv-eq = RealLink.inv-eq ops ◌⁻¹ mul-⁻¹ (⁻¹-zero Real)
 
 pub up-inv : (x : Real) → up (x ⁻¹ᴹ) ≡ up x ⁻¹
 up-inv x =
-    ap up (
-      RealLink.inv-eq ops (λ y. down (up y ⁻¹))
-        (λ y n. up_inj _ _ (
-          up-mul _ _
-          ∙ ap (λ w. up y * w) (up-down _)
-          ∙ mul-⁻¹ (up y) (λ e. n (up_inj _ _ (e ∙ sym (up-rat _))))
-          ∙ sym (up-rat _)))
-        (up_inj _ _ (up-down _ ∙ ap ◌⁻¹ (up-rat _) ∙ ⁻¹-zero ℝ ∙ sym (up-rat _))) x)
-    ∙ up-down _
-
-pub mod IsLub where
-  pub iff : (S : Set Real) (m : Real) → IsLub S m ↔ IsLeastUpperBound (λ x. x ∈ S) m
-  iff S m =
-      let e = RealLink.IsLub-iff ops S m in
-      (λ h. (λ x s. El-le.0 ((e.0 h).0 x s), λ c k. El-le.0 ((e.0 h).1 c λ x s. El-le.1 (k x s))),
-        λ h. e.1 (λ x s. El-le.1 (h.0 x s), λ c k. El-le.1 (h.1 c λ x s. El-le.0 (k x s))))
-
-pub up-sup :
-    (S : Set Real) (some : ∥ ((y : ℝ) × (down y ∈ S)) ∥₁)
-    (bound : ∥ ((b : ℝ) × ((y : ℝ) → down y ∈ S → y ≤ b)) ∥₁)
-    → up (s_sup S) ≡ (sup (λ y. down y ∈ S) some bound).0
-up-sup S some bound =
-    let (m, (above, least)) = sup (λ y. down y ∈ S) some bound in
-    ap up (
-      sup-eq S (down m) (∥∥₁_map some λ (y, s). (down y, s))
-        (λ x s. (up-le x _).1 (rw up-down (above (up x) (subst (λ z. z ∈ S) (sym (down-up x)) s))))
-        λ c h.
-          (up-le _ c).1 (rw up-down (least (up c) λ y s. rw up-down at ((up-le _ c).0 (h _ s)))))
-    ∙ up-down m
-
-pub floor-eq : (x : Real) (h : 𝟘 ≤ x) → Nat-floor x ≡ (whole_part x h).0
-floor-eq x h =
-    let (n, p, q) = whole_part x h in RealLink.floor-eq ops _ nat-eq x n (El-le.1 p) (El-lt.1 q)

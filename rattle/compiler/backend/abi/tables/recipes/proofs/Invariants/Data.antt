@@ -22,27 +22,3 @@ data-impl-Data-push_fields = record {
 abbrev pub data-impl-Data-push_numbers : goal.data-impl-Data-push_numbers-given {0}
 data-impl-Data-push_numbers = record {
   loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
-      Upto now.items.now item-index
-        λ done. now.self.old ≡ now.self-initial.old ++ gather number_data done;
-}
-
-abbrev pub data-impl-Data-push_operands : goal.data-impl-Data-push_operands-given {0}
-data-impl-Data-push_operands = record {
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
-      Upto now.items.now item-index
-        λ done. now.self.old ≡ now.self-initial.old ++ gather operand_data done;
-}
-
-abbrev pub data-impl-Data-push_path : goal.data-impl-Data-push_path-given {0}
-data-impl-Data-push_path = record {
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
-      Upto now.items.now item-index
-        λ done. now.self.old ≡ now.self-initial.old ++ gather path_data done;
-}
-
-abbrev pub data-impl-Data-push_words : goal.data-impl-Data-push_words-given {0}
-data-impl-Data-push_words = record {
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
-      Upto now.items.now item-index
-        λ done. now.self.old ≡ now.self-initial.old ++ gather word_data done;
-}

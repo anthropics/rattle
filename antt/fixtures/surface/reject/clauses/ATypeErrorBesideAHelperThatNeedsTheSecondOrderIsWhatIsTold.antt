@@ -10,14 +10,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-abbrev h : ℕ → ℕ → ℕ
-h a b = go a b
-  where
-    go : ℕ → ℕ → ℕ
-    go zero zero = zero
-    go zero (suc m) = suc m
-    go (suc n) zero = suc n
-    go (suc n) (suc m) = go (suc (suc n)) m
-    bad : ℕ → ℕ
-    bad x = Type 0

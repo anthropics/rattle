@@ -25,29 +25,3 @@ struct Holder<'a> {
     slot: Pin<&'a mut Loud>,
 }
 
-async fn twice(number: u8) -> u8 {
-    number * 2
-}
-
-fn clear<T>(mut slot: Pin<&mut Option<T>>) {
-    slot.set(None);
-}
-
-fn main() {
-    let mut boxed = Box::pin(loud(1));
-    boxed.set(loud(2));
-    boxed.as_mut().set(loud(3));
-
-    let mut holder = Holder { slot: boxed.as_mut() };
-    holder.slot.set(loud(4));
-    clear(pin!(Some(loud(5))));
-
-    let mut future = pin!(twice(1));
-    let mut context = Context::from_waker(Waker::noop());
-    for number in 2..4 {
-        if let Poll::Ready(result) = future.as_mut().poll(&mut context) {
-            println!("{result}");
-        }
-        future.set(twice(number));
-    }
-}

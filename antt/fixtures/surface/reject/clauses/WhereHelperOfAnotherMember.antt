@@ -12,17 +12,3 @@ data ℕ : Type 0 where
 mutual
   data E : Type 0 where
     e0 : E
-    e1 : F → E
-  data F : Type 0 where
-    f0 : F
-    f1 : E → F
-abbrev mutual
-  ge : E → ℕ
-  ge e0 = zero
-  ge (e1 y) = he
-    where
-    he : ℕ
-    he = suc zero
-  gf : F → ℕ
-  gf f0 = zero
-  gf (f1 x) = he

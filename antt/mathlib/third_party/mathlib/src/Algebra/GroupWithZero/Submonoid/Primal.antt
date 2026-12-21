@@ -16,21 +16,3 @@ from mathlib.Algebra.GroupWithZero.Defs use
     MulZeroOneClass-to_mul_zero_class
 use mathlib.Algebra.GroupWithZero.Divisibility.IsPrimal
 from mathlib.Data.Set.Defs use Set, set_of
-from mathlib.Prelude.Base use Coded, ◌∈ᵖ◌
-mod IsUnit where
-  pub from mathlib.Algebra.Divisibility.Units.IsUnit use is_primal
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use one
-
-pub mod Submonoid where
-  -- The submonoid of primal elements in a cancellative commutative monoid with zero.
-  unfoldable pub is_primal {ℓ} :
-      (M₀ : Type ℓ) ⦃cM₀ : Coded M₀⦄ ⦃mM₀ : CommMonoidWithZero M₀⦄ ⦃cmzM₀ : IsCancelMulZero M₀⦄
-      → Submonoid M₀
-  unfolding Set ◌∈ᵖ◌
-  is_primal M₀ = record {
-    to_subsemigroup = record {
-      carrier = set_of λ a. IsPrimalᵖ a;
-      mul_mem'' = unfold Set in λ _ _. IsPrimal.mul;
-    };
-    one_mem'' = IsUnit.is_primal IsUnit.one;
-  }

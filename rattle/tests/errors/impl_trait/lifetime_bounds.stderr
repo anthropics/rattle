@@ -11,15 +11,3 @@ error: a generic type may not live long enough
    | ^
 
 error: a lifetime may not live long enough
-  --> lifetime_bounds.rt:32:1
-   |
-32 | fn a_lifetime_in_a_bound<'a>(byte: &'a u8) -> impl Fn() -> &'a u8 + 'static {
-   | ^
-
-error: a lifetime may not live long enough
-  --> lifetime_bounds.rt:36:1
-   |
-36 | fn a_second_bound<'a, 'b>(byte: &'a u8, _other: &'b u8) -> impl Copy + 'a + 'b {
-   | ^
-
-found 4 errors

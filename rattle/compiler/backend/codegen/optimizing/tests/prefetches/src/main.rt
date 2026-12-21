@@ -31,36 +31,3 @@ fn prefetches() -> PackedFunction {
     body.push(&Statement::Assign(1, address));
     for pointer in 0..2 {
         let operands = [Operand::Copy(pointer)];
-        let hint = Rvalue::Intrinsic(Intrinsic::Prefetch, List::new(&operands));
-        body.push(&Statement::Assign(2, hint));
-    }
-    body.push(&Statement::Return(Operand::Copy(2)));
-
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: List::empty(),
-        },
-        parameters: List::new(&[Ty::NonNull]),
-        result: Ty::Unit,
-        variables: List::new(&[Ty::NonNull, Ty::Unit]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
-}
-
-/// How often the code has the instruction's opcode.
-fn hints(function: &Function<'_>, worker: &mut Worker) -> Option<usize> {
-    let items = ItemMap::new(CompilationConfig::default());
-    let layouts = Layouts::new(&function.generics, &mut &items).ok()?;
-    let (id, signatures) = (ItemId::root("tested"), Signatures::new());
-    let compiled = worker.compile(id, function, &layouts, &signatures).ok()?;
-
-    let mut count = 0;
-    for pair in compiled.code.bytes().windows(2) {
-        if pair[0] == 0x0F && pair[1] == 0x18 {
-            count += 1;
-        }
-    }
-    Some(count)
-}

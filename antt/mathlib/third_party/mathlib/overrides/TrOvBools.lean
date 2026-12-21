@@ -14,19 +14,3 @@ theorem TrOv.Int.sign_ediv (a b : Int) : sign (a / b) = if 0 ≤ a ∧ a < b.nat
     match b with
     | 0 => simp
     | b + 1 =>
-      have : ((b + 1 : Nat) : Int).natAbs = b + 1 := by omega
-      rw [this]
-      match a with
-      | 0 => simp
-      | (a + 1 : Nat) =>
-        norm_cast
-        simp only [Nat.le_add_left, Nat.add_lt_add_iff_right, true_and, Int.natCast_add,
-          cast_ofNat_Int, sign_natCast_add_one, Int.mul_one]
-        split
-        · rw [Nat.div_eq_of_lt (by omega)]
-          simp
-        · have := Nat.div_pos (a := a + 1) (b := b + 1) (by omega) (by omega)
-          rw [sign_eq_one_of_pos (mod_cast this)]
-      | negSucc a =>
-        rw [ite_eq_right fun h => absurd h.1 (Int.not_le.2 (negSucc_lt_zero a))]
-        exact (Int.mul_one _).symm

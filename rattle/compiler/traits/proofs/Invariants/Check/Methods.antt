@@ -22,26 +22,3 @@ abbrev pub check-methods-member_named : goal.check-methods-member_named-given {0
 check-methods-member_named = record {
   loop-candidate = λ now.
       loops.Counted now.candidate-iterator-initial now.candidate-iterator λ candidate-index. Unit;
-}
-
-abbrev pub check-methods-pair_bounds : goal.check-methods-pair_bounds-given {0}
-check-methods-pair_bounds = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (a b : _)
-          → HasBounds a now.trait_own.now
-          → HasBounds b now.impl_own.now
-          → HasPairs a b now.args.written.old
-          → HasPairs a b now.written.old;
-}
-
-abbrev pub check-methods-types_agree : goal.check-methods-types_agree-given {0}
-check-methods-types_agree = record {
-  loop-a = λ now. loops.Counted now.a-iterator-initial now.a-iterator λ a-index.
-      Keeps now.solver.now.items.now now.inference-initial.old now.inference.old
-      × AddsGoals now.inference.old.table now.goals-initial now.goals
-      × HasPairs now.inference.old.table now.inference.old.table now.pairs;
-  loop-a-2 = λ now. loops.Counted now.a-iterator-initial now.a-iterator λ a-2-index. Unit;
-}

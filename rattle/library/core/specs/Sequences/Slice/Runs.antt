@@ -13,17 +13,3 @@ mod _ {A : Type 0} where
   abbrev pub Agree : (eq : A → A → Bool) (left right : List A) (start end : ℕ) → Type 0
   Agree eq left right start end =
       (i : ℕ) (x y : A)
-      → start ≤ i
-      → i < end
-      → get_elem? left i ≡ some x
-      → get_elem? right i ≡ some y
-      → eq x y ≡ true
-
-  abbrev pub Differ : (eq : A → A → Bool) (left right : List A) → Type 0
-  Differ eq left right =
-      (i : ℕ) × (x : A) × (y : A)
-      × (get_elem? left i ≡ some x) × (get_elem? right i ≡ some y) × (eq x y ≡ false)
-
-  abbrev pub NoneBetween : (test : A → Bool) → List A → (start end : ℕ) → Type 0
-  NoneBetween test list start end =
-      (i : ℕ) (x : A) → start ≤ i → i < end → get_elem? list i ≡ some x → test x ≡ false

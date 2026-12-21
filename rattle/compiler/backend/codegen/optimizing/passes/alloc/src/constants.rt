@@ -28,32 +28,3 @@ fn content_of<M: Machine>(inst: &Inst<M::Op>) -> Content {
 
 /// A move within a bundle writes nothing new.
 fn note_inst<M: Machine>(names: &Names, vs: &mut VRegs, inst: &Inst<M::Op>, nth: u32)
-    requires { Ranged vs.old }
-    ensures { Ranged vs.new × Same vs.old vs.new }
-{
-    if let Inst::Move { dst, src } = *inst {
-        if vs.are_bundled(dst, src) {
-            return;
-        }
-    }
-    let span = names.span(nth);
-    for k in span.reads as u32..span.all() {
-        let vreg = names.at(span, k);
-        if vreg.id < vs.count {
-            let row = &mut vs.contents[vs.bundle(vreg).id as usize];
-            *row = match *row {
-                Content::Unwritten => content_of::<M>(inst),
-                Content::Constant { .. } | Content::Varied => Content::Varied,
-            };
-        }
-    }
-}
-
-pub fn fill<M: Machine>(f: &FuncOf<M>, names: &Names, vs: &mut VRegs)
-    requires { Shaped f.now × Ranged vs.old }
-    ensures { Ranged vs.new × Same vs.old vs.new }
-{
-    for k in 0..f.ninsts {
-        note_inst::<M>(names, vs, rows::inst(f, k), k as u32);
-    }
-}

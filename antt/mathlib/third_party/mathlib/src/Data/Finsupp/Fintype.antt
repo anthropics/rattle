@@ -30,35 +30,3 @@ pub mod Fintype where
   pub from mathlib.Data.Fintype.Card.Fintype use card_congr
   pub from mathlib.Data.Fintype.OfMap.Fintype use of_equiv
   unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
-
-pub mod Finsupp where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    instance abbrev pub fintype :
-        ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ ⦃zeroα : Zero α⦄ ⦃ftα : Fintype α⦄ → Fintype (ι →₀ α)
-    fintype = Fintype.of_equiv (ι → α) (Equiv.symm equiv_fun_on_finite)
-
-    instance pub infinite_of_left :
-        ⦃zeroα : Zero α⦄ ⦃ntα : Nontrivial α⦄ ⦃infι : Infinite ι⦄ → Infinite (ι →₀ α)
-    infinite_of_left =
-        obtain (exists_ne 𝟘) λ y hy. Infinite.of_Injective _ (single_left_Injective hy)
-
-    instance pub infinite_of_right :
-        ⦃zeroα : Zero α⦄ ⦃infα : Infinite α⦄ ⦃neι : Nonempty ι⦄ → Infinite (ι →₀ α)
-    infinite_of_right =
-        Infinite.of_Injective (λ (i : α). single (Classical.arbitrary ι) i)
-          (single-Injective (Classical.arbitrary ι))
-
-pub from Finsupp use
-    fintype as Finsupp-fintype, infinite_of_left as Finsupp-infinite_of_left,
-    infinite_of_right as Finsupp-infinite_of_right
-
-pub mod Fintype where
-  pub card-Finsupp {ℓ κ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄
-      ⦃zeroα : Zero α⦄ ⦃ftα : Fintype α⦄
-      → card (ι →₀ α) ≡ card α ^ card ι
-  unfolding card
-  card-Finsupp ι α = rw (card_congr Finsupp.equiv_fun_on_finite, card-pi, Finset.prod-const)
-
--- ── rulesets
-pub ruleset simps = (Fintype.card-Finsupp)

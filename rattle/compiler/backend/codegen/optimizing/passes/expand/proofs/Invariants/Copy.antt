@@ -20,24 +20,3 @@ copy_tables = record {
           (counter-at ≤ now.f.now.nblocks)
           × Sized now.out.old
           × (now.out.old.full ≡ false
-              → (now.out.old.nblocks ≡ counter-at)
-                × (now.out.old.nregs ≡ 0)
-                × (now.out.old.noperands ≡ 0)
-                × (now.out.old.nresults ≡ 0));
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.f.now.nregs) × Sized now.out.old × Tabling now.f.now now.out.old i-at 0 0;
-  loop-i-2 = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-2-at.
-          (i-2-at ≤ now.f.now.noperands)
-          × Sized now.out.old
-          × Tabling now.f.now now.out.old now.f.now.nregs i-2-at 0;
-  loop-i-3 = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-3-at.
-          (i-3-at ≤ now.f.now.nresults)
-          × Sized now.out.old
-          × Tabling now.f.now now.out.old now.f.now.nregs now.f.now.noperands i-3-at;
-}

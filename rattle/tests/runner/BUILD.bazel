@@ -17,22 +17,3 @@ logic_test(
         "//bazel/harness:protocol.rt",
         "//bazel/harness:with_io.rt",
         "//tests/runner/headers:headers_files",
-        "//tests/runner/stack:report.txt",
-        "//tests/runner/stack:stack_files",
-    ] + [
-        "//library/%s:%s_files" % (crate, crate)
-        for crate in [
-            "access",
-            "alloc",
-            "core",
-            "global",
-            "heap",
-            "os",
-            "std",
-        ]
-    ],
-    program = "check.sh",
-    tags = [
-        "runs_program",
-    ],
-)

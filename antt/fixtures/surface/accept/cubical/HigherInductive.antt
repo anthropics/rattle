@@ -15,20 +15,3 @@ data S¹ : Type 0 where
 
 abbrev loopP : Path {0} S¹ base base
 loopP = λ i. loop i
-
-abbrev loopAt0 : S¹
-loopAt0 = loop 0
-
--- the set quotient's relation part, and propositional truncation (a recursive path
--- constructor between two recursive point arguments)
-infix 7 ◌/◌
-data ◌/◌ (A : Type 0) (R : A → A → Type 0) : Type 0 where
-  cls : A → A / R
-  eq  : (a b : A) → R a b → (i : 𝕀) → (A / R) [ i = 0 ↦ cls a | i = 1 ↦ cls b ]
-
-data ∥◌∥ (A : Type 0) : Type 0 where
-  inc    : A → ∥ A ∥
-  squash : (x y : ∥ A ∥) → (i : 𝕀) → ∥ A ∥ [ i = 0 ↦ x | i = 1 ↦ y ]
-
-abbrev eqP : (A : Type 0) (R : A → A → Type 0) (a b : A) → R a b → Path {0} (A / R) (cls a) (cls b)
-eqP A R a b r = λ i. eq a b r i

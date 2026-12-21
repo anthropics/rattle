@@ -20,24 +20,3 @@ abbrev unchanged :
     AreDerived (program_of usual_limits [ plain ]) (program_of usual_limits [ plain ]).functions
 unchanged = record {
   instances = λ _. none;
-  are_new = λ _ callee never. absurd (none-ne-some callee never);
-  changed = [];
-  shared = [];
-  others = λ _. inr (refl, inr refl);
-  derived = λ _ never. absurd never;
-  still_shared = λ _ never. absurd never;
-  are_unused = λ _ _ _. refl;
-  is_tame = no_code_is_tame;
-}
-
-meets : AreMadePlainAndOptimized usual_limits [ atomic ] [ plain ] [ plain ] 0
-meets = record {
-  plain_rest = refl;
-  is_plain = is_made_plain;
-  last_rest = refl;
-  passes = unchanged;
-  names = λ _ _ listed _. elim listed [ inl never ↦ absurd never | inr never ↦ absurd never ];
-  has_signature = λ f found.
-      let same = sym (some-injective (main_with [] atomic_updates) f found) in
-      (λ i. (same i).generics.parameter_count, λ i. (same i).parameters, λ i. (same i).result);
-}

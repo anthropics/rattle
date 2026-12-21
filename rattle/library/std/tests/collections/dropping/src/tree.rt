@@ -15,19 +15,3 @@ pub struct Tree {
 impl Model for Tree {
     ghost Value = { ℕ };
     ghost Tree = { λ members. specs.count members };
-    ghost any = { 0 };
-}
-
-impl Tree {
-    pub fn leaf() -> Tree {
-        Tree {
-            members: BTreeMap::new(),
-        }
-    }
-
-    pub fn around(member: Tree) -> Tree {
-        let mut members = BTreeMap::new();
-        members.insert(0, member);
-        Tree { members }
-    }
-}

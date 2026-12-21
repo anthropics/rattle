@@ -27,31 +27,3 @@ fn longer(fixture: &str) -> String {
             text.push_str(&line.replace(&last, &name(HERE)));
             text.push('\n');
         }
-    }
-    text
-}
-
-#[test]
-fn a_chain_of_lets_is_not_written_out_by_the_compiler_of_matches() {
-    antt_terms::with_large_stack(|stack| {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/surface/accept/clauses/WhatTheAuthorWroteKeepsItsLets.antt")
-            .canonicalize()
-            .expect("the fixture beside crates/");
-        let src = longer(&std::fs::read_to_string(&path).expect("readable"));
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_path(&path, &src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        assert_eq!(checked.decls.len(), 14, "four data types and ten functions");
-        for d in &checked.decls {
-            assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
-            let (name, elaboration, kernel) = (&d.name, d.steps.elaboration, d.steps.kernel);
-            eprintln!("`{name}`: {elaboration} elaboration steps, {kernel} kernel steps");
-            // (2²⁴ is some 16 million)
-            assert!(
-                elaboration <= 100_000 && kernel <= 100_000,
-                "`{name}` took {elaboration} elaboration steps and {kernel} kernel steps (bound 100,000 for each): a chain of `let`s was probably written out as a tree"
-            );
-        }
-    });
-}

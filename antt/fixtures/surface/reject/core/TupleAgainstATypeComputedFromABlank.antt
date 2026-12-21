@@ -9,13 +9,3 @@ data ℕ : Type 0 where
 
 data Tag (n : ℕ) : Type 0 where
   tag : Tag n
-
-abbrev El : ℕ → Type 0
-El zero = ℕ × ℕ
-El (suc k) = ℕ
-
-abbrev f : {n : ℕ} → El n → Tag n → ℕ
-f x u = zero
-
-abbrev t : ℕ
-t = f (zero, zero) tag

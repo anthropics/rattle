@@ -6,10 +6,3 @@
 -- (docs/kernel/cubical.md "Dead positions", "Surface text"). `dead`'s codomain is a type, and
 -- `noType`'s is none. `fine` writes `[ ]` itself, and gets no note.
 abbrev fine : [ 0 = 1 ] → [ ]
-fine = [ ]
-
-abbrev dead : (A : Type 0) → [ 0 = 1 ] → A
-dead A = [ ]
-
-abbrev noType : (A : Type 0) (a : A) → [ 0 = 1 ] → a a
-noType A a = [ ]

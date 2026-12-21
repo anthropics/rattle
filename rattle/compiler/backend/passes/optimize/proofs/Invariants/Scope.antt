@@ -19,23 +19,3 @@ from std.Path use ◌≡◌
 abbrev pub scope-are_below : goal.scope-are_below-given {0}
 scope-are_below = record {
   loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (index local : ℕ)
-          → index < index-at
-          → get_elem? now.locals.now index ≡ Some local
-          → local < now.count;
-}
-
-abbrev pub scope-fits : goal.scope-fits-given {0}
-scope-fits = record {
-  loop-left = λ now.
-      let rest = tagged_left now.left in
-      let whole = body_of now.args.body in
-      record {
-        scoped : AllWhole (NamesOnly (below now.own.locals)) rest → IsScoped now.own.locals whole;
-        typed : AllWhole (StatementIn now.own.terms) rest → IsTyped now.own.terms whole;
-        tame : AllTame rest → IsTame now.args.depth whole;
-      };
-}

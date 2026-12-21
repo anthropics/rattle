@@ -7,12 +7,3 @@ use std::fmt::{self, Display, Formatter};
 
 struct Section;
 
-impl Display for Section {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad_integral(true, "§", "12")
-    }
-}
-
-fn main() {
-    println!("[{Section:#6}] [{Section:+#06}] [{Section:6}]");
-}

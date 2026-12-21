@@ -11,16 +11,3 @@ from Rattle.encoding.specs.Formats.U64 use format as format_of_u64
 from Rattle.encoding.specs.Primitives use list_of
 from Rattle.prover.types use layouts-Layouts as Of-Layouts
 from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-Layouts
-format = do
-  krate ← format_of_Name
-  declarations ← format_of_Unit
-  headers ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_ItemId))
-  closures ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_u64))
-  return (record {
-    krate = krate;
-    declarations = declarations;
-    headers = headers;
-    closures = closures;
-  })

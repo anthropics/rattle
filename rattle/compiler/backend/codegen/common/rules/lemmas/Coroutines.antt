@@ -34,39 +34,3 @@ runs_appended context all (first ⨾ more) rest locals =
       (fun_ext {g = λ flow. and_then (run_body context all more) flow >>= onward} (elim [
         | normally later ↦ runs_appended context all more rest later
         | exiting out later ↦ sym (pure-bind (exiting out later) onward)
-        | returning value ↦ sym (pure-bind (returning value) onward)
-      ]))
-    ∙ sym (bind_assoc start (and_then (run_body context all more)) onward)
-
--- As in the one-pass back end's proof, where these two are private.
-mod _ (context : Context) (all : List Ty) (body : Body) (tag : ℕ) (locals : Locals) where
-  pub entry_found : (count : ℕ)
-      → tag < count
-      → run_arms context all (entries body count) tag locals
-        ≡ run_body context all (or_abort (from_label tag body)) locals
-  entry_found zero is_below = absurd (omega only is_below)
-  entry_found (suc last) is_below = by_test (eqb tag last) refl (entry_found last)
-    where
-      by_test : (b : Bool)
-          → eqb tag last ≡ b
-          → (tag < last
-              → run_arms context all (entries body last) tag locals
-                ≡ run_body context all (or_abort (from_label tag body)) locals)
-          → cond
-              (is_some (only_if b last))
-              (run_body context all (or_abort (from_label last body)) locals)
-              (run_arms context all (entries body last) tag locals)
-            ≡ run_body context all (or_abort (from_label tag body)) locals
-      by_test true is_last _ =
-          let same : last ≡ tag = grind_qf only is_last in
-          ap (λ number. run_body context all (or_abort (from_label number body)) locals) same
-      by_test false differs earlier = earlier (grind_qf only (differs, is_below))
-
-  pub entry_missing : (count : ℕ)
-      → count ≤ tag
-      → run_arms context all (entries body count) tag locals
-        ≡ run_body context all (or_abort none) locals
-  entry_missing zero _ = refl
-  entry_missing (suc last) is_above =
-      let differs : eqb tag last ≡ false = grind_qf only is_above in
-      rw differs (entry_missing last (omega only is_above))

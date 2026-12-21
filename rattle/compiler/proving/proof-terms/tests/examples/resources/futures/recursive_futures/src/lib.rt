@@ -26,30 +26,3 @@ pub async fn lends(target: &mut u8, value: u8)
 {
     let mut copy = 0;
     let _inner = Box::new(lends(&mut copy, 1));
-    pause().await;
-    *target = value;
-}
-
-pub async fn in_another_future<const N: usize>(bytes: [u8; N]) {
-    hold(Box::new(in_another_future(bytes))).await
-}
-
-pub async fn polls_itself(n: u32) -> u8 {
-    if n == 0 {
-        return 0;
-    }
-    pause().await;
-    run(polls_itself(n / 2)).wrapping_add(1)
-}
-
-#[derive(Drop)]
-pub struct Tree {
-    children: Vec<Tree>,
-}
-
-impl Tree {
-    pub async fn from_a_closure(&self) {
-        let _all: Vec<_> = self.children.iter().map(|it| it.from_a_closure()).collect();
-        pause().await;
-    }
-}

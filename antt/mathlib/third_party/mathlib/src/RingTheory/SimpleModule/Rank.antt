@@ -20,24 +20,3 @@ from mathlib.Prelude.Algebra use
 from mathlib.Prelude.Base use
     Coded, dec, obtain, Π_encodes, ∃_encodes, ≡_encodes, ≡_mere, 𝟘, ◌↔◌, ◌≡◌
 from mathlib.Prelude.Basic use Surjectiveᵖ, exists_ne, smul_of_mul
-from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule
-pub mod IsSimpleModule where
-  pub from mathlib.RingTheory.SimpleModule.Basic.IsSimpleModule use
-      iff, nontrivial, to_span_singleton-Surjective
-mod LinearMap where
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
-
-pub mod IsSimpleModule where
-  pub iff_finrank-eq-one {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : DivisionRing R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      → IsSimpleModule R M ↔ finrank R M ≡ 1
-  unfolding DFunLike.coe LinearMap.smul_right LinearMap.to_span_singleton Surjectiveᵖ
-  iff_finrank-eq-one {R} {M} =
-      (λ h.
-          let instance n = nontrivial R M ⦃smRM = h⦄ in
-          obtain (exists_ne 𝟘) λ v hv.
-            (finrank-eq-one_iff_of_nonzero' v hv).1
-              (dec (to_span_singleton-Surjective R ⦃smRM = h⦄ hv)),
-        λ e. (iff R M).1 (IsSimple-Module_of_finrank-eq-one e))

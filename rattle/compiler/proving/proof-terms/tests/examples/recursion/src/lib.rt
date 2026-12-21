@@ -28,33 +28,3 @@ impl Run for bool {
 }
 
 pub trait Signal {
-    fn is_on(&self) -> bool;
-    fn is_off(&self) -> bool;
-}
-
-/// Calling another method of the same impl is no cycle.
-impl Signal for bool {
-    fn is_on(&self) -> bool {
-        *self
-    }
-
-    fn is_off(&self) -> bool {
-        !self.is_on()
-    }
-}
-
-/// It has no goals.
-pub fn apply_twice<T: Run>(value: T) -> bool {
-    apply(apply(value))
-}
-
-pub fn send<F: FnOnce(bool) + Send + 'static + Unconditional>(work: F) {
-    work(false)
-}
-
-/// Its closure is in its cycle, and has to run on any thread at any time.
-pub fn pass_on(again: bool) {
-    if again {
-        send(|_: bool| pass_on(false))
-    }
-}

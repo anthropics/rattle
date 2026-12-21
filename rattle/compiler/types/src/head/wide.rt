@@ -26,31 +26,3 @@ impl WideBits {
 
     pub fn get(self) -> u128
         ensures { result ≡ 2 ^ 64 * self.high + self.low }
-    {
-        WORD * self.high as u128 + self.low as u128
-    }
-
-    #[inline]
-    pub fn narrow(self) -> Option<u64> {
-        if self.high == 0 { Some(self.low) } else { None }
-    }
-}
-
-impl Encode for WideBits {
-    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
-
-    ghost format = { format_of_WideBits };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        self.high.encode(out);
-        self.low.encode(out);
-    }
-
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let high = u64::decode(input)?;
-        let low = u64::decode(input)?;
-        Ok(WideBits { high, low })
-    }
-}

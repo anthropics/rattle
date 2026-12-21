@@ -14,19 +14,3 @@ from mathlib.Prelude.Basic use
 
 pub mod Prod where
   pub mod Lex where
-    pub from mathlib.Order.Prod.Lex.Basic.Prod.Lex use to_lex_mono
-
-pub mod Prod where
-  pub mod Lex where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
-        ⦃oβ : Preorder β⦄ where
-      -- `to_lex` as an `OrderHom`.
-      unfoldable pub to_lex_order_hom : (α × β) →o α ×ₗ β
-      to_lex_order_hom = record { to_fun = to_lex·; monotone'' = to_lex_mono }
-
-      pub to_lex_order_hom-coe : (a : α × β) → ⟦ to_lex_order_hom ⟧ a ≡ to_lex· a
-      unfolding DFunLike.coe to_lex_order_hom to_lex
-      to_lex_order_hom-coe a = refl
-
--- ── rulesets
-pub ruleset simps = (Prod.Lex.to_lex_order_hom-coe)

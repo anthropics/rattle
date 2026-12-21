@@ -33,37 +33,3 @@ impl<'a> RefStr<'a> {
         let len = self.len();
         let mut found = if position < len { position } else { len };
         while found < len && !self.is_char_boundary(found) {
-            found += 1;
-        }
-        found
-    }
-
-    #[inline]
-    pub unsafe fn get_unchecked<I: SliceIndex<&'a str>>(self, range: I) -> I::Output
-        requires { I-SliceIndex.fits range self }
-        ensures { I-SliceIndex.picks range self result }
-    {
-        range.index(self)
-    }
-
-    #[inline]
-    pub fn trim_ascii(self) -> &'a str
-        ensures { specs.pattern.Trims specs.char.is_ascii_whitespace self.now result.now }
-    {
-        self.trim_ascii_start().trim_ascii_end()
-    }
-
-    #[inline]
-    pub fn trim_ascii_start(self) -> &'a str
-        ensures { specs.pattern.TrimsStart specs.char.is_ascii_whitespace self.now result.now }
-    {
-        RefStr { bytes: self.bytes.trim_ascii_start() }
-    }
-
-    #[inline]
-    pub fn trim_ascii_end(self) -> &'a str
-        ensures { specs.pattern.TrimsEnd specs.char.is_ascii_whitespace self.now result.now }
-    {
-        RefStr { bytes: self.bytes.trim_ascii_end() }
-    }
-}

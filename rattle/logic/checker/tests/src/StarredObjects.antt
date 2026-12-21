@@ -34,39 +34,3 @@ exchange Self =
           total_if = λ _ _. Lift {0, 𝓁} ⊥;
           allows = λ _ _. any_effects;
         })
-      (record { pre = λ a. ftracks 0 (left_of a.models); post = λ _ result _. ftracks 0 result })
-
-abbrev its_method : Method
-its_method = record {
-  part = 0;
-  trait = 500;
-  index = 0;
-  contract = prototype 1 (λ tag. exchange (self_source tag)) λ _ κ. (κ, tt);
-}
-
-abbrev its_call : (pointer : Name) → Dispatch
-its_call pointer = a_dispatch pointer false false (an_object no_markers [] [ its_method ]) 0
-
-is_written : (pointer T : Name) (tag : Model)
-    → hidden_callable (prototype_name its_method.contract) T [] tag
-      ≡ method_at (dispatched (its_call pointer)) T tag
-is_written _ _ _ = refl
-
--- The receiver's model is a tag and then the hidden value's.
-is_required : (pointer : Name) (a : Arguments (calling_object (its_call pointer)).Ghost)
-    → frequires* a (calling_object (its_call pointer)).starred
-      ≡ ftracks 0 (right_of (left_of a.models))
-is_required _ _ = refl
-
-abbrev any_name : Formula
-any_name = fsome_name (λ _. Unit {0}) λ _. ftrue
-
-abbrev impossible : Formula
-impossible = fsome₀ (Lift {0, 𝓁} ⊥) λ _. ftrue
-
--- A caller never gains by what is lost, on either side of a wand.
-is_owed_in_full : carried true (fwand any_name any_name) ≡ fwand ftrue impossible
-is_owed_in_full = refl
-
-gives_nothing : carried false (fwand any_name any_name) ≡ fwand impossible ftrue
-gives_nothing = refl

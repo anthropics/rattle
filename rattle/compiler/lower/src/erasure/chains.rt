@@ -23,27 +23,3 @@ pub(super) fn start_chains(chains: &mut Vec<Option<u32>>, entries: u32)
     chains.clear();
     for _ in 0..count {
         chains.push(None);
-    }
-}
-
-#[inline(always)]
-pub(super) fn chain_for(form: Head, arguments: &[TermIndex], count: usize) -> usize
-    requires { 0 < count }
-    ensures value { result ≡ chain_for count form arguments.now }
-    ensures inside { result < count }
-{
-    let key = ends_of(arguments) + form.fingerprint() as u64 * 0x1_0000;
-    (key.wrapping_mul(0xf386_cf2d_b513_89a1) / 0x1_0000_0000) as usize & (count - 1)
-}
-
-/// The first and the last argument as one number.
-#[inline(always)]
-fn ends_of(arguments: &[TermIndex]) -> u64
-    ensures value { result ≡ ends_of arguments.now }
-    ensures small { result < 0x8000_0000_0000_0000 }
-{
-    match arguments.last() {
-        Some(last) => arguments[0] as u64 * 0x4000_0000 + *last as u64,
-        None => 0,
-    }
-}

@@ -7,12 +7,3 @@ use std::string::Drain;
 
 pub fn unread_len(part: &Drain<'_>) -> usize
     ensures { result ≡ length part.now.left }
-{
-    part.as_str().len()
-}
-
-pub fn finish(part: Drain<'_>)
-    ensures { part.new ≡ part.others }
-{
-    drop(part);
-}

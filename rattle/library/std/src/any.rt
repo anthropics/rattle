@@ -27,31 +27,3 @@ pub fn type_name<T: Any>() -> &'static str {
             keep_name(id, &bytes)
         }
     }
-}
-
-#[partial]
-#[never_panics]
-pub fn type_name_of_val<T: Any>(_value: &T) -> &'static str {
-    type_name::<T>()
-}
-
-#[partial]
-#[never_panics]
-fn known_name(id: TypeId) -> Option<&'static str> {
-    match &*NAMES.lock() {
-        Some(names) => names.get(&id).copied(),
-        None => None,
-    }
-}
-
-/// Threads that race here each keep a copy.
-#[partial]
-#[never_panics]
-fn keep_name(id: TypeId, bytes: &[u8]) -> &'static str {
-    let name = String::from_utf8_lossy(bytes).into_owned().leak();
-    let mut guard = NAMES.lock();
-    let mut names = guard.take().unwrap_or_default();
-    names.insert(id, name);
-    *guard = Some(names);
-    name
-}

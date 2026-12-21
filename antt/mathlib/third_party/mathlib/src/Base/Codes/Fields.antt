@@ -18,23 +18,3 @@ mod Prf where
   pub from mathlib.Base.Prop.Prf use out
 
 pub coded_along {ℓ} :
-    {A B : Type ℓ} (to : A → B) (from : B → A) → ((a : A) → from (to a) ≡ a) → Coded B → Coded A
-coded_along to from h c = of_inj to (λ a b p. sym (h a) ∙ ap from p ∙ h b) ⦃c = c⦄
-
-abbrev pub carrier_coded {ℓ} : (A : U {ℓ}) → Coded A.carrier
-carrier_coded A = A.coded
-
--- `hlevel codes` is the code of a record whose fields stand at its own level.
-pub ruleset codes = (coded_along, Σ_coded, Π_coded, El-coded, Ω_coded, ℕ_coded, Bool.coded, U-coded,
-    carrier_coded, Coded.set, of_prop, El-prop)
-
--- Through the nested pairs of the fields; its `inj` computes. The last argument is `λ _. Id.refl`.
-abbrev pub by_fields {ℓ (τ ≥ ℓ)} :
-    {R : Type τ} (S : Type ℓ) (to : R → S) (from : S → R) (h : (s : R) → Id R (from (to s)) s)
-    ⦃c : Coded S⦄
-    → Coded R
-by_fields {R} S to from h ⦃c⦄ = same_retract {ℓ, τ} R S c to from h
-
--- A record of proofs and its truth value. The argument is `λ x _ _. x`.
-abbrev pub by_prf {ℓ} : {P : Type ℓ} → IsProp P → Enc P
-by_prf {P} h = record { code = ⟪ P ⟫; enc = prf; dec = Prf.out h }

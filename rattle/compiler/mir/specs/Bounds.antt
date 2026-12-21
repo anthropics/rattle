@@ -12,16 +12,3 @@ from std.Path use ap, ◌≡◌
 abbrev pub statement_count : Body → ℕ
 statement_count skip = 0
 statement_count (_ ⨾ rest) = 1 + statement_count rest
-
-pub fewer_items :
-    {A : Type 0} {old new : List A} {first : A} → old ≡ first ∷ new → length new < length old
-fewer_items is = let same = ap length is in omega
-
-pub fewer_statements : {old new : Body} {first : Statement}
-    → old ≡ (first ⨾ new)
-    → statement_count new < statement_count old
-fewer_statements is = let same = ap statement_count is in omega
-
-pub fewer_constants :
-    {old new : Constants} {first : Constant} → old ≡ next_constant first new → count new < count old
-fewer_constants is = let same = ap count is in omega

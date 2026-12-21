@@ -17,22 +17,3 @@ from mathlib.Algebra.Group.Monoid use
     AddMonoid-to_add_zero_class, AddZero-to_add, AddZeroClass-to_add_zero, Monoid-to_mul_one_class,
     MulOne-to_mul, MulOneClass-to_mul_one
 from mathlib.Algebra.Notation.Bracket use Bracket, ⁅◌，◌⁆
-from mathlib.Prelude.Base use Coded, refl, -◌, ◌*◌, ◌+◌, ◌⁻¹, ◌≡◌
-
--- The commutator of two elements `g₁` and `g₂`.
--- This instance is in no set of instances: bring it in by name.
-instance abbrev pub commutator_element {ℓ} : {G : Type ℓ} ⦃gG : Group G⦄ → Bracket G G
-commutator_element = record { bracket = λ g₁ g₂. g₁ * g₂ * g₁ ⁻¹ * g₂ ⁻¹ }
-
--- The additive commutator of two elements `g₁` and `g₂`.
--- This instance is in no set of instances: bring it in by name.
-instance abbrev pub add_commutator_element {ℓ} : {G : Type ℓ} ⦃gG : AddGroup G⦄ → Bracket G G
-add_commutator_element = record { bracket = λ g₁ g₂. g₁ + g₂ + - g₁ + - g₂ }
-
-pub add_commutator_element_def {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (g₁ g₂ : G) → ⁅ g₁ ， g₂ ⁆ ≡ g₁ + g₂ + - g₁ + - g₂
-add_commutator_element_def g₁ g₂ = refl
-
-pub commutator_element_def {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (g₁ g₂ : G) → ⁅ g₁ ， g₂ ⁆ ≡ g₁ * g₂ * g₁ ⁻¹ * g₂ ⁻¹
-commutator_element_def g₁ g₂ = refl

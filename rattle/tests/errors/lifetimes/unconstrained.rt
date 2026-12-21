@@ -20,25 +20,3 @@ trait Lends<'a> {
 struct AtOne<T>(T);
 
 impl<'a, T: Lends<'a>, U> Family for AtOne<T>
-where
-    T::Item: Family<Member = U>,
-{
-    type Member = U;
-}
-
-struct AtAny<T>(T);
-
-impl<'a, T: for<'b> Lends<'b>, U> Family for AtAny<T>
-where
-    <T as Lends<'a>>::Item: Family<Member = U>,
-{
-    type Member = U;
-}
-
-// This one is fine.
-impl<'a, T: for<'b> Lends<'b>, U> Family for &'a AtAny<T>
-where
-    <T as Lends<'a>>::Item: Family<Member = U>,
-{
-    type Member = U;
-}

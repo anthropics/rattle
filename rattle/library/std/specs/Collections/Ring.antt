@@ -27,31 +27,3 @@ mod _ {A : Type 0} where
   abbrev pub stretch : List (Option A) → (head start end : ℕ) → List A
   stretch slots head start end = elements slots (position (length slots) head start) (end - start)
 
-  -- With no slots, the head is 0.
-  abbrev pub Fits : List (Option A) → (head len : ℕ) → Type 0
-  Fits slots head len = head ≤ length slots - 1 × len ≤ length slots
-
-  abbrev pub AreFull : List (Option A) → (head start end : ℕ) → Type 0
-  AreFull slots head start end = (i : ℕ) → start ≤ i → i < end → slot slots head i ≡ some none → ⊥
-
-  abbrev pub IsIn : List (Option A) → (head start end index : ℕ) → A → Type 0
-  IsIn slots head start end index x = start ≤ index × index < end × (slot slots head index ≡ some (some x))
-
-  abbrev pub AllIn {ℓ} : List (Option A) → (head start end : ℕ) → (A → Type ℓ) → Type ℓ
-  AllIn slots head start end P = (index : ℕ) (x : A) → IsIn slots head start end index x → P x
-
-  abbrev pub AnyIn {ℓ} : List (Option A) → (head start end : ℕ) → (A → Type ℓ) → Type ℓ
-  AnyIn slots head start end P = (index : ℕ) × (x : A) × IsIn slots head start end index x × P x
-
-  -- `count` slots of `new`, at the index `to`, are those that `old` had at `from`.
-  abbrev pub Gains :
-      (old : List (Option A)) (old_head : ℕ) (new : List (Option A)) (head from to count : ℕ)
-      → Type 0
-  Gains old old_head new head from to count =
-      (i : ℕ) → to ≤ i → i < to + count → slot new head i ≡ slot old old_head (i - to + from)
-
-  -- No slot changes but `count` at each of two indices.
-  abbrev pub Keeps : (old new : List (Option A)) (head from to count : ℕ) → Type 0
-  Keeps old new head from to count =
-      (i : ℕ) → i < length old → IsOutside i from count → IsOutside i to count
-      → slot new head i ≡ slot old head i

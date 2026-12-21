@@ -25,29 +25,3 @@ checker-constants-impl-Checker-first_uncomputable-matches!head-then-requires kno
     grind usual
 
 pub checker-constants-impl-Checker-first_uncomputable-loop-kind-preserved :
-    goal.checker-constants-impl-Checker-first_uncomputable-loop-kind-preserved-goal
-checker-constants-impl-Checker-first_uncomputable-loop-kind-preserved known =
-    let kind-loop = known.loop-kind.invariant in
-    let kind-steps : known.loop-kind.kind-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step kind-loop kind-steps grind_qf
-
-pub checker-constants-impl-Checker-has_parameter-loop-parts-preserved :
-    goal.checker-constants-impl-Checker-has_parameter-loop-parts-preserved-goal
-checker-constants-impl-Checker-has_parameter-loop-parts-preserved known =
-    grind (usual, common_steps)
-
-pub checker-constants-impl-Checker-settle_constant-set_kind-requires :
-    goal.checker-constants-impl-Checker-settle_constant-set_kind-requires-goal
-checker-constants-impl-Checker-settle_constant-set_kind-requires known =
-    (grind, known.constant_of.ensures.value _)
-
-pub checker-constants-impl-Checker-uncomputed_parts-loop-call-preserved :
-    goal.checker-constants-impl-Checker-uncomputed_parts-loop-call-preserved-goal
-checker-constants-impl-Checker-uncomputed_parts-loop-call-preserved known =
-    let call-loop = known.loop-call.invariant in
-    let call-steps : known.loop-call.call-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step call-loop call-steps grind_qf

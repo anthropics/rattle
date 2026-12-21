@@ -18,23 +18,3 @@ verdict-owners-add_all = record {
         FindsMore now.table-initial.old (take version-index now.versions.now) now.table.old;
 }
 
-abbrev pub verdict-owners-check_called : goal.verdict-owners-check_called-given {0}
-verdict-owners-check_called = record {
-  loop-instance = λ now.
-      loops.Counted now.instance-iterator-initial now.instance-iterator
-        λ instance-index. Every (IsOwned now.shares.now) (take instance-index now.called.now);
-}
-
-abbrev pub verdict-owners-check_owned : goal.verdict-owners-check_owned-given {0}
-verdict-owners-check_owned = record {
-  loop-share = λ now.
-      loops.Counted now.share-iterator-initial now.share-iterator
-        λ share-index. Every (AreOwned now.shares.now) (take share-index now.shares.now);
-}
-
-abbrev pub verdict-owners-versions_in : goal.verdict-owners-versions_in-given {0}
-verdict-owners-versions_in = record {
-  loop-share = λ now.
-      loops.Counted now.share-iterator-initial now.share-iterator
-        λ share-index. Finds now.table (versions_of (take share-index now.shares.now));
-}

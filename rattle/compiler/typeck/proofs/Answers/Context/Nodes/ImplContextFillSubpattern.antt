@@ -18,22 +18,3 @@ context-nodes-impl-Context-fill_subpattern-fill-requires known = grind common_st
 
 pub context-nodes-impl-Context-fill_subpattern-invariant_of-self :
     goal.context-nodes-impl-Context-fill_subpattern-invariant_of-self-goal
-context-nodes-impl-Context-fill_subpattern-invariant_of-self known = record {
-  invariant =
-      let stored =
-        rw (sym known.fields_of-self.is) at
-          (stored_ids _ _ _ _ known.invariant_of-self.invariant.0) in
-      let changed =
-        known.fill.ensures.items (HasSubpattern known.args.self.old) known.requires.1
-          stored.0.subpatterns in
-      (grown_tree known.args.self.old _ _ _ _ grind_qf (grind only (stored, changed)),
-        known.invariant_of-self.invariant.1, known.invariant_of-self.invariant.2,
-        known.invariant_of-self.invariant.3, known.invariant_of-self.invariant.4);
-}
-
-pub context-nodes-impl-Context-fill_subpattern-returns :
-    goal.context-nodes-impl-Context-fill_subpattern-returns-goal
-unfolding size
-context-nodes-impl-Context-fill_subpattern-returns known = bridge.but known.args.self.new (
-    simp known.end-self
-      (grind (common_steps, known.fill.ensures.fits, known.fill.ensures.longer), refl))

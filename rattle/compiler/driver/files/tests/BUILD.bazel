@@ -15,19 +15,3 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "files_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":files_tests.tests",
-)
-
-rattle_test(
-    name = "files_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":files_tests",
-    proved = False,
-)

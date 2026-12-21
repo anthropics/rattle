@@ -34,39 +34,3 @@ fn numbers() {
     let ones: u64 = -1 as _;
     assert!(ones == u64::MAX);
 
-    let number_of = |level| level as u8;
-    assert!(number_of(Level::Low) == 3);
-}
-
-enum Empty {
-    Round(),
-    Curly {},
-}
-
-fn rarer_operands() {
-    assert!(Empty::Round() as u8 == 0 && Empty::Curly {} as u8 == 1);
-
-    let pair = [1u16, 2];
-    let first = &pair as *const u16;
-    let (same, whole): (*const u16, *const [u16; 2]) = (&pair as *const _, &pair as *const _);
-    assert!(same == first && whole as usize == first as usize);
-}
-
-fn functions() {
-    let (named, written) = (double as _, (|number: u64| number + 1) as _);
-    let both: [fn(u64) -> u64; 2] = [named, written];
-    assert!(both[0](4) == 8 && both[1](4) == 5);
-}
-
-fn main() {
-    numbers();
-    rarer_operands();
-    functions();
-
-    let bytes = [1u8, 2];
-    let (boxed, lent, all) = (Box::new(3u8) as _, &bytes[1] as _, &bytes as _);
-    let (boxed, lent, all): (Box<dyn Gauge>, &dyn Gauge, &[u8]) = (boxed, lent, all);
-    assert!(boxed.read() == 3 && lent.read() == 2 && all.len() == 2);
-
-    let _undecided = &bytes[0] as &_;
-}

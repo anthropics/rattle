@@ -28,32 +28,3 @@ function-impl-Coroutine-planned = record {
           fields :
               AreFields (stored now.args.function.tables) now.args.function.parameter_count
                 now.fields;
-        };
-  loop-node = λ now. loops.Counted now.node-iterator-initial now.node-iterator λ node-index.
-      record {
-        count : now.args.function.parameter_count ≤ length now.fields;
-        fields :
-            AreFields (stored now.args.function.tables) now.args.function.parameter_count
-              now.fields;
-        awaits : now.awaits ≡ awaits_in (take node-index now.node-iterator-initial);
-        room :
-            HaveRoom (stored now.args.function.tables) (map (λ it. it.1) now.args.shared) now.fields
-              now.awaits;
-        slots : ShowsRoom now.slots now.fields (map (λ it. it.1) now.args.shared);
-      };
-  loop-variable = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator λ variable-index.
-        let shared = map (λ it. it.1) now.args.shared in
-        record {
-          count : now.args.function.parameter_count ≤ length now.fields;
-          fields :
-              AreFields (stored now.args.function.tables) now.args.function.parameter_count
-                now.fields;
-          earlier :
-              (before : _) × (now.awaits ≡ before ++ [ (now.it, now.on_cancel) ])
-              × HaveRoom (stored now.args.function.tables) shared now.fields before;
-          room : IsTrue (
-              all (has_room now.fields shared) (take variable-index now.variable-iterator-initial));
-          slots : ShowsRoom now.slots now.fields shared;
-        };
-}

@@ -21,26 +21,3 @@ substituted t i = λ _. t
 substituted f i = λ _. t
 
 data S : Type 0 where
-  pt : (B → B) → S
-  l : (i : 𝕀) → S [ i = 0 ↦ pt (λ _. [ i = 0 ↦ t ]) ]
-
-abbrev in_a_case : S → B → B
-in_a_case (pt k) = k
-in_a_case (l i) = λ _. f
-
-abbrev by_a_tuple : S → B × B → B → B
-by_a_tuple (pt k) (a, b) = k
-by_a_tuple (l i) (a, b) = λ _. a
-
-abbrev waits : S → B → B
-waits = let F : B → B = _ in λ s. elim s [ pt k ↦ k | l i ↦ F ]
-
-abbrev waits_past_a_proof : (i : 𝕀) → B
-waits_past_a_proof i =
-    let M : Type 0 = _ in let g : B → [ i = 0 ∨ i = 1 ] → [ i = 0 ↦ M | i = 1 ↦ M ] = elim [ t ↦ t | f ↦ f ] in t
-
-abbrev G : B → B → (φ : 𝔽) → ([ φ ] → B) → B
-G a b φ h = elim a [ t ↦ b | f ↦ f ]
-
-abbrev guessed : (φ ψ : 𝔽) (x y : B) → B
-guessed φ ψ x y = let e : Id B (G _ _ φ ([ φ ↦ t ])) (G x y ψ ([ ψ ↦ t ])) = refl in t

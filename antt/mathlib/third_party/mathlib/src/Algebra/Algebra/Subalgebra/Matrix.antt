@@ -32,36 +32,3 @@ from mathlib.LinearAlgebra.Matrix.Defs use Matrix
 from mathlib.Prelude.Base use Coded, refl, Π_coded, ◌∈ᵖ◌, ◌≡◌, ⟦◌⟧
 mod Matrix where
   pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal-mem-matrix_iff
-  unfoldable pub from mathlib.Data.Matrix.Basic.Matrix use diagonal_ring_hom, scalar
-pub mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
-      algebra_map-mem, of_defaults, zero-mem
-mod Subsemiring where
-  pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use to_add_submonoid
-  unfoldable pub from mathlib.Data.Matrix.Basic.Subsemiring use matrix
-
-pub mod Subalgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ {n : Type μ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄
-      ⦃dn : DecidableEq n⦄ (S : Subalgebra R A) where
-    -- A version of `Set.matrix` for `Subalgebra`s.
-    -- Given a `Subalgebra` `S`, `matrix S` is the `Subalgebra` of square matrices `m`
-    -- all of whose entries `m i j` belong to `S`.
-    unfoldable pub matrix : Subalgebra R (Matrix n n A)
-    unfolding AddSubmonoid.matrix DFunLike.coe Function.const Matrix.diagonal_ring_hom Matrix.scalar
-        Pi.const_ring_hom SetLike.coe Subsemiring.matrix ◌∈ᵖ◌
-    matrix =
-        of_defaults (Subsemiring.matrix {n = n} S.to_subsemiring).to_subsemigroup
-          (Subsemiring.matrix {n = n} S.to_subsemiring).add_mem''
-          λ x.
-            (Matrix.diagonal-mem-matrix_iff {S = ⟦ S ⟧} (zero-mem S)
-                {d = ⟦ Pi.const_ring_hom n A ⟧ (⟦ algebra_map R A ⟧ x)}).1
-              λ _. algebra_map-mem S x
-
-    pub coe-matrix :
-        ⟦ matrix ⟧ ≡ (AddSubmonoid.matrix (Subsemiring.to_add_submonoid S.to_subsemiring)).carrier
-    unfolding AddSubmonoid.matrix SetLike.coe matrix Subsemiring.matrix
-    coe-matrix = refl
-
--- ── rulesets
-pub ruleset simps = (Subalgebra.coe-matrix)

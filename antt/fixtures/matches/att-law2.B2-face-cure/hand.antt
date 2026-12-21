@@ -8,13 +8,3 @@ mod _ (p : (n : ℕ) → Path ℕ n n) where
     [ base ↦ λ y' n' e'. (elim e' as (λ y₁ y₂ y₃ x'. (q₁ : Id ℕ y₁ n') (q₂ : Id (Fc n') (J ℕ y₁ (λ k _. Fc k) y₂ n' q₁) (hh p (pd n') base)) (q₃ : Id (Fc n') (C3 y₁ y₂ y₃ n' (hh p (pd n') base) q₁ q₂) y') → ℕ)
       [ c f m ↦ λ q₁ q₂ q₃. J ℕ (suc f) (λ n'' q'. (m₁ : ℕ) (q₂' : Id ℕ (J ℕ (suc f) (λ k _. Fc k) m₁ n'' q') (hh p (pd n'') base)) (q₃' : Id ℕ (C3 (suc f) m₁ m₁ n'' (hh p (pd n'') base) q' q₂') y') → ℕ)
           (λ m₁ q₂' q₃'. J' ℕ (hh p f base) (λ m' q'. (q₃'' : Id ℕ (C3 (suc f) m' m' (suc f) (hh p f base) refl q') y') → ℕ)
-             (λ q₃''. J ℕ (hh p f base) (λ y'' _. ℕ) f y' q₃'') m₁ q₂' q₃')
-          n' q₁ m q₂ q₃ ]) refl refl refl
-    | loop i ↦ λ y' n' e'. (elim e' as (λ y₁ y₂ y₃ x'. (q₁ : Id ℕ y₁ n') (q₂ : Id (Fc n') (J ℕ y₁ (λ k _. Fc k) y₂ n' q₁) (hh p (pd n') (loop i))) (q₃ : Id (Fc n') (C3 y₁ y₂ y₃ n' (hh p (pd n') (loop i)) q₁ q₂) y') → ℕ)
-      [ c f m ↦ λ q₁ q₂ q₃. J ℕ (suc f) (λ n'' q'. (m₁ : ℕ) (q₂' : Id ℕ (J ℕ (suc f) (λ k _. Fc k) m₁ n'' q') (hh p (pd n'') (loop i))) (q₃' : Id ℕ (C3 (suc f) m₁ m₁ n'' (hh p (pd n'') (loop i)) q' q₂') y') → ℕ)
-          (λ m₁ q₂' q₃'. J' ℕ (hh p f (loop i)) (λ m' q'. (q₃'' : Id ℕ (C3 (suc f) m' m' (suc f) (hh p f (loop i)) refl q') y') → ℕ)
-             (λ q₃''. J ℕ (hh p f (loop i)) (λ y'' _. ℕ) f y' q₃'') m₁ q₂' q₃')
-          n' q₁ m q₂ q₃ ]) refl refl refl ]) y n e
-  -- the clauses, stated of the hand-written term
-  abbrev cl-b : (f : ℕ) → Id ℕ (t·hand base f (suc f) (c f f)) f
-  cl-b f = refl

@@ -34,38 +34,3 @@ impl Store for Bytes {
 
 /// Its lifetime has two parts.
 struct Lent<'a, T>(&'a T);
-
-impl<T> Deref for Lent<'_, T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        self.0
-    }
-}
-
-fn read_each<S: Store>(store: &S, cell: &RefCell<u8>, lock: &Mutex<u8>) -> [u8; 5] {
-    let local = 3;
-    [
-        store.read(Box::new(1)),
-        store.read(Rc::new(2)),
-        store.read(Lent(&local)),
-        store.read(cell.borrow()),
-        store.read(lock.lock().unwrap()),
-    ]
-}
-
-fn pass_on<S: Store, P: DerefMut<Target = u8>, R: RangeBounds<usize>>(
-    store: &mut S,
-    to: P,
-    range: R,
-) -> usize {
-    store.write(to);
-    store.cut(range) + store.cut(..1)
-}
-
-fn main() {
-    let (cell, lock) = (RefCell::new(0), Mutex::new(5));
-    let mut bytes = Bytes(vec![1, 2, 3, 4]);
-    println!("{}", pass_on(&mut bytes, cell.borrow_mut(), 1..=2));
-    println!("{:?}", read_each(&bytes, &cell, &lock));
-}

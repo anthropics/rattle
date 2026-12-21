@@ -10,14 +10,3 @@ long:
 long and deep:
   `app::f` gets no specializing or inlining (the MIR optimizer: it has too many statements for how deeply they nest)
 many arguments:
-  `app::f` is left to the baseline generator (lowering: it takes or passes too many words in a call)
-  `app::last` is left to the baseline generator (lowering: it takes or passes too many words in a call)
-outgrown:
-  `app::f` grew too much, and is optimized again with less (lowering: it takes or passes too many words in a call)
-  `app::f` is left to the baseline generator (lowering: it takes or passes too many words in a call)
-  `app::last` is left to the baseline generator (lowering: it takes or passes too many words in a call)
-forced:
-forced cycle:
-  `app::down` stays a call in `app::f` (the MIR optimizer: it recurses, or is too large for this call)
-outgrown: true
-crowded: true

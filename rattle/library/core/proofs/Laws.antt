@@ -31,35 +31,3 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
       → (U : Name) → HasHead contracts.simd-Simd-head U
       → CopyLaws U
   each_vector_copies it (item c _ a) e =
-      subst (λ id. CopyLaws (item c id a)) e.2 (simd_copies it c a e.1)
-  each_vector_copies _ (elastic _ _ _) e = absurd (cc only e.0)
-  each_vector_copies _ _ e = absurd e
-
-  pub simd-impl-Copy-for-Simd-T-N-by_hand : goals.simd-impl-Copy-for-Simd-T-N
-  simd-impl-Copy-for-Simd-T-N-by_hand _ _ _ has U is_it _ = each_vector_copies has.0 U is_it.lower
-
-  -- ---- Trait objects
-
-  each_table_copies : {id : ℕ} → Defines id table_type → (U : Name) → IsTable id U → CopyLaws U
-  each_table_copies it (item _ _ (args (fixed U) K)) e =
-      subst CopyLaws (λ i. item (e.0 i) (e.1 i) (args (fixed U) K)) (table_copies it U K)
-  each_table_copies _ _ e = absurd e
-
-  each_ref_copies :
-      {id : ℕ} → Defines id (pointer_type by_ref) → (U : Name) → IsPointer id U → CopyLaws U
-  each_ref_copies {id} it
-        (item _ _ (
-          args
-            (datum (a_witness d)) (args (region κ) (args K nothing))))
-        e =
-      subst CopyLaws (λ i. item (e.0 i) (e.1 i) (dyn_parts (DynPointer d id κ K)))
-        (ref_dyn_copies {id = id} (record { defines = it; laws = ref_laws }) d κ K)
-  each_ref_copies _ _ e = absurd e
-
-  pub object-impl-Copy-for-Table-T-D-by_hand : goals.object-impl-Copy-for-Table-T-D
-  object-impl-Copy-for-Table-T-D-by_hand _ _ _ has U is_it _ =
-      each_table_copies {id = contracts.object-Table-head.id} has.0 U is_it.lower
-
-  pub object-impl-Copy-for-RefDyn-D-by_hand : goals.object-impl-Copy-for-RefDyn-D
-  object-impl-Copy-for-RefDyn-D-by_hand _ _ _ has U is_it _ =
-      each_ref_copies {id = contracts.object-RefDyn-head.id} has.0 U is_it.lower

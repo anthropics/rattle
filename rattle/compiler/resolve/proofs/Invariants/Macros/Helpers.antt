@@ -17,22 +17,3 @@ macros-helpers-check = record {
 }
 
 abbrev pub macros-helpers-check_all : macros-helpers-check_all-given {0}
-macros-helpers-check_all = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub macros-helpers-check_fields : macros-helpers-check_fields-given {0}
-macros-helpers-check_fields = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub macros-helpers-declare : macros-helpers-declare-given {0}
-macros-helpers-declare = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

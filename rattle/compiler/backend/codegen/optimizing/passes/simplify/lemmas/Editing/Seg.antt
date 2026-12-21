@@ -35,39 +35,3 @@ seg-one f a near = let e : 1 ≡ suc 0 = omega in rw (e, seg-cons f a 0 near) re
 pub seg_two : (f : Func) (first pre mid post : ℕ)
     → first + pre + 1 + mid + 1 + post ≤ length f.insts
     → seg f first (pre + (1 + (mid + (1 + post))))
-      ≡ seg f first pre
-        ++ (line_of f (row_at f (first + pre))
-            ∷ (seg f (first + pre + 1) mid
-                ++ (line_of f (row_at f (first + pre + 1 + mid))
-                    ∷ seg f (first + pre + 1 + mid + 1) post)))
-seg_two f first pre mid post fits =
-    let s₁ = seg_split f first pre (1 + (mid + (1 + post))) omega in
-    let s₂ = seg_split f (first + pre) 1 (mid + (1 + post)) omega in
-    let s₃ = seg_split f (first + pre + 1) mid (1 + post) omega in
-    let s₄ = seg_split f (first + pre + 1 + mid) 1 post omega in
-    rw (s₁, s₂, seg-one f (first + pre) omega, s₃, s₄, seg-one f (first + pre + 1 + mid) omega) refl
-
--- where two functions have the same lines, a run is the same
-pub seg_moved : (f g : Func) (a n : ℕ)
-    → a + n ≤ length f.insts
-    → a + n ≤ length g.insts
-    → ((i : ℕ) → a ≤ i → i < a + n → line_of g (row_at g i) ≡ line_of f (row_at f i))
-    → seg g a n ≡ seg f a n
-seg_moved f g a zero h h₂ same = refl
-seg_moved f g a (suc n) h h₂ same =
-    rw (seg-cons g a n omega, seg-cons f a n omega, same a omega omega,
-        seg_moved f g (a + 1) n omega omega λ i l m. same i omega omega)
-      refl
-
-pub seg-All : (P : Line → Type 0) (f : Func) (a n : ℕ)
-    → a + n ≤ length f.insts
-    → ((i : ℕ) → a ≤ i → i < a + n → P (line_of f (row_at f i)))
-    → All P (seg f a n)
-seg-All P f a zero h each = tt
-seg-All P f a (suc n) h each =
-    rw (seg-cons f a n omega)
-      (each a omega omega, seg-All P f (a + 1) n omega λ i l m. each i omega omega)
-
-pub seg-length : (f : Func) (a n : ℕ) → a + n ≤ length f.insts → length (seg f a n) ≡ n
-seg-length f a zero h = refl
-seg-length f a (suc n) h = rw (seg-cons f a n omega) (ap suc (seg-length f (a + 1) n omega))

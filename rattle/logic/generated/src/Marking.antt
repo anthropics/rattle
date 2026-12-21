@@ -22,26 +22,3 @@ from std.Option use some
 abbrev pub FutureAsks : Type 0
 FutureAsks = List (Marker × List Turn)
 
-abbrev pub in_parameters : FutureAsks → List (Marker × List Turn)
-in_parameters [] = []
-in_parameters (it ∷ rest) = (it.0, unfixing ∷ to_left ∷ it.1) ∷ in_parameters rest
-
-abbrev pub rule_of_future : FutureAsks → Rule
-rule_of_future asks = record {
-  for_send = some (in_parameters asks);
-  for_sync = some (in_parameters asks);
-}
-
--- Its states say that what they hold is `Send` if it is. So it relies on its own rule.
-abbrev pub future_relies_on : (id : ℕ) → FutureAsks → Rules
-future_relies_on id asks = [
-  (1, mut_rule),
-  (array_id, data_rule),
-  (mut_slice_id, like_part [ to_right, to_right, unfixing ]),
-  (pin_mut_id, like_part [ to_right, unmarking ]),
-  (id, rule_of_future asks),
-]
-
-abbrev pub future_type_rule : (id : ℕ) → FutureAsks → (Declarations → Name → Definition) → TypeRule
-future_type_rule id asks definition =
-    type_rule id definition (rule_of_future asks) (future_relies_on id asks)

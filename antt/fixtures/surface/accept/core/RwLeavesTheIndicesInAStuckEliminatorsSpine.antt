@@ -34,38 +34,3 @@ open-call A n k e x v h = rw (e, vlen) h
 
 by-simp : (A : Type 0) (n k : ℕ) (e : n ≡ k) (x : A) (v : Vec A n) (h : suc (vlen v) ≡ suc k) → vlen (cons x v) ≡ suc n
 by-simp A n k e x v h = simp e h
-
-by-simp-call : (A : Type 0) (n k : ℕ) (e : n ≡ k) (x : A) (v : Vec A n) (h : suc (vlen v) ≡ suc k) → suc (vlen v) ≡ suc n
-by-simp-call A n k e x v h = simp e h
-
-data D (n : ℕ) : Type 0 where
-  c0 : D n
-  cs : D n → D n
-
-abbrev dl : {n : ℕ} → D n → ℕ
-dl c0 = zero
-dl (cs d) = suc (dl d)
-
-open-param : (n k : ℕ) (e : n ≡ k) (d : D n) (h : suc (dl d) ≡ suc k) → suc (dl d) ≡ suc n
-open-param n k e d h = rw (e, dl) h
-
-data Grid : ℕ → ℕ → Type 0 where
-  dot : Grid zero zero
-  wider : {m n : ℕ} → Grid m n → Grid (suc m) n
-
-abbrev width : {m n : ℕ} → Grid m n → ℕ → ℕ
-width dot a = a
-width (wider g) a = suc (width g a)
-
-two-indices : (m n k a : ℕ) (e : n ≡ k) (g : Grid m n) (h : suc (width g a) ≡ k) → width (wider g) a ≡ n
-two-indices m n k a e g h = rw e h
-
-own-argument : (m n a b : ℕ) (e : a ≡ b) (g : Grid m n) → width (wider g) a ≡ suc (width g b)
-own-argument m n a b e g = rw e
-
-abbrev from : {n : ℕ} → ℕ → Vec ℕ n → ℕ
-from a nil = a
-from a (cons x xs) = suc (from a xs)
-
-earlier-argument : (n a b x : ℕ) (e : a ≡ b) (v : Vec ℕ n) → from a (cons x v) ≡ suc (from b v)
-earlier-argument n a b x e v = rw e

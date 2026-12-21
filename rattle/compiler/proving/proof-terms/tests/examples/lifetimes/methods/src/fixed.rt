@@ -26,30 +26,3 @@ fn in_a_late_drop<'a, S: Source<'a> + Drop>(source: S) -> bool {
     let local = 1u8;
     let wanted = &local;
     is_next = move || *source.next() == *wanted;
-    is_next()
-}
-
-pub trait Peek {
-    fn peek(&self) -> u8;
-}
-
-#[derive(Clone, Copy)]
-pub struct Peeking<S>(S);
-
-/// Only the bound has this lifetime.
-impl<'a, S: Source<'a>> Peek for Peeking<S> {
-    fn peek(&self) -> u8 {
-        *self.0.next()
-    }
-}
-
-impl<'a> Source<'a> for &'a u8 {
-    fn next(&self) -> &'a u8 {
-        *self
-    }
-}
-
-fn in_an_impl<'a, S: Source<'a>>(given: &Peeking<S>) -> (u8, u8) {
-    let local = 1u8;
-    (given.peek(), Peeking(&local).peek())
-}

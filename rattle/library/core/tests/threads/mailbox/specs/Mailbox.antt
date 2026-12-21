@@ -22,27 +22,3 @@ from std.List use []
 from std.Option use none
 
 abbrev pub payload : Pointer → Formula
-payload data_at = fpoints (int_type u8) whole data_at (int u8 (pos 42))
-
-abbrev pub receipt : ℕ → Formula
-receipt name = fvariable name whole nil
-
--- A flag that is set has the data, until the receiver leaves its receipt instead.
-abbrev pub in_transit : Pointer → (name n : ℕ) → Formula
-in_transit _ _ zero = ftrue
-in_transit data_at name (suc _) = feither (payload data_at) (receipt name)
-
-abbrev pub mailbox : Pointer → (name : ℕ) → AtomicInvariant {𝓁}
-mailbox data_at name = record { each = in_transit data_at name; latest = none }
-
-mod _ ⦃D : Declarations⦄ (flag data_at : Pointer) (name : ℕ) where
-  abbrev pub is_mailbox : Formula
-  is_mailbox =
-      let AtomicU32 = core_types.sync-atomic-plain-Atomic-name (Scalar (Ty.int u32)) in
-      fgiven (IsPlace (concrete_of AtomicU32) flag) (shared_under (mailbox data_at name) [] flag)
-
-  abbrev pub may_send : Formula
-  may_send = is_mailbox ⋆ fatom (has_room (int_type u8) data_at)
-
-  abbrev pub may_receive : Formula
-  may_receive = is_mailbox ⋆ receipt name

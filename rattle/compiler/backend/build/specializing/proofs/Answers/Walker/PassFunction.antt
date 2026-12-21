@@ -18,22 +18,3 @@ walker-pass_function-returns known = elim known.match-function.branch [
       let ended : way.borrow-pass.new.session.new ≡ way.borrow-pass.new.session.old =
         way.drop-written.lower in
       let last : known.args.session.new ≡ way.borrow-pass.new.session.old =
-        sym (rw way.in-Ok.is at known.function.ensures.same_reference)
-        ∙ sym same_reference
-        ∙ ended in
-      rw last (record {
-        lends = rw same_lender advances.lends;
-        at = λ program working lent _.
-            let had = rw same_lender at lent in
-            (way.pass.ensures.keeps program (
-              after_advance known.args.session.old _ known.args.worker.old program advances working
-                had)).0;
-      })
-  | inr way ↦
-      let ended : way.in-Err.field-0.session.new ≡ way.in-Err.field-0.session.old =
-        way.drop-_idle.lower in
-      let last : known.args.session.new ≡ way.in-Err.field-0.session.old =
-        sym (rw way.in-Err.is at known.function.ensures.same_reference) ∙ ended in
-      rw (last, way.end-worker)
-        (adds_nothing _ _ _ _ (rw way.in-Err.is at known.function.ensures.advances))
-]

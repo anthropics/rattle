@@ -19,23 +19,3 @@ fn send(slot: &Mutex<u8, Leveled>, changed: &Condvar, value: u8)
 fn receive(slot: &Mutex<u8, Leveled>, changed: &Condvar) -> u8
     ensures { ¬ (result ≡ 0) }
     panics_only_if { ⊥ }
-{
-    loop {
-        let guard = slot.lock();
-        let value = *guard;
-        let listener = changed.listen();
-        guard.unlock();
-
-        if value != 0 {
-            return value;
-        }
-        listener.wait();
-    }
-}
-
-fn main() -> u8 {
-    let shared = Arc::new((Mutex::with_level(0u8), Condvar::new()));
-    let theirs = shared.clone();
-    thread::spawn_detached(move || send(&theirs.0, &theirs.1, 7));
-    receive(&shared.0, &shared.1)
-}

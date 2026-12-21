@@ -15,19 +15,3 @@ data S¹ : Type 0 where
   loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
 
 data Eq : ℕ → ℕ → Type 0 where
-  rfl : (k : ℕ) → Eq k k
-
-abbrev Pick : ℕ → Type 0
-Pick zero = ℕ
-Pick (suc k) = Bool
-
-abbrev E : S¹ → Type 0
-E s = ℕ
-
-abbrev ape : (n : ℕ) → (s : S¹) → (Pick n → E s → ℕ) → Pick n → E s → ℕ
-ape n s f t a = f t a
-
-abbrev e1 : (n : ℕ) → Eq zero n → (s : S¹) → ℕ → Pick n → E s → ℕ
-e1 n (rfl _) base m t a = a
-e1 n (rfl _) (loop j) zero t a = a
-e1 n (rfl _) (loop j) (suc m) t a = ape n (loop j) (e1 n (rfl _) (loop j) m) t a

@@ -17,22 +17,3 @@ def Insn.XsaveComponent.fits (c : CpuModel) (k : XsaveComponent) : Bool :=
 
 /-- In the standard layout, component `i` ends before `j` starts. -/
 def CpuModel.savedBefore (c : CpuModel) (i j : Nat) : Bool :=
-  XsaveFormat.standard.offset c i + c.componentSize i ≤ᵇ XsaveFormat.standard.offset c j
-
-/-- The standard places follow the header and do not overlap. -/
-def CpuModel.savedApart (c : CpuModel) (numbers : List Nat) : Bool :=
-  numbers.all fun i => headerEnd ≤ᵇ XsaveFormat.standard.offset c i &&
-    numbers.all fun j => i == j || c.savedBefore i j || c.savedBefore j i
-
-/-- Every component fits, the user components lie apart (the others have no standard place), and
-no component or layout reaches 64 KiB. -/
-def CpuModel.saveAreaFits (c : CpuModel) : Bool :=
-  let user := c.userComponents
-  let every := user ||| c.supervisorComponents
-  (XsaveComponent.among every).all (XsaveComponent.fits c) &&
-    c.savedApart (XsaveFormat.extended user 63) &&
-    max (XsaveFormat.standard.extent c user)
-      ((XsaveFormat.compacted every).extent c every) <ᵇ 2 ^ 16 &&
-    (List.range' 2 61).all fun i => c.componentSize i <ᵇ 2 ^ 16
-
-end X86

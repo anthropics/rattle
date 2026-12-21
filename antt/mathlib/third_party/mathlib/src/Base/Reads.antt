@@ -22,26 +22,3 @@ pub mod Unit where
   instance abbrev pub reads : Reads (Unit {0})
   reads = record { code = ⊤ᵖ }
 
-pub from Unit use reads as Unit-reads
-
-instance abbrev pub ⊥_reads : Reads ⊥
-⊥_reads = record { code = ⊥ᵖ }
-
-instance abbrev pub ≡_reads {ℓ} : {A : Type ℓ} {a b : A} → Reads (a ≡ b)
-≡_reads {a} {b} = record { code = a ≡ᵖ b }
-
-instance abbrev pub ×_reads {ℓ κ} :
-    {P : Type ℓ} {Q : Type κ} ⦃a : Reads P⦄ ⦃b : Reads Q⦄ → Reads (P × Q)
-×_reads ⦃a⦄ ⦃b⦄ = record { code = a.code ∧ᵖ b.code }
-
-instance abbrev pub ∨_reads {ℓ κ} :
-    {P : Type ℓ} {Q : Type κ} ⦃a : Reads P⦄ ⦃b : Reads Q⦄ → Reads (P ∨₁ Q)
-∨_reads ⦃a⦄ ⦃b⦄ = record { code = a.code ∨ᵖ b.code }
-
-instance abbrev pub Π_reads {ℓ κ} :
-    {α : Type ℓ} {P : α → Type κ} ⦃a : (x : α) → Reads (P x)⦄ → Reads ((x : α) → P x)
-Π_reads ⦃a⦄ = record { code = ∀ᵖ λ x. (a x).code }
-
-instance abbrev pub ∃_reads {ℓ κ} :
-    {α : Type ℓ} {P : α → Type κ} ⦃a : (x : α) → Reads (P x)⦄ → Reads ∥ ((x : α) × P x) ∥₁
-∃_reads ⦃a⦄ = record { code = ∃ᵖ λ x. (a x).code }

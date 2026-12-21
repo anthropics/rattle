@@ -19,23 +19,3 @@ fn fill(queue: &Queue) {
         queue.add(move |key: u64| mix(number ^ key));
         queue.add(move |key: u64| *boxed * key);
         queue.add(|key: u64| key + 1);
-        round += 1;
-    }
-}
-
-fn start(queue: &Arc<Queue>) -> thread::JoinHandle<u64> {
-    let own = queue.clone();
-    thread::spawn(move || own.work(KEY))
-}
-
-fn main() -> u8 {
-    let queue = Arc::new(Queue::new());
-    fill(&queue);
-    let (first, second, third) = (start(&queue), start(&queue), start(&queue));
-    let count = queue.work(KEY) + first.join() + second.join() + third.join();
-
-    let mut output = Output::new();
-    output.line(b'n', count);
-    output.line(b't', queue.total());
-    if output.finish() { 0 } else { 1 }
-}

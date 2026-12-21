@@ -14,18 +14,3 @@ from std.Logic use inl, inr
 
 pub operator-impl-crate-pack-Pack-a-for-Mode-write-returns :
     goal.operator-impl-crate-pack-Pack-a-for-Mode-write-returns-goal
-unfolding Grammar.mode Shapes.mode
-operator-impl-crate-pack-Pack-a-for-Mode-write-returns known = record {
-  value = elim known.match-self!.branch [
-    | inl way ↦ search writing depth 12
-    | inr (inl way) ↦ search writing depth 12
-    | inr (inr (inl way)) ↦ search writing depth 12
-    | inr (inr (inr way)) ↦ search writing depth 12
-  ];
-  shape = elim known.match-self!.branch [
-    | inl way ↦ search spelling depth 12
-    | inr (inl way) ↦ search spelling depth 12
-    | inr (inr (inl way)) ↦ search spelling depth 12
-    | inr (inr (inr way)) ↦ search spelling depth 12
-  ];
-}

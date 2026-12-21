@@ -23,28 +23,3 @@ solver-cause-impl-Solver-a-cause = record {
 abbrev pub solver-cause-impl-Solver-a-failed_field :
     goal.solver-cause-impl-Solver-a-failed_field-given {0}
 solver-cause-impl-Solver-a-failed_field = record {
-  loop-variant = λ now.
-      loops.Ranged now.variant-initial
-        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
-        λ variant-at. Keeps now.self.now.items.now now.inference-initial.old now.inference.old;
-  loop-field = λ now.
-      loops.Ranged now.field-initial (λ at. now.field-initial ≤ now.field-end → at ≤ now.field-end)
-        now.field
-        λ field-at. Keeps now.self.now.items.now now.inference-initial.old now.inference.old;
-}
-
-abbrev pub solver-cause-impl-Solver-a-first_failed :
-    goal.solver-cause-impl-Solver-a-first_failed-given {0}
-solver-cause-impl-Solver-a-first_failed = record {
-  loop-goal = λ now.
-      loops.Counted now.goal-iterator-initial now.goal-iterator
-        λ goal-index. Keeps now.self.now.items.now now.inference-initial.old now.inference.old;
-}
-
-abbrev pub solver-cause-impl-Solver-a-near_miss :
-    goal.solver-cause-impl-Solver-a-near_miss-given {0}
-solver-cause-impl-Solver-a-near_miss = record {
-  loop-arguments = λ now.
-      Keeps now.self.now.items.now now.inference-initial.old now.inference.old
-      × HasAll now.inference.old.table now.arguments;
-}

@@ -32,37 +32,3 @@ fn read(gauge: &dyn Gauge) -> u8
     requires { CallsNeverPanic gauge.now }
     total_if { CallsEnd this-call gauge.now }
     panics_only_if { ⊥ }
-{
-    gauge.read()
-}
-
-#[never_panics]
-fn reset(gauge: &mut dyn Gauge)
-    requires { CallsNeverPanic gauge.old }
-{
-    gauge.reset()
-}
-
-#[total]
-fn install() -> Panel
-    ensures { DropEnds this-call result.gauge }
-{
-    Panel { gauge: Box::new(Dial(3)) }
-}
-
-#[total]
-fn remove(panel: Panel)
-    requires { DropEnds this-call panel.gauge }
-{
-    let Panel { gauge: _gauge } = panel;
-}
-
-#[total]
-fn main() -> u8
-    ensures { result ≡ 3 }
-{
-    let dial = Dial(1);
-    read(&dial);
-    remove(install());
-    3
-}

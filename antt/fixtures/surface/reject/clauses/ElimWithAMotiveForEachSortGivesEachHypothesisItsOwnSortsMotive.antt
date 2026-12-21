@@ -15,19 +15,3 @@ mutual
   data Tree : Type 0 where
     leaf : ℕ → Tree
     node : Forest → Tree
-
-  data Forest : Type 0 where
-    nil : Forest
-    cons : Tree → Forest → Forest
-
-mutual
-  data AllT : Tree → Type 0 where
-    al : (n : ℕ) → AllT (leaf n)
-    an : (f : Forest) → AllF f → AllT (node f)
-
-  data AllF : Forest → Type 0 where
-    fn : AllF nil
-    fc : (t : Tree) (f : Forest) → AllT t → AllF f → AllF (cons t f)
-
-a : (t : Tree) → AllT t
-a t = elim t as (λ x. AllT x) (λ y. AllF y) [ leaf n ↦ al n | node (f → h) ↦ an f h | nil ↦ fn | cons (u → h) (f → k) ↦ fc u f k h ]

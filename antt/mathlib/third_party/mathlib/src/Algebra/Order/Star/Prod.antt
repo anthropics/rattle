@@ -24,29 +24,3 @@ mod AddSubmonoid where
   pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use closure-prod, mem-prod
 pub mod Prod where
   pub from mathlib.Order.Basic.Prod use mk-le-mk
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-range
-  pub from mathlib.Data.Set.Prod.Set use prod-range-range-eq
-
-pub mod Prod where
-  instance pub star_ordered_ring {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃sα : NonUnitalSemiring α⦄
-      ⦃sβ : NonUnitalSemiring β⦄ ⦃oα : PartialOrder α⦄ ⦃oβ : PartialOrder β⦄ ⦃rα : StarRing α⦄
-      ⦃rβ : StarRing β⦄ ⦃sorα : StarOrderedRing α⦄ ⦃sorβ : StarOrderedRing β⦄
-      → StarOrderedRing (α × β)
-  star_ordered_ring {α} {β} =
-      let this =
-        ap AddSubmonoid.closure
-          (sym (Set.prod-range-range-eq {m₁ = λ (s : α). star s * s} {m₂ = λ (s : β). star s * s}))
-        ∙ AddSubmonoid.closure-prod (Set.mem-range.1 (∣ (𝟘, mul-zero _) ∣₁))
-            (Set.mem-range.1 (∣ (𝟘, mul-zero _) ∣₁)) in
-      StarOrderedRing.intro λ (xa, xb) (ya, yb).
-        (λ h. obtain ((StarOrderedRing.le_iff xa ya).0 (mk-le-mk.0 h).0) λ p (hp, e).
-            obtain ((StarOrderedRing.le_iff xb yb).0 (mk-le-mk.0 h).1)
-              λ q (hq, e'). ∣ ((p, q), (rw this (AddSubmonoid.mem-prod.1 (hp, hq)), rw (e, e'))) ∣₁,
-          λ h. obtain h λ (p, q) (hm, e).
-            let m = AddSubmonoid.mem-prod.0 (rw this at hm) in
-            mk-le-mk.1 ((StarOrderedRing.le_iff xa ya).1 (∣ (p, (m.0, ap (λ z. z.0) e)) ∣₁),
-              (StarOrderedRing.le_iff xb yb).1 (∣ (q, (m.1, ap (λ z. z.1) e)) ∣₁)))
-
-pub from Prod use star_ordered_ring as Prod-star_ordered_ring

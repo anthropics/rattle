@@ -20,24 +20,3 @@ record Wrap : Type 0 where
 
 t : (F : One → Type 0) (h : ℕ → One) (a b : ℕ) → F (h a) → F (h b)
 t = λ F h a b u. u
-
-wrapped : (F : Wrap → Type 0) (h : ℕ → Wrap) (a b : ℕ) → F (h a) → F (h b)
-wrapped = λ F h a b u. u
-
-deeper : (F : (ℕ → One × Wrap) → Type 0) (h : ℕ → ℕ → One × Wrap) (a b : ℕ) → F (h a) → F (h b)
-deeper = λ F h a b u. u
-
-double : ℕ → ℕ
-double = λ n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. suc (suc ih)) n
-
-pow2 : ℕ → ℕ
-pow2 = λ n. elim ℕ {0} (λ _. ℕ) (suc zero) (λ k ih. double ih) n
-
-eight : ℕ
-eight = suc (suc (suc (suc (suc (suc (suc (suc zero)))))))
-
-twentyFour : ℕ
-twentyFour = double (suc (suc (suc (suc eight))))
-
-unread : (F : Wrap → Type 0) (h : ℕ → Wrap) → F (h (pow2 twentyFour)) → F (h (suc (pow2 twentyFour)))
-unread = λ F h u. u

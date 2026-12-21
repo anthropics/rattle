@@ -14,19 +14,3 @@ impl-Drop-for-Baton-drop = record {
   spawn_detached-ends = λ _ _. tt;
   spawn_detached-allowed = λ _ never. never.1;
 }
-
-pub watch {𝓁} : needs.watch-needs {𝓁}
-watch = record {
-  join-ends = λ _ has_levels. (omega only has_levels, tt, tt);
-  join-allowed = λ _. elim [ inl cause ↦ cause.1 | inr cause ↦ cause ];
-  loop-tries-init = λ _. tt;
-  loop-tries-preserved = λ _. tt;
-  overflow_sub-tries = λ known. omega only known.loop-tries-test.is;
-  loop-tries-smaller = λ known. omega only (known.loop-tries-test.is, known.tries.is);
-}
-
-pub main {𝓁} : needs.main-needs {𝓁}
-main = record {
-  watch-ends = λ known _. omega only known.lock_limit;
-  watch-allowed = λ _ never. never;
-}

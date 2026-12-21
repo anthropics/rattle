@@ -16,20 +16,3 @@ data Vw : ℕ → ℕ → Type 0 where
 data S : Type 0 where
   p0 : S
   seg : (i : 𝕀) → S [ ]
-
-data P : Type 0 where
-  mk : (s : S) → (y : ℕ) → P
-
-abbrev VV : P → Type 0
-VV (mk p0 y) = ℕ
-VV (mk (seg i) y) = ℕ → ℕ
-
-abbrev D : (p : P) → VV p → Type 0
-D (mk p0 y) m = Vw y m
-D (mk (seg i) y) m = ℕ
-
-abbrev f : (p : P) → (m : VV p) → D p m → ℕ → ℕ
-f (mk (seg i) y) m d zero = zero
-f (mk (seg i) y) m d (suc k) = zero
-f (mk p0 y) m (vw y2) zero = zero
-f (mk p0 y) m (vw y2) (suc k) = f (mk (seg 0) zero) (λ x. x) zero k

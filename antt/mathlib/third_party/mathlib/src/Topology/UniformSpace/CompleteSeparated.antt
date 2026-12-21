@@ -35,39 +35,3 @@ pub mod IsComplete where
 pub mod IsDenseInducing where
   pub from mathlib.Topology.DenseEmbedding.IsDenseInducing use Continuous-extend, extend
 pub mod IsUniformEmbedding where
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformEmbedding use is_embedding
-
-pub mod IsComplete where
-  -- In a separated space, a complete set is closed.
-  pub is_closed {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃t0α : T0Space α⦄ {s : Set α}
-      (h : IsComplete s)
-      → IsClosed s
-  unfolding ClusterPtᵖ Filter.map Set Tendstoᵖ nhds_within ◌∈ᵖ◌
-  is_closed {α} {s} h =
-      let instance i = t3_space_of_regular_space {X = α} in
-      IsClosed.iff_ClusterPt.1 λ a ha.
-        let l = inf-le_left {a = 𝓝 a} in
-        obtain (IsComplete.unfold h (𝓝⟨ s ⟩ a) (Cauchy.mono' Cauchy.nhds (dec ha) l) inf-le_right)
-          λ y (ys, fy). rw (Tendsto.nhds_unique' {l = 𝓝⟨ s ⟩ a} (dec ha) l fy) ys
-
-pub mod IsUniformEmbedding where
-  pub is_closed_embedding {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
-      ⦃uβ : UniformSpace β⦄ ⦃cplα : CompleteSpace α⦄ ⦃t0β : T0Space β⦄ {f : α → β}
-      (hf : IsUniformEmbedding f)
-      → IsClosedEmbedding f
-  is_closed_embedding hf =
-      search (IsComplete.is_closed, IsUniformInducing.IsComplete-range, is_embedding)
-
-pub mod IsDenseInducing where
-  pub Continuous-extend_of_Cauchy {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃tβ : TopologicalSpace β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃uγ : UniformSpace γ⦄
-      ⦃cplγ : CompleteSpace γ⦄ ⦃t0γ : T0Space γ⦄ {e : α → β} {f : α → γ} (de : IsDenseInducing e)
-      (h : (b : β) → Cauchy (Filter.map f (Filter.comap e (𝓝 b))))
-      → Continuous (extend de f)
-  unfolding Tendstoᵖ
-  Continuous-extend_of_Cauchy de h =
-      Continuous-extend ⦃t3γ = t3_space_of_regular_space⦄ de
-        λ b. ∥∥₁_map (CompleteSpace.complete (h b)) λ (c, hc). (c, hc)

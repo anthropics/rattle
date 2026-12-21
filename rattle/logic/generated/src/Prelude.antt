@@ -25,29 +25,3 @@ pub from std.List use List, [], ◌++◌, ◌∷◌
 pub from std.Logic use Lift, inl, inr, ◌↔◌, ◌≢◌, ◌⊎◌
 pub from std.Option use Option, none as None, some as Some
 pub from std.Path use refl, ◌≡◌
-pub mod Allowed
-pub mod CallNames
-pub mod Raising
-pub mod Runs
-pub mod Triples
-pub mod TotalIf
-pub mod Locks
-pub mod Acquiring
-
-abbrev pub ⊤ : Type 0
-⊤ = Unit
-
-infix 50 ◌>◌ ◌≥◌
-abbrev pub ◌>◌ : ℕ → ℕ → Type 0
-a > b = b < a
-
-abbrev pub ◌≥◌ : ℕ → ℕ → Type 0
-a ≥ b = b ≤ a
-
-pub data Result (T E : Type 0) : Type 0 where
-  Ok : T → Result T E
-  Err : E → Result T E
-
-pub data Poll (T : Type 0) : Type 0 where
-  Pending : Poll T
-  Ready : T → Poll T

@@ -9,13 +9,3 @@
 from Prim.Axiom use Lem, lem, ac, resize
 
 decided {ℓ} : (P : Type ℓ) → IsProp P → Dec P
-decided = lem
-
-small : (P : Type 1) → IsProp P → Type 0
-small P h = (resize P h).0
-
-chosen {ℓ} : (X : Type ℓ) → IsSet X → ((x : X) → ∥ X ∥₁) → ∥ (X → X) ∥₁
-chosen X h = ac X h (λ _. X) (λ _. h)
-
-stated : Type 1
-stated = Lem {0}

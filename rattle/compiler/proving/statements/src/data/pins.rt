@@ -33,37 +33,3 @@ pub(crate) fn find_pin_sources(all: &[Located<'_>], summaries: &mut Summaries) {
 }
 
 fn sources_of(whole: DataRef<'_>, summaries: &Summaries) -> Vec<PinSource> {
-    if whole.get().pin_fields().is_empty() {
-        return Vec::new();
-    }
-    if !is_its_fields(whole) {
-        return vec![PinSource::Owns];
-    }
-
-    let (mut pending, mut found) = (Vec::new(), Vec::new());
-    for (_, fields) in whole.variants_with_fields() {
-        for &(field, ty) in fields.iter() {
-            if field.is_pinned() {
-                pending.push(ty);
-            }
-        }
-    }
-
-    while let Some(ty) = pending.pop() {
-        match ty.head() {
-            Head::Parameter(index) => found.push(PinSource::Parameter(index as usize)),
-            Head::Named(id) if summaries.has_pin_source(id, PinSource::Owns) => {
-                found.push(PinSource::Owns)
-            }
-            Head::Named(id) => {
-                for (index, part) in ty.children().enumerate() {
-                    if summaries.has_pin_source(id, PinSource::Parameter(index)) {
-                        pending.push(part);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    found
-}

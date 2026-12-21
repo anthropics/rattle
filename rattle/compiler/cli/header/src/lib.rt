@@ -25,30 +25,3 @@ impl<'a> Header<'a> {
         bytes.push(b'\n');
         bytes
     }
-
-    /// Returns the header and the rest of the file.
-    pub fn split(file: &'a [u8]) -> Option<(Header<'a>, &'a [u8])> {
-        let (compiler, rest) = split_at_byte(file.strip_prefix(b"rattle ")?, b' ')?;
-        let (kind, rest) = split_at_byte(rest, b'\n')?;
-        Some((Header { compiler, kind }, rest))
-    }
-}
-
-pub fn push_versions(file: &mut Vec<u8>, versions: &[u8]) {
-    file.extend_from_slice(&(versions.len() as u64).to_le_bytes());
-    file.extend_from_slice(versions);
-}
-
-/// Takes what follows the header, and returns the versions and the rest.
-pub fn split_versions(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
-    let (first, rest) = bytes.split_at_checked(8)?;
-    let &[a, b, c, d, e, f, g, h] = first else {
-        return None;
-    };
-    rest.split_at_checked(u64::from_le_bytes([a, b, c, d, e, f, g, h]) as usize)
-}
-
-fn split_at_byte(bytes: &[u8], separator: u8) -> Option<(&[u8], &[u8])> {
-    let end = bytes.iter().position(|byte| *byte == separator)?;
-    Some((bytes.get(..end)?, bytes.get(end.checked_add(1)?..)?))
-}

@@ -14,19 +14,3 @@ failures=0
 
 for seed in $(seq "$2" "${4:-1}" "$3"); do
   program=$PWD/$seed
-
-  if $RUNNER "$fuzzer" "$seed" "$program" "$program.expected" "${5:-0}"; then
-    chmod +x "$program"
-    { timeout 10 $RUNNER "$program"; echo $?; } > "$program.actual"
-
-    if cmp "$program.expected" "$program.actual"; then
-      rm "$program" "$program.expected" "$program.actual"
-      continue
-    fi
-  fi
-
-  echo "seed $seed failed"
-  failures=$((failures + 1))
-done
-
-[ "$failures" = 0 ]

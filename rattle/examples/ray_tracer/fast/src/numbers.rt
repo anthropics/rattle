@@ -21,25 +21,3 @@ pub fn fixed(n: i16) -> Floats
 pub fn point(p: Point) -> Vectors
     ensures { (i : ℕ) → triple result i ≣ point p }
 {
-    Vectors {
-        x: fixed(p.x),
-        y: fixed(p.y),
-        z: fixed(p.z),
-    }
-}
-
-pub fn fraction(byte: u8) -> Floats
-    ensures { (i : ℕ) → result i ≈ fraction byte }
-{
-    Floats::all(byte as f32) / Floats::all(255.0)
-}
-
-pub fn color(c: Color) -> Vectors
-    ensures { (i : ℕ) → triple result i ≋ color c }
-{
-    Vectors {
-        x: fraction(c.red),
-        y: fraction(c.green),
-        z: fraction(c.blue),
-    }
-}

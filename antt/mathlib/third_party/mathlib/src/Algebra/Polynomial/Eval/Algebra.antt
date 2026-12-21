@@ -28,33 +28,3 @@ pub mod Polynomial where
     pub eval₂-mul' : (x : S) (p q : R [X])
         → eval₂ (algebra_map R S) x (p * q)
           ≡ eval₂ (algebra_map R S) x p * eval₂ (algebra_map R S) x q
-    eval₂-mul' x p q =
-        eval₂-mul_noncomm (algebra_map R S) x
-          λ k. Algebra.Commute-algebra_map_left (⟦ coeff q ⟧ k) x
-
-    pub eval₂-pow' : (x : S) (p : R [X]) (n : ℕ)
-        → eval₂ (algebra_map R S) x (p ^ n) ≡ eval₂ (algebra_map R S) x p ^ n
-    eval₂-pow' x p n = go n
-      where
-        go : (k : ℕ) → eval₂ (algebra_map R S) x (p ^ k) ≡ eval₂ (algebra_map R S) x p ^ k
-        go zero =
-            rw (pow-zero p, pow-zero (eval₂ (algebra_map R S) x p), eval₂-one (algebra_map R S) x)
-        go (suc k) =
-            rw
-              (pow-succ p k, pow-succ (eval₂ (algebra_map R S) x p) k, eval₂-mul' x (p ^ k) p, go k)
-
-    pub eval₂-comp' : (x : S) (p q : R [X])
-        → eval₂ (algebra_map R S) x (comp p q)
-          ≡ eval₂ (algebra_map R S) (eval₂ (algebra_map R S) x q) p
-    eval₂-comp' x p q =
-        induction_on'
-          {motive = λ p.
-            eval₂ (algebra_map R S) x (comp p q)
-            ≡ eval₂ (algebra_map R S) (eval₂ (algebra_map R S) x q) p}
-          p
-          (λ r s hr hs. rw (add-comp, eval₂-add (algebra_map R S) x, hr, hs,
-            eval₂-add {p = r} {q = s} (algebra_map R S) (eval₂ (algebra_map R S) x q)))
-          λ _ _. rw (monomial-comp, eval₂-mul', eval₂-C, eval₂-pow', eval₂-monomial)
-
--- ── rulesets
-pub ruleset simps = (Polynomial.eval₂-mul', Polynomial.eval₂-pow', Polynomial.eval₂-comp')

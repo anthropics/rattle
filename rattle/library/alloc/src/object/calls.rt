@@ -20,24 +20,3 @@ macro_rules! calls {
         impl<'a, A, R> FnMut<A> for Box<dyn FnMut<A, Output = R> + Unconditional + Drop $(+ $marker)* + 'a> {
             type Output = R;
 
-            #[partial]
-            fn call_mut(&mut self, arguments: A) -> R {
-                self.as_mut().call_mut(arguments)
-            }
-        }
-
-        impl<'a, A, R> FnOnce<A> for Box<dyn FnOnce<A, Output = R> + Unconditional + Drop $(+ $marker)* + 'a> {
-            type Output = R;
-
-            #[partial]
-            fn call_once(self, arguments: A) -> R {
-                self.call_once(arguments)
-            }
-        }
-    };
-}
-
-calls!();
-calls!(Send);
-calls!(Sync);
-calls!(Send Sync);

@@ -16,21 +16,3 @@ mod _ {A : Type 0} where
   among_front (_ ∷ _) _ _ (inl same) = inl same
   among_front (_ ∷ rest) back a (inr later) = inr (among_front rest back a later)
 
-  pub among_back : (front back : List A) → AreAmong back (front ++ back)
-  among_back [] _ _ listed = listed
-  among_back (_ ∷ rest) back a listed = inr (among_back rest back a listed)
-
-  pub in_either :
-      (front back : List A) (a : A) → IsIn a (front ++ back) → IsIn a front ⊎ IsIn a back
-  in_either [] _ _ listed = inr listed
-  in_either (_ ∷ _) _ _ (inl same) = inl (inl same)
-  in_either (_ ∷ rest) back a (inr later) = elim (in_either rest back a later) [
-    | inl early ↦ inl (inr early)
-    | inr late ↦ inr late
-  ]
-
-  pub both_among : (many front back : List A)
-      → AreAmong (front ++ back) many
-      → AreAmong front many × AreAmong back many
-  both_among _ front back covers = (λ a listed. covers a (among_front front back a listed),
-      λ a listed. covers a (among_back front back a listed))

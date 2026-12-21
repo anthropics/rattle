@@ -18,23 +18,3 @@ data D : Type 0 where
   d0 : D
   d1 : D → D
 data W : Type 0 where
-  wr : ℕ → W
-data U : Type 0 where
-  u0 : U
-abbrev EU : S¹ → Type 0
-EU base = U
-EU (loop i) = U
-abbrev ED : S¹ → Type 0
-ED base = D
-ED (loop i) = D
-
-abbrev f : (a : S¹) → EU a → W → ED a → ℕ
-f base u0 (wr m) d0 = m
-f base u0 (wr m) (d1 d0) = suc m
-f base u0 (wr m) (d1 (d1 n)) = f base u0 (wr (suc (suc m))) n
-f (loop i) u0 (wr m) d0 = m
-f (loop i) u0 (wr m) (d1 d0) = suc m
-f (loop i) u0 (wr m) (d1 (d1 n)) = f (loop i) u0 (wr (suc (suc m))) n
-
-abbrev probe : (k : 𝕀) → ℕ × ℕ
-probe k = (f base u0 (wr zero) (d1 (d1 (d1 d0))) , f (loop k) u0 (wr (suc zero)) (d1 (d1 (d1 d0))))

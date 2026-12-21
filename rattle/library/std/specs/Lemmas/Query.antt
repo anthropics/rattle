@@ -15,20 +15,3 @@ mod _ {R K : Type 0} (borrowed : K → R) where
       → ((x y : K) → compare (borrowed x) (borrowed y) ≡ own x y)
       → (owned : K) (query : R)
       → borrowed owned ≡ query
-      → against compare borrowed query ≡ own owned
-  as_owned compare _ keeps owned _ same = ap (against compare borrowed) (sym same) ∙ fun_ext (keeps owned)
-
-  pub same_class : {eq : R → R → Bool} (laws : IsEquivalence eq) (own : K → K → Bool)
-      → ((x y : K) → eq (borrowed x) (borrowed y) ≡ own x y)
-      → (query : R) (x y : K)
-      → against eq borrowed query x ≡ true
-      → against eq borrowed query y ≡ own x y
-  same_class laws _ keeps query x y passes = laws.congr query (borrowed x) (borrowed y) passes ∙ keeps x y
-
-  mod _ {cmp : R → R → Ordering} (total : IsTotalOrder cmp) (own : K → K → Ordering)
-      (keeps : (x y : K) → cmp (borrowed x) (borrowed y) ≡ own x y) (query : R) (x y : K) where
-    pub same_place : against cmp borrowed query x ≡ Equal → against cmp borrowed query y ≡ own x y
-    same_place tie = total.congr query (borrowed x) (borrowed y) tie ∙ keeps x y
-
-    pub stays_below : against cmp borrowed query x ≢ Greater → own x y ≡ Less → against cmp borrowed query y ≡ Less
-    stays_below at_most less = less_of_at_most total query (borrowed x) (borrowed y) at_most (keeps x y ∙ less)

@@ -12,16 +12,3 @@ pub record Box (X : Type 0) : Type 0 where
 -- @generated Cell
 pub record Cell (A : Type 0) (x : A) : Type 0 where
   pub inner : Box A
-
--- @generated Cell-get
-abbrev pub Cell-get : {A : Type 0} → {x : A} → (r : Cell A x) → A
-Cell-get {A = A} {x = x} r = (r).inner.get
-
--- @generated Tag
-pub record Tag (A : Type 0) (x : A) : Type 0 where
-  pub lab : A
-
--- @generated Pack
-pub record Pack (A : Type 0) (a : Box (Box A → A)) : Type 0 where
-  pub item : A
-

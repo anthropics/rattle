@@ -19,24 +19,3 @@ lanes-slow-build = record {
         λ index-at. record {
           meaning :
               Gathers now.args.l.old now.l.old now.args.a now.args.b now.args.c
-                (fair_in now.args.made.lane now.args.a now.args.b now.args.c now.args.each)
-                (right_in now.args.made.lane now.args.a now.args.b now.args.c now.args.each)
-                now.args.made.lane.size index-at;
-          flows : KeepsFlow now.args.l.old.b now.l.old.b;
-          exists : StaysListed now.args.l.old now.l.old;
-        };
-}
-
-abbrev pub lanes-slow-fold : goal.lanes-slow-fold-given {1}
-lanes-slow-fold = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
-          meaning :
-              Folds now.args.l.old now.args.operator now.args.a now.args.b now.l.old index-at
-                now.total;
-          flows : KeepsFlow now.args.l.old.b now.l.old.b;
-          exists : YieldsExisting now.args.l.old now.l.old now.total;
-        };
-}

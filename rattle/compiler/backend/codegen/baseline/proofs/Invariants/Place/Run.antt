@@ -15,20 +15,3 @@ from std.Path use ◌≡◌
 abbrev pub place-run-impl-Run-between_tags : goal.place-run-impl-Run-between_tags-given {0}
 place-run-impl-Run-between_tags = record {
   loop-end = λ now. now.end ≤ count_in now.shape.now;
-  loop-lowest = λ now.
-      loops.Ranged now.lowest-initial
-        (λ at. now.lowest-initial ≤ now.lowest-end → at ≤ now.lowest-end) now.lowest
-        λ lowest-at. Unit;
-}
-
-abbrev pub place-run-impl-Run-is_in : goal.place-run-impl-Run-is_in-given {0}
-place-run-impl-Run-is_in = record {
-  loop-variant = λ now.
-      loops.Ranged now.variant-initial
-        (λ at. now.variant-initial ≤ (count_in now.shape.now) → at ≤ (count_in now.shape.now))
-        now.variant
-        λ variant-at.
-          are_in_turn (tag_in now.shape.now) (to_maybe now.shape.now.untagged) now.limit
-            (run_from now.self) variant-at
-          ≡ true;
-}

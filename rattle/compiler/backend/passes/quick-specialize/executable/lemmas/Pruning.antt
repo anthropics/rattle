@@ -24,29 +24,3 @@ is_same_if_kept : (source : Program) (new : Functions) (keeps : ℕ → Bool) (i
     → keeps id ≡ true
     → IsSameAt
         (items_of (with_functions source (only_kept keeps new)))
-        (items_of (with_functions source new))
-        id
-is_same_if_kept _ _ _ _ is_kept = record {
-  function = rw is_kept;
-  type = refl;
-  impl = refl;
-  thread_local = refl;
-}
-
-pub kept_stands_in :
-    (config : RuntimeConfig) (source : Program) (new : Functions) (declared : Instances) (main : ℕ)
-    (keeps : ℕ → Bool)
-    → IsTame source.foreign
-    → KeepsDeclared source new declared main keeps
-    → MayStandIn
-        (declaring (running config (with_functions source (only_kept keeps new)) main) declared)
-        (declaring (running config (with_functions source new) main) declared)
-kept_stands_in config source new declared main keeps is_tame reached =
-    let scene =
-      declared_scene (with_functions source new) declared main
-        (items_of (with_functions source (only_kept keeps new)))
-        (record {
-          is_tame = is_tame;
-          keeps = λ id is_reached. is_same_if_kept source new keeps id (reached id is_reached);
-        }) in
-    pruning_stands_in scene (scalar (Ty.int u8)) config

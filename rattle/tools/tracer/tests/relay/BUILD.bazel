@@ -27,32 +27,3 @@ rattle_binary(
         "baseline",
         "o3",
     ]
-]
-
-[
-    sh_test(
-        name = name + "_test",
-        size = "small",
-        srcs = ["trace_test.sh"],
-        args = [
-            "$(rootpath //tools/tracer)",
-            "$(rootpath %s)" % name,
-            "$(rootpath probes.txt)",
-            "$(rootpath //tools/tracer:probes/heap.txt)",
-        ],
-        data = [
-            name,
-            "probes.txt",
-            "//tools/tracer",
-            "//tools/tracer:probes/heap.txt",
-        ],
-        tags = [
-            "runs_program",
-        ],
-    )
-    for name in [
-        "relay",
-        "relay.baseline",
-        "relay.o3",
-    ]
-]

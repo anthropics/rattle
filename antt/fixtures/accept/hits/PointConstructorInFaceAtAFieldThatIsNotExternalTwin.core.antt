@@ -5,10 +5,3 @@
 -- (docs/kernel/signatures.md, R1 and R2).
 -- Twin of reject/hits/PointConstructorInFaceAtAFieldThatIsNotExternal.core.antt.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data T : Type 0 where
-  leaf : ℕ → T
-  glue : (t : T) → (i : 𝕀) → T [i = 0 ↦ leaf (let u : ℕ = zero in zero) | i = 1 ↦ t]

@@ -14,19 +14,3 @@ own_workspace() {
   flock --shared 9
   local it
   for it in toml lock; do
-    if [[ -L Cargo.$it || ! -e Cargo.$it ]]; then
-      ln -sfn tools/workspace/workspace.$it Cargo.$it
-    elif ! cmp -s tools/workspace/workspace.$it Cargo.$it; then
-      echo "Cargo.$it differs from tools/workspace/workspace.$it, which is the one that counts. Move what you want to keep there, and remove Cargo.$it." >&2
-      return 2
-    fi
-  done
-}
-
-leave_own_workspace() {
-  [[ -f tools/workspace/workspace.toml && -f ../Cargo.toml ]] || return 0
-  flock --exclusive --nonblock 9 || return 0
-  local it
-  for it in toml lock; do [[ ! -L Cargo.$it ]] || rm Cargo.$it; done
-  flock --unlock 9
-}

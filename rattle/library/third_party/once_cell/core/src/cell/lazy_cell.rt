@@ -19,24 +19,3 @@ impl<T, F: FnOnce() -> T + Unconditional + Drop> LazyCell<T, F> {
         LazyCell { value: OnceCell::new(), init: Cell::new(Some(init)) }
     }
 
-    /// It panics if the cell's own `init` uses it.
-    #[partial]
-    pub fn force(this: &LazyCell<T, F>) -> &T {
-        match this.value.get() {
-            Some(value) => value,
-            None => {
-                let init = this.init.replace(None).unwrap();
-                this.value.fill(init())
-            }
-        }
-    }
-}
-
-impl<T, F: FnOnce() -> T + Unconditional + Drop> Deref for LazyCell<T, F> {
-    type Target = T;
-
-    #[partial]
-    fn deref(&self) -> &T {
-        LazyCell::force(self)
-    }
-}

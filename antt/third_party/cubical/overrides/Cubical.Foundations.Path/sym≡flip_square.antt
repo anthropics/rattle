@@ -22,26 +22,3 @@ abbrev pub sym≡flip_square {ℓ} :
         (refl {ℓ} {A = A} {x = x})
         (refl {ℓ} {A = A} {x = x}))
     → ◌≡◌ {ℓ}
-        {A = ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x x}
-          (refl {ℓ} {A = A} {x = x})
-          (refl {ℓ} {A = A} {x = x})}
-        (sym {ℓ} {A = ◌≡◌ {ℓ} {A = A} x x} {x = refl {ℓ} {A = A} {x = x}}
-          {y = refl {ℓ} {A = A} {x = x}} P)
-        (flip_square {ℓ} A x x
-          (refl {ℓ} {A = A} {x = x})
-          x
-          x
-          (refl {ℓ} {A = A} {x = x})
-          (λ i. x)
-          (λ i. x)
-          P)
-sym≡flip_square {A = A} {x = x} P = λ i.
-    rev
-      {A = ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x x} (refl {ℓ} {A = A} {x = x}) (refl {ℓ} {A = A} {x = x})}
-      (λ i'. com 1 0 (a. sym≡flip_square-Ty x i' a) (main {ℓ} {A = A} {x = x} P (λ x'. x) P i') [
-        | i' = 0 ↦ _. (λ j k. P k j)
-        | i' = 1 ↦ _.
-            sym {ℓ} {A = ◌≡◌ {ℓ} {A = A} x x} {x = refl {ℓ} {A = A} {x = x}}
-              {y = refl {ℓ} {A = A} {x = x}} P
-      ])
-      i

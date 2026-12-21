@@ -24,29 +24,3 @@ impl<'a> Builder<'a> {
     pub(crate) fn at_next_lifetimes(
         &mut self,
         called: &Called<'a>,
-    ) -> Result<Called<'a>, Unsupported> {
-        let (item, mut opened) = (called.function.item(), called.clone());
-        let positions = open_bounds(item);
-        if positions.is_empty() {
-            return Ok(opened);
-        }
-
-        let (mut terms, mut variables, own) = (self.terms(), self.first_variables(), self.itself());
-        let mut at = self.evaluate_all(
-            &mut terms,
-            &called.lifetimes,
-            called.function.levels,
-            &called.arguments,
-            &mut variables,
-        )?;
-        self.stated(terms.scope.open_witnesses(item, &mut at))?;
-        for position in positions {
-            if let Some(value) = at.values.get(position)
-                && let Some(argument) = opened.arguments.get_mut(position)
-            {
-                *argument = self.translate(&mut terms, value, &own, &variables);
-            }
-        }
-        Ok(opened)
-    }
-}

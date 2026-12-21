@@ -18,22 +18,3 @@ pub fn unspecialized(function: &Function<'_>) -> Cause {
         "it has a form that isn't read, or misses a limit"
     };
     Cause {
-        pass: SPECIALIZER,
-        reason,
-    }
-}
-
-pub const NOT_COPIED: Cause = Cause {
-    pass: SPECIALIZER,
-    reason: "the caller's fuel buys no copy, or none can be made",
-};
-
-#[never_panics]
-fn opens_a_table(function: &Function<'_>) -> bool {
-    for statement in AllStatements::new(function.body.clone()) {
-        if let Statement::WithWitness(..) = statement {
-            return true;
-        }
-    }
-    false
-}

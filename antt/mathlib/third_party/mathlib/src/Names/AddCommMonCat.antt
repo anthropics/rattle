@@ -34,38 +34,3 @@ pub from mathlib.Algebra.Category.MonCat.Yoneda.AddCommMonCat use
     coyoneda_forget-hom-app-app-hom_apply_hom, coyoneda_forget-inv-app-app-hom_apply, coyoneda_type,
     coyoneda_type-map-app, coyoneda_type-obj-map, coyoneda_type-obj-obj-coe
 unfoldable pub from mathlib.Algebra.Category.MonCat.Yoneda.AddCommMonCat use coyoneda_forget
-pub mod FilteredColimits where
-  pub from mathlib.Algebra.Category.MonCat.FilteredColimits.AddCommMonCat.FilteredColimits use
-      M, colimit, colimit_add_comm_monoid, forget_preserves_filtered_colimits,
-      forget₂_add_mon_preserves_filtered_colimits
-  unfoldable pub from mathlib.Algebra.Category.MonCat.FilteredColimits.AddCommMonCat.FilteredColimits use
-      colimit_cocone, colimit_cocone_is_colimit
-pub mod Hom where
-  pub from mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.Hom use coded, ext, ext_iff, hom
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Category.MonCat.Adjunctions.AddCommMonCat.free-obj-coe,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.coe-comp,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.coe-forget₂-obj,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.coe-id,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.equivalence-counit_iso,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.equivalence-functor-obj-coe,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.equivalence-inverse-obj-coe,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.equivalence-unit_iso,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.forget₂-map-of_hom,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.hom-comp,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.hom-forget₂-map,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.hom-id,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.of_hom-comp,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.of_hom-hom,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.of_hom-id,
-    mathlib.Algebra.Category.MonCat.Basic.AddCommMonCat.ulift_functor-obj-coe,
-    mathlib.Algebra.Category.MonCat.Yoneda.AddCommMonCat.coyoneda-obj-obj-coe,
-    mathlib.Algebra.Category.MonCat.Yoneda.AddCommMonCat.coyoneda_forget-hom-app-app-hom_apply_hom,
-    mathlib.Algebra.Category.MonCat.Yoneda.AddCommMonCat.coyoneda_forget-inv-app-app-hom_apply,
-    mathlib.Algebra.Category.MonCat.Yoneda.AddCommMonCat.coyoneda_type-obj-obj-coe)
-
-pub ruleset unmarked =
-    (mathlib.Algebra.Category.MonCat.FilteredColimits.AddCommMonCat.FilteredColimits.colimit_add_comm_monoid,
-      mathlib.Algebra.Category.MonCat.Limits.AddCommMonCat.add_comm_monoid_obj,
-      mathlib.Algebra.Category.MonCat.Limits.AddCommMonCat.small_elem_forall)

@@ -6,10 +6,3 @@ How to read them: `README.md`.
 
 ## `Recurs`
 
-A function that was being computed.
-
-| Field | Type | What it is |
-|---|---|---|
-| `function` | `NamedItem` |  |
-| `opened` | `bool` | it is no `abbrev`: an `unfolding` line or an `unfold … in` has opened it |
-| `of_another_library` | `bool` |  |

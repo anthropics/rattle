@@ -22,26 +22,3 @@ from mathlib.Prelude.Base use Coded, refl, 𝟘, 𝟙, ◌<ᵖ◌, ◌<◌, ◌�
 use std.Logic.Iff
 
 pub mod Submonoid where
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mzoα : MulZeroOneClass α⦄ ⦃oα : PartialOrder α⦄
-      ⦃pmsmα : PosMulStrictMono α⦄ ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ where
-    -- The submonoid of positive elements.
-    unfoldable pub pos : Submonoid α
-    unfolding Set Set.Ioi ◌∈ᵖ◌
-    pos = record {
-      to_subsemigroup = record { carrier = Set.Ioi 𝟘; mul_mem'' = λ _ _. mul-pos };
-      one_mem'' = zero-lt-one;
-    }
-
-    pub coe-pos : ⟦ pos ⟧ ≡ Set.Ioi 𝟘
-    unfolding Set.Ioi SetLike.coe pos
-    coe-pos = refl
-
-  pub mem-pos {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mzoα : MulZeroOneClass α⦄ ⦃oα : PartialOrder α⦄
-      ⦃pmsmα : PosMulStrictMono α⦄ ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ {a : α}
-      → a ∈ pos α ↔ 𝟘 < a
-  unfolding SetLike.coe pos ◌<ᵖ◌ ◌∈ᵖ◌
-  mem-pos = Iff.rfl
-
--- ── rulesets
-pub ruleset simps = (Submonoid.mem-pos, Submonoid.coe-pos)

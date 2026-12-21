@@ -13,17 +13,3 @@ pub from mathlib.Order.Category.Lat.Lat use
     of_hom_apply
 unfoldable pub from mathlib.Order.Category.Lat.Lat use
     carrier-coded, carrier-unwrap, carrier-wrap, dual_equiv
-pub mod Hom where
-  pub from mathlib.Order.Category.Lat.Lat.Hom use coded, ext, ext_iff, hom
-pub mod Iso where
-  pub from mathlib.Order.Category.Lat.Lat.Iso use mk-hom, mk-inv
-  unfoldable pub from mathlib.Order.Category.Lat.Lat.Iso use mk
-
--- ── rulesets
-pub ruleset simps = (mathlib.Order.Category.Lat.Lat.Iso.mk-hom,
-    mathlib.Order.Category.Lat.Lat.Iso.mk-inv, mathlib.Order.Category.Lat.Lat.coe-comp,
-    mathlib.Order.Category.Lat.Lat.coe-id, mathlib.Order.Category.Lat.Lat.dual_equiv-functor,
-    mathlib.Order.Category.Lat.Lat.dual_equiv-inverse, mathlib.Order.Category.Lat.Lat.forget-map,
-    mathlib.Order.Category.Lat.Lat.hom-comp, mathlib.Order.Category.Lat.Lat.hom-id,
-    mathlib.Order.Category.Lat.Lat.of_hom-comp, mathlib.Order.Category.Lat.Lat.of_hom-hom,
-    mathlib.Order.Category.Lat.Lat.of_hom-id)

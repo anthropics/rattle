@@ -11,16 +11,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
-abbrev length : {A : Type 0} → List A → ℕ
-length nil = zero
-length (cons x xs) = suc (length xs)
-infix 4 ◌≤◌
-data ◌≤◌ : ℕ → ℕ → Type 0 where
-  zle : {n : ℕ} → zero ≤ n
-  sle : {m n : ℕ} → m ≤ n → suc m ≤ suc n
-
-abbrev g3 : (l : List ℕ) → length l ≤ zero → J
-g3 nil zle = ja
-g3 (cons x xs) p = elim p [ ]

@@ -20,25 +20,3 @@ past-the-label : Type 1
 past-the-label = {_ : Type 0; z : _@1}
 
 z-is-of-the-data-type : (x : _) → past-the-label
-z-is-of-the-data-type = λ x. record {_ = B; z = x}
-
-record R : Type 1 where
-  _ : Type 0
-  z : _
-
-a-declared-field : R
-a-declared-field = record {_ = B; z = b}
-
--- the nearer of two, and the outer one
-two : Type 1
-two = {_ : Type 0; w : {_ : Type 0; near : _; far : _@1}}
-
-of-two : two
-of-two = record {_ = B; w = record {_ = {}; near = record {}; far = b}}
-
--- no other binder counts: under each of these `_` is still the label
-under-binders : Type 1
-under-binders = {_ : Type 0; z : (_ : B) → B → the (B → Type 0) (λ _. _) b}
-
-of-under-binders : under-binders
-of-under-binders = record {_ = B; z = λ _ y. y}

@@ -10,14 +10,3 @@ struct Loud;
 
 impl Debug for Loud {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        println!("the error is shown");
-        f.write_str("Loud")
-    }
-}
-
-fn main() {
-    let numbers: Vec<u8> = ["1", "2"].iter().map(|it| it.parse()).map(Result::unwrap).collect();
-    println!("{numbers:?}");
-    println!("{}", "x".parse::<u8>().unwrap_err());
-    Err::<(), Loud>(Loud).unwrap();
-}

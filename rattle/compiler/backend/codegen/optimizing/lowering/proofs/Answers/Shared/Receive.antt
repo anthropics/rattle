@@ -27,32 +27,3 @@ shared-receive-copy_parameter-returns known = elim known.if-is_open.branch [
           (bridge.beside known.args.pass.new known.is_open.ensures.value)).0 in
       bridge.but known.args.pass.new (
         simp (way.end-pass, way.end-shared, way.end-hints)
-          (skips_closed known.args.pass.old known.args.shared.old known.args.local term is_term
-              (sym same ∙ way.if-is_open.is),
-            refl))
-]
-
-pub shared-receive-copy_parameters-loop-local-init :
-    goal.shared-receive-copy_parameters-loop-local-init-goal
-shared-receive-copy_parameters-loop-local-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = record { main = receives_nothing _ _; exists = grind_qf; hints = grind_qf };
-}
-
-pub shared-receive-copy_parameters-loop-local-preserved :
-    goal.shared-receive-copy_parameters-loop-local-preserved-goal
-shared-receive-copy_parameters-loop-local-preserved known =
-    let local-loop = known.loop-local.invariant in
-    let local-holds = local-loop.holds in
-    loops.ranged_at (known.loop-local.local + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = record {
-        main =
-            receives_more known.loop-local.local local-holds.main
-              known.copy_parameter.ensures.value;
-        exists = grind_qf;
-        hints = grind_qf;
-      };
-    })

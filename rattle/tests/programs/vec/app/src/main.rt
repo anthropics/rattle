@@ -33,37 +33,3 @@ impl Node {
     fn new(value: u8) -> Node
         ensures { result ≡ specs.node value [] }
     {
-        Node { value, children: Vec::new() }
-    }
-
-    #[total]
-    fn sum(&self) -> u8
-        requires { specs.sum self.now < 256 }
-        ensures { result ≡ specs.sum self.now }
-    {
-        let mut total = self.value;
-        let mut index = 0;
-        while index < self.children.len() {
-            total += self.children.at(index).sum();
-            index += 1;
-        }
-        total
-    }
-}
-
-#[total]
-fn main() -> u8
-    ensures { result ≡ 33 }
-{
-    let mut tree = Node::new(1);
-    tree.children.push(Node::new(2));
-    tree.children.push(Node::new(3));
-
-    let subtree = tree.clone();
-    tree.children.at_mut(0).children.push(subtree);
-
-    // Writing to the copy leaves the original as it was.
-    let mut copy = tree.clone();
-    copy.children.at_mut(0).children.at_mut(0).value = 10;
-    tree.sum() + copy.sum()
-}

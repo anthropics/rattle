@@ -14,19 +14,3 @@ pub struct Reading<S> {
     pub amount: u32,
 }
 
-pub struct Limit<U> {
-    pub unit: U,
-    pub amount: u32,
-}
-
-impl<S: Sensor> PartialEq<Limit<S::Unit>> for Reading<S> {
-    fn eq(&self, limit: &Limit<S::Unit>) -> bool {
-        self.amount == limit.amount
-    }
-}
-
-impl<S: Sensor> PartialOrd<Limit<S::Unit>> for Reading<S> {
-    fn partial_cmp(&self, limit: &Limit<S::Unit>) -> Option<Ordering> {
-        Some(self.amount.cmp(&limit.amount))
-    }
-}

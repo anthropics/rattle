@@ -12,17 +12,3 @@ from mathlib.Algebra.Group.Semigroup use AddSemigroup, Semigroup
 from mathlib.Prelude.Base use PEmpty, in_refl, law, ◌≐◌
 
 pub mod PEmpty where
-  instance abbrev pub add_semigroup {ℓ} : AddSemigroup (PEmpty {ℓ})
-  add_semigroup = record {
-    to_add = record { add = λ x _. (elim x as (λ t. x ≐ t → PEmpty) [ ]) in_refl };
-    add_assoc' = unfold law in λ x. elim x [ ];
-  }
-
-  instance abbrev pub semigroup {ℓ} : Semigroup (PEmpty {ℓ})
-  semigroup = record {
-    to_mul = record { mul = λ x _. (elim x as (λ t. x ≐ t → PEmpty) [ ]) in_refl };
-    mul_assoc' = unfold law in λ x _ _. elim x [ ];
-  }
-
-pub from PEmpty use add_semigroup as PEmpty-add_semigroup
-pub from PEmpty use semigroup as PEmpty-semigroup

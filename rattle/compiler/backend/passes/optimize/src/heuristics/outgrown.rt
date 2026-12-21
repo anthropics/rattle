@@ -18,22 +18,3 @@ pub struct Outgrown {
 }
 
 impl Outgrown {
-    pub fn none() -> Outgrown {
-        Outgrown {
-            ids: HashSet::new(),
-            tries: 0,
-        }
-    }
-
-    pub fn contains(&self, id: ItemId) -> bool {
-        self.tries > MOST_TRIES || (self.tries > 0 && self.ids.contains(&id.to_bits()))
-    }
-
-    /// Those that one try found.
-    pub fn add(&mut self, ids: &[ItemId]) {
-        for id in ids {
-            self.ids.insert(id.to_bits());
-        }
-        self.tries = self.tries.saturating_add(1);
-    }
-}

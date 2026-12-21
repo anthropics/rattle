@@ -11,16 +11,3 @@ use agda2antt-modules.Below.Defs.Purse
 pub record Pair : Type 0 where
   pub fst : ℕ
   pub snd : ℕ
-
--- @generated swap
-abbrev pub swap : (r : Pair) → Pair
-swap r = record { fst = (r).snd ; snd = (r).fst }
-
--- @generated sum
-abbrev pub sum : (r : Pair) → ℕ
-sum r = plus (r).fst (plus (r).snd (r).snd)
-
--- @generated rich
-abbrev pub rich : (r : Pair) → ℕ
-rich r = plus (sum r) Purse.P
-

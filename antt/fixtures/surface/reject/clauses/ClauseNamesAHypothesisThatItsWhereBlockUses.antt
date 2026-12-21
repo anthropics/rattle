@@ -7,11 +7,3 @@
 -- read. (Read first, the block has no variable for `h`, and antt would panic.)
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev f : ℕ → ℕ → ℕ
-f zero a = a
-f (suc (n → h)) a = go a
-  where
-    go : ℕ → ℕ
-    go y = suc (h y)

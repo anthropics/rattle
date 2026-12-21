@@ -14,19 +14,3 @@ isZero zero = true
 isZero (suc n) = false
 
 -- @generated zeros
-abbrev pub zeros : (x : List ℕ) → List Bool
-zeros [] = []
-zeros (◌∷◌ x xs) = ◌∷◌ (isZero x) (zeros xs)
-
--- @generated N-length
-abbrev pub N-length : (x : List ℕ) → ℕ
-N-length = length ℕ
-
--- @generated B-length
-abbrev pub B-length : (x : List Bool) → ℕ
-B-length = length Bool
-
--- @generated zeros-length
-abbrev pub zeros-length : Base⋅.◌≡◌ {A = ℕ} (B-length (zeros (◌∷◌ zero (◌∷◌ (suc zero) [])))) (N-length (◌∷◌ zero (◌∷◌ zero [])))
-zeros-length = refl
-

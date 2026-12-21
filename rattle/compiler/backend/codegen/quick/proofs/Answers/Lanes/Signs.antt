@@ -21,25 +21,3 @@ lanes-signs-returns-clause-meaning known = elim known.if-matches.branch [
       let among : is_among [ 1, 4, 8 ] known.args.width ≡ true =
         elim known.matches!match-width.branch [
           | inl listed ↦ grind_qf only listed.matches!in_1.is
-          | inr other ↦ absurd (cc only (other.value-is, way.if-matches.is))
-        ] in
-      rw (way.end-l, way.value-is)
-        (record {
-          was_supported = λ is_so. is_so;
-          claim = λ _ fit mask.
-              let made = way.signs.ensures.fine fit.1 (mask, among) in
-              (refl, made.1,
-                takes_tops known.args.l.old _ _ _ _ way.signs.ensures.meaning made
-                  (grind_qf only among));
-        })
-  | inr way ↦ grind_qf
-]
-
-pub lanes-signs-returns-clause-exists : goal.lanes-signs-returns-clause-exists-goal
-lanes-signs-returns-clause-exists known = elim known.if-matches.branch [
-  | inl way ↦
-      rw (way.end-l, way.value-is) (grind_qf only (known.requires, way.signs.ensures.exists))
-  | inr way ↦
-      rw way.value-is
-        (grind_qf only (known.requires, way.decline.ensures.declines, way.decline.ensures.any))
-]

@@ -16,21 +16,3 @@ use X86.Virt.Vmx.ControlReg.{checkFixed}
 use X86.Virt.Vmx.Swap.{checkTracing}
 
 unfoldable pub VmxRoot-access : SystemAccess
-VmxRoot-access = record SystemAccess-direct {
-  writeCr = λ cr v. do
-    checkFixed everyBit v cr
-    SystemAccess-direct.writeCr cr v;
-  changeCr0 = λ f v. do
-    checkFixed everyBit (Cr0-toBits (f (← regs).cr0)) ControlReg.cr0
-    SystemAccess-direct.changeCr0 f v;
-  writeMsr = λ index v. do
-    checkTracing index
-    SystemAccess-direct.writeMsr index v;
-}
-
-unfoldable pub VmxRoot-dispatch : (i : Instr) → Sem Unit
-VmxRoot-dispatch i = elim i as (λ _. Sem Unit) [
-  | Instr.privileged k ↦ Privileged.runWith k VmxRoot-access
-  | Instr.confidential Confidential.tdcall ↦ ud
-  | _ ↦ Instr.dispatch i
-]

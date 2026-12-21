@@ -19,23 +19,3 @@ fn contents() -> Rope
     rope
 }
 
-fn replace() -> io::Result<u8>
-    requires io { length io.old ≡ 0 }
-    always io { specs.Kept specs.AllExpected io.log }
-{
-    let mut file = File::create("new")?;
-    sparse_file::write_rope(&mut file, &contents())?;
-    let _closed = file.close()?;
-    File::rename("new", "out")?;
-    Ok(0)
-}
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Kept specs.AllExpected io.log }
-{
-    match replace() {
-        Ok(status) => status,
-        Err(_) => 1,
-    }
-}

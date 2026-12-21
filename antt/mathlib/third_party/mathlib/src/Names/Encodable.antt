@@ -29,33 +29,3 @@ pub from mathlib.Logic.Equiv.List.Encodable use
     decode-List-succ, decode-List-zero, decode_list-encode_list-eq_self, encodable_of_list,
     encode-List-cons, encode-List-nil, length-le-encode
 unfoldable pub from mathlib.Logic.Equiv.List.Encodable use decode_list, encode_list
-
-pub mod List where
-  pub mod Vector where
-    pub from mathlib.Logic.Encodable.Pi.Encodable.List.Vector use countable, encodable
-
--- ── rulesets
-pub ruleset simps = (mathlib.Logic.Encodable.Basic.Encodable.Nonempty-Encodable,
-    mathlib.Logic.Encodable.Basic.Encodable.Nonempty-Encodableᵖ,
-    mathlib.Logic.Encodable.Basic.Encodable.decode-one,
-    mathlib.Logic.Encodable.Basic.Encodable.decode-prod-val,
-    mathlib.Logic.Encodable.Basic.Encodable.decode-sigma-val,
-    mathlib.Logic.Encodable.Basic.Encodable.decode-zero,
-    mathlib.Logic.Encodable.Basic.Encodable.decode₂-encode,
-    mathlib.Logic.Encodable.Basic.Encodable.encode-false,
-    mathlib.Logic.Encodable.Basic.Encodable.encode-inl,
-    mathlib.Logic.Encodable.Basic.Encodable.encode-inr,
-    mathlib.Logic.Encodable.Basic.Encodable.encode-prod-val,
-    mathlib.Logic.Encodable.Basic.Encodable.encode-sigma-val,
-    mathlib.Logic.Encodable.Basic.Encodable.encode-true,
-    mathlib.Logic.Encodable.Basic.Encodable.encode_inj,
-    mathlib.Logic.Encodable.Basic.Encodable.encodek,
-    mathlib.Logic.Equiv.Finset.Encodable.length-sorted_univ,
-    mathlib.Logic.Equiv.Finset.Encodable.mem-sorted_univ,
-    mathlib.Logic.Equiv.Finset.Encodable.sorted_univ-Nodup,
-    mathlib.Logic.Equiv.Finset.Encodable.sorted_univ-to_finset,
-    mathlib.Logic.Equiv.List.Encodable.decode-List-succ,
-    mathlib.Logic.Equiv.List.Encodable.decode-List-zero,
-    mathlib.Logic.Equiv.List.Encodable.decode_list-encode_list-eq_self,
-    mathlib.Logic.Equiv.List.Encodable.encode-List-cons,
-    mathlib.Logic.Equiv.List.Encodable.encode-List-nil)

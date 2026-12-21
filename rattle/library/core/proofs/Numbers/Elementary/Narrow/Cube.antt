@@ -15,20 +15,3 @@ from Rattle.core.specs.Numbers.Elementary.Models.Power use cbrt
 use Rattle.core.crate.needs {𝓁} as needs
 from std.Path use subst
 
-pub num-elementary-narrow-cube-of_power-returns :
-    needs.num-elementary-narrow-cube-of_power-returns-goal
-num-elementary-narrow-cube-of_power-returns it =
-    let root = found Model.roots (it.args.exponent % 3) _ (lit 0) it.element-value.is in
-    unfold Model.of_power in grind_qf
-
-pub num-elementary-narrow-cube-of_significand-returns :
-    needs.num-elementary-narrow-cube-of_significand-returns-goal
-num-elementary-narrow-cube-of_significand-returns it = unfold Model.of_significand in grind_qf
-
-pub num-elementary-narrow-cube-cbrt-returns-then-wrapping_sub-ge254 :
-    needs.num-elementary-narrow-cube-cbrt-returns-then-wrapping_sub-ge254-goal
-num-elementary-narrow-cube-cbrt-returns-then-wrapping_sub-ge254 it = undecided (cbrt it.args.x)
-
-pub num-elementary-narrow-cube-cbrt-returns : needs.num-elementary-narrow-cube-cbrt-returns-goal
-num-elementary-narrow-cube-cbrt-returns it =
-    subst (λ y. Decides y (cbrt it.args.x)) grind_qf (cbrt_decides it.args.x it.ranges.x.0 grind_qf)

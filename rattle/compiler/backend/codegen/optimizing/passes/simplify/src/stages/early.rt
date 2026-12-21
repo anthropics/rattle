@@ -34,38 +34,3 @@ pub fn unroll_early(
         Stepped f.old f.new spare.new s.new
         × StateOk eq.new.state
         × Fresh f.new s.new
-        × IfOk result (λ _. Analyzed s.new.analyses f.new)
-    }
-{
-    unroll_fully(f, spare, s, eq, Unrolling::Early)?;
-    unroll_periods(f, spare, s, eq)?;
-    if s.unroll.grown == 0 || !has_chained_loop(f, &s.analyses) {
-        return Ok(());
-    }
-    walk_with_preheaders(f, spare, s, eq)
-}
-
-/// The first walk adds up the steps of a round, and the second finds that each round starts at the
-/// table's start.
-fn unroll_periods(
-    f: &mut Func,
-    spare: &mut Func,
-    s: &mut Scratch,
-    eq: &mut Equations,
-) -> Result<(), Stopped>
-    requires { Ready_ f.old spare.old s.old × StateOk eq.old.state × Analyzed s.old.analyses f.old }
-    ensures {
-        Stepped f.old f.new spare.new s.new
-        × StateOk eq.new.state
-        × Fresh f.new s.new
-        × IfOk result (λ _. Analyzed s.new.analyses f.new)
-    }
-{
-    if !unroll(f, spare, s, Unrolling::Periods) {
-        return Ok(());
-    }
-    walk_with_preheaders(f, spare, s, eq)?;
-    number_with_ranges(f, spare, s, Stage::Early, Phis::New);
-    hoist_invariants(f, spare, s);
-    Ok(())
-}

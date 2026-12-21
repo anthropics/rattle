@@ -10,14 +10,3 @@ mod _ {ℓ} {F Arguments R : Type 0} where
   pub data Reaches (post : F → Arguments → R → F → Type ℓ) (start : F) : F → Type ℓ where
     at_start : Reaches post start start
     called : (it : F) (arguments : Arguments) (result : R) (after : F)
-        → Reaches post start it
-        → post it arguments result after
-        → Reaches post start after
-
-  abbrev pub EachCall :
-      (post : F → Arguments → R → F → Type ℓ) (start : F) → (Arguments → R → Type 0) → Type ℓ
-  EachCall post start Gives =
-      (it : F) (arguments : Arguments) (result : R) (after : F)
-      → Reaches post start it
-      → post it arguments result after
-      → Gives arguments result

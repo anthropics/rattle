@@ -31,36 +31,3 @@ pub record Fits (cases : List Case) (plan : Plan) : Type 0 where
   pub niche : plan.tag.size ≤ 8 → IsProperNiche plan.size plan.niche
 
 pub record IsTagged (plan : Plan) (case : Case) (number : ℕ) : Type 0 where
-  pub small : number < 256 ^ plan.tag.size
-  pub clear :
-      Each (λ slot. overlap (slot_range slot) plan.tag ≡ false) (placed case (plan.start case))
-  pub bytes : plan.tag ≡ plan.niche.bytes
-  pub not_untagged : is_number case.index plan.untagged ≡ false
-  pub outside : in_niche plan.niche number ≡ false
-
-pub record IsUntagged (plan : Plan) (case : Case) : Type 0 where
-  pub for_tags : Niche
-  pub has_for_tags : In for_tags (slot_niches (placed case (plan.start case)))
-  pub tag_bytes : for_tags.bytes ≡ plan.tag
-  pub tags : (other : Case) (number : ℕ)
-      → plan.tag_of other ≡ some number
-      → in_niche for_tags number ≡ true
-  pub has_niche : In case.niche (slot_niches (placed case (plan.start case)))
-  pub niche_bytes : case.niche.bytes ≡ plan.niche.bytes
-  pub left : is_inside plan.niche.numbers case.niche.numbers ≡ true
-
--- The variants can be told apart.
-pub record Tells (cases : List Case) (plan : Plan) : Type 0 where
-  pub narrow : plan.tag.size ≤ 8
-  pub tagged : (case : Case) (number : ℕ)
-      → In case cases
-      → plan.tag_of case ≡ some number
-      → IsTagged plan case number
-  pub unique : (i j : ℕ) (a b : Case) (number : ℕ)
-      → get_elem? cases i ≡ some a
-      → get_elem? cases j ≡ some b
-      → plan.tag_of a ≡ some number
-      → plan.tag_of b ≡ some number
-      → i ≡ j
-  pub untagged :
-      (case : Case) → In case cases → plan.untagged ≡ some case.index → IsUntagged plan case

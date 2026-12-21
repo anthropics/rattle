@@ -10,15 +10,3 @@ impl Drop for Handle {
         true
     }
 }
-
-fn through_bound<T: Drop>() -> bool {
-    T::drops_nothing()
-}
-
-fn through_trait() -> bool {
-    <u8 as Drop>::drops_nothing()
-}
-
-fn through_type() -> bool {
-    u8::drops_nothing()
-}

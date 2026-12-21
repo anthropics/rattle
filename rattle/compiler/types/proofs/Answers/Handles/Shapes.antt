@@ -24,28 +24,3 @@ handles-shapes-impl-TypeRef-a-as_bound-invariant_of-result known =
     record {
       is_read = record {
         kinded = known.requires.kinded;
-        head = grind_qf only (known.trait_of.ensures.id,
-            (rw known.in-Bound.is at known.head-trait_id.ensures).value);
-        listed = grind_qf only (known.trait_of.ensures.id, known.trait_of.ensures.at);
-        lifetimes = lifetimes;
-        arguments = arguments;
-        first = known.first_child.ensures.value;
-      };
-    }
-
-pub handles-shapes-impl-TypeRef-a-shape-returns :
-    goal.handles-shapes-impl-TypeRef-a-shape-returns-goal
-handles-shapes-impl-TypeRef-a-shape-returns known = elim known.match-head.branch [
-  | inl way ↦ grind_qf
-  | inr (inl way) ↦ grind_qf
-  | inr (inr (inl way)) ↦ grind_qf
-  | inr (inr (inr (inl way))) ↦
-      let head = HeadRef-variants.BuiltIn way.trait_of.result in
-      bridge.but (way.value-is 0) (
-        simp way.value-is (((grind, grind,
-              has_counts known.args.self head known.ranges.self-item-invariant.is_formed
-                known.ranges.self-invariant.is_in_table grind grind),
-            way.first_child-in-BuiltIn.ensures.value),
-          refl))
-  | inr (inr (inr (inr way))) ↦ grind_qf
-]

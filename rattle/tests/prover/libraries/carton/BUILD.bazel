@@ -6,11 +6,3 @@ load("//bazel:rules.bzl", "rattle_library")
 
 rattle_logic(
     name = "logic",
-    libraries = {"//tests/prover/libraries/dozens": "Dozens"},
-)
-
-rattle_library(
-    name = "carton",
-    logic = ":logic",
-    visibility = ["//tests/prover/libraries:__subpackages__"],
-)

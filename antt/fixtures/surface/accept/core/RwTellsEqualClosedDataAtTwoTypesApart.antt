@@ -15,19 +15,3 @@ data 𝔹 : Type 0 where
 data Maybe (A : Type 0) : Type 0 where
   nothing : Maybe A
   just : A → Maybe A
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-data Both : Type 0 where
-  both : Maybe 𝔹 → Maybe ℕ → Both
-
-data Htob : Type 0 where
-  htob : Maybe ℕ → Maybe 𝔹 → Htob
-
-abbrev at-the-second : (m : Maybe ℕ) → nothing ≡ m → both nothing m ≡ both nothing m → both nothing nothing ≡ both nothing nothing
-at-the-second m e h = rw e h
-
-abbrev at-the-first : (m : Maybe ℕ) → nothing ≡ m → htob m nothing ≡ htob m nothing → htob nothing nothing ≡ htob nothing nothing
-at-the-first m e h = rw e h

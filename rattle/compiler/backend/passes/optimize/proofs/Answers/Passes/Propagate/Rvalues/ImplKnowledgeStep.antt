@@ -30,34 +30,3 @@ passes-propagate-rvalues-impl-Knowledge-step-returns-clause-learns known =
               middle = _;
               replaced = in_further it.replaced way.value-in-Further.ensures.learns;
               composed = then_further _ it.composed;
-            }),
-              refl))
-      | inr (inr (inl way)) ↦ bridge.but (way.value-is 0) (
-          simp way.value-is
-            (λ _ _ _ it. rw way.in-Field.is (record {
-              middle = _;
-              replaced = in_field _ _ it.replaced;
-              composed = then_field _ _ it.composed;
-            }),
-              refl))
-      | inr (inr (inr way)) ↦ bridge.but (way.value-is 0) (
-          simp way.value-is
-            (λ _ _ _ it. rw way.in-Unaligned.is (record {
-              middle = _;
-              replaced = in_unaligned it.replaced;
-              composed = then_unaligned it.composed;
-            }),
-              refl))
-    ]
-
-pub passes-propagate-rvalues-impl-Knowledge-step-returns-clause-names :
-    goal.passes-propagate-rvalues-impl-Knowledge-step-returns-clause-names-goal
-passes-propagate-rvalues-impl-Knowledge-step-returns-clause-names known =
-    elim known.match-step.branch [
-      | inl way ↦
-          bridge.but (way.value-is 0)
-            (simp way.value-is (way.element.ensures.reads _ way.value.ensures.names, refl))
-      | inr (inl way) ↦ grind_qf
-      | inr (inr (inl way)) ↦ grind_qf
-      | inr (inr (inr way)) ↦ grind_qf
-    ]

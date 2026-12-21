@@ -17,22 +17,3 @@ const fn first() -> Command {
     measure
 }
 
-fn measure(name: &str) -> u8 {
-    name.len() as u8
-}
-
-/// It reads the table that it is in.
-fn count(_name: &str) -> u8 {
-    COMMANDS.len() as u8
-}
-
-fn main() -> u8 {
-    let mut total = (FIRST.0)(FIRST.1);
-    for (name, command) in COMMANDS {
-        total += command(name);
-    }
-    match FALLBACKS[1] {
-        Some(command) => total + command("x"),
-        None => total,
-    }
-}

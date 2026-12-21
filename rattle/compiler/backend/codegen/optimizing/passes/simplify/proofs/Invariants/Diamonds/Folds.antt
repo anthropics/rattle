@@ -14,18 +14,3 @@ diamonds-folds-hand_floats = record {
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
         λ row-at. Unit;
 }
-
-abbrev pub diamonds-folds-part : goal.diamonds-folds-part-given {0}
-diamonds-folds-part = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. OnlyListed now.copies-initial.old now.copies.old;
-}
-
-abbrev pub diamonds-folds-straight_on : goal.diamonds-folds-straight_on-given {0}
-diamonds-folds-straight_on = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
-}

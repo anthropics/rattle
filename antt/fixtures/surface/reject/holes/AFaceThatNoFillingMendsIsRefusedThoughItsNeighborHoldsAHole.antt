@@ -13,18 +13,3 @@ data ℕ : Type 0 where
 
 abbrev sel : ℕ → ℕ → ℕ
 sel zero x = x
-sel (suc n) x = suc x
-
-data T : Type 0 where
-  a : T
-  c : T
-  p : (i : 𝕀) → T [ i = 0 ↦ a | i = 1 ↦ a ]
-  r : (i : 𝕀) → T [ i = 0 ↦ a | i = 1 ↦ c ]
-  s : (i j : 𝕀) → T [ i = 0 ↦ p j | i = 1 ↦ c | j = 0 ↦ r i | j = 1 ↦ r i ]
-
-abbrev g : T → ℕ
-g a = suc zero
-g c = ?
-g (p i) = suc (sel ? zero)
-g (r i) = ?
-g (s i j) = zero

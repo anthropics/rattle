@@ -19,23 +19,3 @@ note: the value is at uses.rt:23:10
    |
 23 | fn leaks(_value: Linear) {}
    |          ^^^^^^
-
-error: a field here is private
-  --> uses.rt:26:17
-   |
-26 |     let Local { value } = local;
-   |                 ^^^^^
-
-error: `Local` doesn't implement `Send`, since `RustBox` doesn't implement `Send`
-  --> uses.rt:34:5
-   |
-34 |     needs_send(local)
-   |     ^^^^^^^^^^^^^^^^^
-
-error: a value is dropped while it is borrowed
-  --> uses.rt:37:42
-   |
-37 | fn dangles(local: Local) -> &'static str {
-   |                                          ^
-
-found 6 errors

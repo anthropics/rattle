@@ -26,30 +26,3 @@ mod unseen {
 
 pub struct Own;
 
-fn not_in_scope() -> u64 {
-    Own.get()
-}
-
-mod narrow {
-    use super::T2;
-
-    pub fn moves_out(it: &super::S2) -> u64 {
-        it.get()
-    }
-}
-
-struct Text(String);
-
-trait Lent<'a> { fn get(self) -> &'a str; }
-impl<'a> Lent<'a> for &'a Text { fn get(self) -> &'a str { &self.0 } }
-
-fn outlives() -> usize {
-    let lent;
-    {
-        let text = Text(String::new());
-        lent = text.get();
-    }
-    lent.len()
-}
-
-fn main() {}

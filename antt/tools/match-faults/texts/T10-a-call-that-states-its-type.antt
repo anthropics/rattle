@@ -8,12 +8,3 @@
 
 abbrev same : Path ℕ zero zero
 same = λ i. zero
-
-abbrev beside : ℕ → ℕ × Path ℕ zero zero
-beside m = (m, same)
-
-abbrev f : P → ℕ
-f (mk a b) = (rw same at (beside a)).0
-
-ok : Id ℕ (f (mk zero n1)) zero
-ok = refl

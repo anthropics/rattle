@@ -18,23 +18,3 @@ from std.Option use none, some
 from std.Path use refl, ◌≡◌
 
 abbrev IsRight : (input stream : List ℕ) → Type 0
-IsRight input stream =
-    (decode stream ≡ some input)
-    × (length stream ≤ stored_size (length input))
-    × (take 1 stream ≡ [ 0x78 ])
-
-abbrev Always : List Exchange → Type 0
-Always = OnCourse IsRight
-
-abbrev Ends : (status : ℕ) → List Exchange → Type 0
-Ends status calls = Exits (λ input stream. (status ≡ 0) × IsRight input stream) calls status
-
-its_claim : main-guarantee ≡ λ _. record {
-  always = AlwaysOfCalls Always;
-  ensures = EndsOfCalls Always λ status calls. Both (Unit {0}) (Ends status calls);
-  may_panic = false;
-  total = none;
-  detaches = true;
-  limit = none;
-}
-its_claim = refl

@@ -6,10 +6,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data F : ℕ → Type 0 where
-  b : (k : ℕ) → F k
-  p : (k : ℕ) (i : 𝕀) → F k [ i = 0 ↦ b k | i = 1 ↦ b k ]
-
-abbrev g : (n : ℕ) → F n → ℕ × ℕ → ℕ × ℕ
-g n (b u) y = y
-g n (p u i) (c, d) = (d, c)

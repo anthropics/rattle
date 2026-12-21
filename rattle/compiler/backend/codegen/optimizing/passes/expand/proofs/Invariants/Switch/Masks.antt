@@ -18,23 +18,3 @@ switch-masks-first_to = record {
 
 abbrev pub switch-masks-leads : goal.switch-masks-leads-given {0}
 switch-masks-leads = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Lacks now.f.now now.args.cases.first (row-at - now.args.cases.first) now.key;
-}
-
-abbrev pub switch-masks-mask_for : goal.switch-masks-mask_for-given {0}
-switch-masks-mask_for = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (k-at ≤ 63)
-          × Marks k-at now.mask λ j. hits (cases_of now.f.now now.cases) now.to.id (now.least + j);
-}
-
-abbrev pub switch-masks-row_to_test : goal.switch-masks-row_to_test-given {0}
-switch-masks-row_to_test = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}

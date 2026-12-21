@@ -23,27 +23,3 @@ path-key-order = record {
 
 abbrev pub path-key-hash : (generics : _) → asked_for.path-key-hash-given generics
 path-key-hash generics = record {
-  loop-rest = λ now.
-      let state = generics.H-Hasher.state in
-      (now.state.new ≡ now.args.state.new)
-      × (each hash_component (names now.rest.now) (state now.state.old)
-        ≡ each hash_component (components now.args.path.now) (state now.args.state.old));
-  loop-rest-measure = λ now. length now.rest;
-}
-
-abbrev pub path-key-shared_prefix : asked_for.path-key-shared_prefix-given
-path-key-shared_prefix = record {
-  loop-index = λ now.
-      now.index ≤ now.len
-      × ((i : ℕ) → i < now.index → byte_at now.args.left.now i ≡ byte_at now.args.right.now i);
-  loop-index-measure = λ now. now.len - now.index;
-}
-
-abbrev pub path-key-next_rank : asked_for.path-key-next_rank-given
-path-key-next_rank = record {
-  loop-index = λ now.
-      now.args.start ≤ now.index
-      × now.index ≤ length now.args.path.now
-      × (ranks_below now.args.path.now now.index ≡ ranks_below now.args.path.now now.args.start);
-  loop-index-measure = λ now. length now.path - now.index;
-}

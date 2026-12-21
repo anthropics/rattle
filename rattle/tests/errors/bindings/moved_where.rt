@@ -10,15 +10,3 @@ fn only_one_reaches(it: Box<u8>, early: bool) {
     let _other = it;
     eat(it);
 }
-
-fn in_an_earlier_turn(it: Box<u8>) {
-    loop {
-        let _value = *it;
-        eat(it);
-    }
-}
-
-fn by_a_pattern(it: Option<Box<u8>>) {
-    if let Some(_inner) = it {}
-    let _again = it;
-}

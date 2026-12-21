@@ -15,19 +15,3 @@ mod tests {
             logic l
             total_if { MayLockAtExit ForTests.tests-KEY-exit_level this-call }
         {
-            unsafe {
-                access::replace(
-                    &raw const KEY,
-                    value,
-                    access::destroy::<u8>,
-                    access::stage(&raw const KEY),
-                )
-            }
-        }
-    }
-
-    #[test]
-    fn starts_empty() {
-        assert!(LocalKey::access(Some(1)).is_none());
-    }
-}

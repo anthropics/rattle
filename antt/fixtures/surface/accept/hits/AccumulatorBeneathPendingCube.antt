@@ -10,15 +10,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-data Wrap : Type 0 where
-  w : S¹ → ℕ → Wrap
-abbrev uwa : Wrap → ℕ → ℕ
-uwa (w base zero) acc = acc
-uwa (w base (suc n)) acc = uwa (w base n) (suc acc)
-uwa (w (loop i) zero) acc = acc
-uwa (w (loop i) (suc n)) acc = uwa (w (loop i) n) (suc acc)
-abbrev probe : (i : 𝕀) → ℕ
-probe i = uwa (w (loop i) (suc (suc zero))) zero

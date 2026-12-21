@@ -23,28 +23,3 @@ pub mod DFinsupp where
 pub mod Finsupp where
   pub from mathlib.Data.Finsupp.ToDFinsupp.Finsupp use Equiv-DFinsupp
 mod Small where
-  pub from mathlib.Logic.Small.Basic.Small use of_Injective
-  pub from mathlib.Logic.Small.Defs.Small use map
-
-pub mod DFinsupp where
-  instance pub small {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {π : ι → Type κ} ⦃cπ : (a : ι) → Coded (π a)⦄
-      ⦃zeroπ : (i : ι) → Zero (π i)⦄ ⦃smallι : Small {ℓ, μ} ι⦄
-      ⦃smallπ : (i : ι) → Small {κ, μ} (π i)⦄
-      → Small {ℓ ⊔ κ, μ} (Π₀ π)
-  unfolding Injectiveᵖ
-  small {ι} {π} = Small.of_Injective (enc inj)
-    where
-      inj : (a b : Π₀ π) → ◌≡◌ {A = (i : ι) → π i} (λ j. ⟦ a ⟧ j) (λ j. ⟦ b ⟧ j) → a ≡ b
-      inj a b e = ext (fun_ext⁻ e)
-
-pub from DFinsupp use small as DFinsupp-small
-
-pub mod Finsupp where
-  instance pub small {ℓ κ μ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄
-      ⦃smallR : Small {κ, μ} R⦄ ⦃smallσ : Small {ℓ, μ} σ⦄
-      → Small {ℓ ⊔ κ, μ} (σ →₀ R)
-  small = Small.map (Equiv-DFinsupp ⦃dι = λ a b. classical⦄ ⦃inst = λ m. classical⦄)
-
-pub from Finsupp use small as Finsupp-small

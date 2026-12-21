@@ -9,13 +9,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-infix 5 ◌⊞◌
-abbrev ◌⊞◌ : (i j k : 𝕀) → ℕ [ i = 0 ↦ zero ]
-◌⊞◌ = λ i j k. zero
-
-abbrev at3 : (k l m : 𝕀) → ℕ
-at3 k l m = (k ⊞ l) m
-
-abbrev corner : ℕ
-corner = (0 ⊞ 1) 1

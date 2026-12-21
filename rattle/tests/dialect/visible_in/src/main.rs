@@ -15,20 +15,3 @@ mod outer {
             }
         }
 
-        pub(in crate::outer::inner) fn own() -> u8 {
-            1
-        }
-
-        pub(in super::super) fn everywhere() -> u8 {
-            2
-        }
-    }
-
-    pub fn number() -> u8 {
-        inner::Made::new().number
-    }
-}
-
-fn main() {
-    assert!(outer::number() == 1 && outer::inner::everywhere() == 2);
-}

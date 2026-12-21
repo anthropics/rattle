@@ -9,14 +9,3 @@ record Sig : Set where
   constructor _,_
   field
     fst : A
-    snd : P fst
-
-data Tree : Set where
-  leaf : Tree
-  node : (a : A) → P a → Tree → Tree
-
-data Pointed (a₀ : A) : A → Set where
-  pt : Pointed a₀ a₀
-
-getFst : Sig → A
-getFst s = Sig.fst s

@@ -10,15 +10,3 @@ import Dir.Inner
 record Dir : Set where
   constructor mkDir
   field
-    size : ℕ
-
--- its own 'pick', so that the user below must write Dir.Inner's qualified
-pick : Dir → ℕ
-pick d = Dir.size d
-
--- the file that DECLARES 'Dir' writes a name of Dir.Inner qualified (its own 'pick' is nearer)
-twice : ℕ
-twice = Dir.Inner.pick (suc (suc zero))
-
-twice-is : twice ≡ suc (suc zero)
-twice-is = refl

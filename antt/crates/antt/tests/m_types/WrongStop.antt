@@ -4,9 +4,3 @@
 from std.Path use ◌≡◌, refl
 from std.Logic use ◌⊎◌, inr
 from std.M use F, M, out, apo, apo_unique
-
-abbrev stay : (A : Type 0) → M A (λ _. Unit {0}) → F A (λ _. Unit {0}) (M A (λ _. Unit {0}) ⊎ M A (λ _. Unit {0}))
-stay A s = ((out _ _ s).0, λ _. inr s)
-
-wrong : (A : Type 0) (s : M A (λ _. Unit {0})) → s ≡ apo A (λ _. Unit {0}) (stay A) s
-wrong A = apo_unique A (λ _. Unit {0}) (stay A) (λ s. s) (λ s. refl)

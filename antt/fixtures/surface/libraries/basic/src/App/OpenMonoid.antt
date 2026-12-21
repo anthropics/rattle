@@ -10,14 +10,3 @@
 from basic.Data.Nat use ℕ, two
 from basic.Data.Monoid use Monoid, Path, ℕ+
 
-mod _ (M : Monoid ℕ) where
-  open M use ◌·◌, assoc
-
-  abbrev reassoc : (x y z : ℕ) → Path ℕ (x · y · z) ((x · y) · z)
-  reassoc x y z = assoc x y z
-
-  abbrev thrice : ℕ → ℕ
-  thrice x = x · x · x
-
-abbrev t : ℕ
-t = thrice ℕ+ two

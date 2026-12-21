@@ -20,24 +20,3 @@ fn main() -> u8
     };
     cli::write_output(&encode(&input, level()))
 }
-
-#[total]
-fn encode(input: &[u8], level: u8) -> Vec<u8>
-    ensures { specs.Compresses input.now result }
-{
-    let mut stream = Vec::zeroed(compress_bound(input.len()));
-    let len = compress(input, level, &mut stream);
-    stream.truncate(len);
-    stream
-}
-
-/// It is 6 unless the first argument is another.
-fn level() -> u8 {
-    let mut arguments = std::env::args();
-    let _path = arguments.next_bytes();
-    match arguments.next_bytes() {
-        Some(&[digit @ b'0'..=b'9']) => digit - b'0',
-        Some(b"10") => 10,
-        _ => 6,
-    }
-}

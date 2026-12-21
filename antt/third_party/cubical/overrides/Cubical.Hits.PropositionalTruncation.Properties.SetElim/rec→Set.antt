@@ -29,33 +29,3 @@ abbrev rec→Set-agree {ℓ ℓ₁} :
 rec→Set-agree {B = B} Bset {A = A} f' v w = elim [
   | ∣◌∣₁ a ↦
       ◌∙◌ {ℓ} {A = B} {x = v.0} {y = f' a} {z = w.0} (v.1 a)
-        (sym {ℓ} {A = B} {x = w.0} {y = f' a} (w.1 a))
-  | squash₁ (t → p) (u → q) j ↦ Bset v.0 w.0 p q j
-]
-
-abbrev rec→Set-G {ℓ ℓ₁} :
-    {B : Type ℓ}
-    → (Bset : IsSet {ℓ} B) → {A : Type ℓ₁} → (f' : A → B)
-    → (kf : Constant2 {ℓ₁, ℓ} {A = A} {B = B} f') → (t : ∥◌∥₁ {ℓ₁} A)
-    → (b : B) × ((a : A) → ◌≡◌ {ℓ} {A = B} b (f' a))
-rec→Set-G {B = B} Bset {A = A} f' kf = elim [
-  | ∣◌∣₁ x ↦ (f' x, λ a. kf x a)
-  | squash₁ (t → gt) (u → gu) i ↦ (
-    rec→Set-agree {ℓ, ℓ₁} {B = B} Bset {A = A} f' gt gu t i,
-    IsProp→PathP {ℓ ⊔ ℓ₁}
-        {B = λ i'.
-          (a : A)
-          → ◌≡◌ {ℓ} {A = B} (rec→Set-agree {ℓ, ℓ₁} {B = B} Bset {A = A} f' gt gu t i') (f' a)}
-        (λ i'.
-          IsProp-Π {ℓ₁, ℓ} {A = A}
-            (λ a. ◌≡◌ {ℓ} {A = B} (rec→Set-agree {ℓ, ℓ₁} {B = B} Bset {A = A} f' gt gu t i') (f' a))
-            (λ a. Bset (rec→Set-agree {ℓ, ℓ₁} {B = B} Bset {A = A} f' gt gu t i') (f' a)))
-        gt.1 gu.1 i,
-  )
-]
-
-abbrev pub rec→Set {ℓ ℓ₁} :
-    {B : Type ℓ}
-    → (Bset : IsSet {ℓ} B) → {A : Type ℓ₁} → (f' : A → B)
-    → (kf : Constant2 {ℓ₁, ℓ} {A = A} {B = B} f') → (x : ∥◌∥₁ {ℓ₁} A) → B
-rec→Set {B = B} Bset {A = A} f' kf t = (rec→Set-G {ℓ, ℓ₁} {B = B} Bset {A = A} f' kf t).0

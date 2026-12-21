@@ -8,13 +8,3 @@
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
-
-claim : (A : 𝕀 → Type 0) (r s : 𝕀) (l : List (A r)) → Path ℕ
-  (elim List {0} (A s) (λ _. ℕ) zero (λ a t h. suc h) (coe r s (z. List (A z)) l))
-  (elim List {0} (A r) (λ _. ℕ) zero (λ a t h. suc h) l)
-claim = λ A (r s : 𝕀) l. ⟨_⟩ elim List {0} (A r) (λ _. ℕ) zero (λ a t h. suc h) l

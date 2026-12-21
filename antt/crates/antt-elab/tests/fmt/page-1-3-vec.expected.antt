@@ -19,23 +19,3 @@ infixr 5 ◌++ᵥ◌
 abbrev pub ◌++ᵥ◌ {ℓ} : {A : Type ℓ} {m n : ℕ} → Vec A m → Vec A n → Vec A (m + n)
 [] ++ᵥ ys = ys  -- the index m IS a variable: it is bound in the goal with the scrutinee,
 (x ∷ xs) ++ᵥ ys = x ∷ (xs ++ᵥ ys)  --   motive λ m v. Vec A n → Vec A (m + n); the [] case's goal is
-    --   Vec A (zero + n), i.e. Vec A n by computation — no equation, no transport
-
-abbrev pub vfilterLen {ℓ} : {A : Type ℓ} {n : ℕ} (p : A → Bool) (xs : Vec A n) → (k : ℕ) × Vec A k
-vfilterLen p = elim [
-  | [] ↦ (zero, [])
-  | x ∷ (xs → r) ↦
-      elim (p x)  -- match on p x mid-definition; the goal does not mention it, so the
-        [
-          | true ↦ (suc r.0, x ∷ r.1)  -- motive is constant — stated, not guessed
-          | false ↦ r
-        ]
-]
-
-abbrev pub vlast {ℓ} : {A : Type ℓ} {n : ℕ} → Vec A (suc n) → A
-vlast {A} (x ∷ xs) = go x xs
-  where  -- honest: Agda accepts  vlast (x ∷ y ∷ ys) = vlast (y ∷ ys);  we do not
-    go : {k : ℕ} → A → Vec A k → A  --   (a call on a rebuilt constructor is not a hypothesis, §2.3), so the
-    go x [] = x  --   recursion is restructured; go is lifted to a private top-level
-    go x (y ∷ ys) = go y ys  --   definition over ℓ and A (§2.1); the call  go y ys  IS a hypothesis (§2.3).
-        --   {A} binds the signature's implicit by name so the where block can use it

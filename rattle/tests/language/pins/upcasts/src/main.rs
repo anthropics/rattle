@@ -18,22 +18,3 @@ impl Future for Ready {
         Poll::Ready(self.0)
     }
 }
-
-impl Named for Ready {}
-
-fn show(future: Pin<&mut dyn Future<Output = u8>>) {
-    if let Poll::Ready(it) = future.poll(&mut Context::from_waker(Waker::noop())) {
-        println!("{it}");
-    }
-}
-
-fn main() {
-    let mut named: Pin<Box<dyn Named>> = Box::pin(Ready(3));
-    show(named.as_mut());
-    let mut plain: Pin<Box<dyn Future<Output = u8>>> = named;
-    show(plain.as_mut());
-
-    let sent: Pin<Box<dyn Future<Output = u8> + Send>> = Box::pin(async { 4 });
-    plain = sent;
-    show(plain.as_mut());
-}

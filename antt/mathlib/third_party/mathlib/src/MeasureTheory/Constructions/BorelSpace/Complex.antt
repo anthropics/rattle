@@ -19,23 +19,3 @@ from mathlib.Prelude.Base use Coded, El-coded, El-encodes, in_refl, Π_encodes, 
 from mathlib.Prelude.Measure use BorelSpace, MeasurableSpace, borel
 from mathlib.Prelude.Topology use
     PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space
-
-pub mod RcLike where
-  instance abbrev pub measurable_space {ℓ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ → MeasurableSpace 𝕜
-  measurable_space {𝕜} = borel 𝕜
-
-  instance pub borel_space {ℓ} : {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ → BorelSpace 𝕜
-  borel_space = BorelSpace.mk in_refl
-
-pub from RcLike use measurable_space as RcLike-measurable_space, borel_space as RcLike-borel_space
-
-pub mod Complex where
-  instance abbrev pub measurable_space : MeasurableSpace ℂ
-  measurable_space = borel ℂ
-
-  instance pub borel_space : BorelSpace ℂ
-  borel_space = BorelSpace.mk in_refl
-
-pub from Complex use
-    measurable_space as Complex-measurable_space, borel_space as Complex-borel_space

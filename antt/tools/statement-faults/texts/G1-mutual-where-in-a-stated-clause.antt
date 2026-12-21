@@ -13,17 +13,3 @@ mutual
     un : T → U
 
 abbrev mutual
-  f : T → ℕ
-  f tl = zero
-  f (tn u) = k (mk zero (suc zero)) where
-    k : Pair → ℕ
-    k (mk a b) = a
-  g : U → ℕ
-  g ul = zero
-  g (un w) = f w
-
-reads-true : Eq ℕ (f (tn ul)) zero
-reads-true = rfl
-
-reads-false : Eq ℕ (f (tn ul)) (suc zero)
-reads-false = rfl

@@ -18,23 +18,3 @@ impl Write for Narrow {
 }
 
 struct Loud;
-
-impl Display for Loud {
-    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-        println!("shown");
-        f.write_str("loud")
-    }
-}
-
-fn main() {
-    let (number, word) = (-12, "word");
-    for room in [100, 9, 2] {
-        println!("{:?}", write!(Narrow(room), "a{number}b{word:>6}{}c", Loud));
-    }
-    println!("{:?}", write!(Narrow(0), ""));
-
-    let mut bytes = [0u8; 6];
-    let mut rest: &mut [u8] = &mut bytes;
-    println!("{:?}", write!(rest, "{number} {word}{}", Loud).map_err(|error| error.kind()));
-    println!("{bytes:?}");
-}

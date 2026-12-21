@@ -8,13 +8,3 @@
 -- definite mismatch would have used at once (the face, the body's value there, the prescribed
 -- one), which the postponed constraint records (docs/elaborator/s5 §5.8, `unify::About`).
 data Bool : Type 0 where
-  true false : Bool
-abbrev not : Bool → Bool
-not true = false
-not false = true
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-abbrev K : {c : Bool} → Path {0} Bool (not c) (not c) → Id {0} Bool c false → Bool
-K p e = true
-abbrev lw : Bool
-lw = K (λ i. false) refl

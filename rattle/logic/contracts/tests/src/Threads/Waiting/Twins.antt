@@ -26,31 +26,3 @@ main = fn [] Ty.unit [ non_null, word ] λ flag found.
       flag ≔ static_pointer 0
       ⨾ call found (function 1 []) [ copy flag ]
       ⨾ switch (copy found) (arm [ 0 ] skip (otherwise (return (constant Ty.unit 0) ⨾ skip)))
-      ⨾ skip)
-    ⨾ skip
-
-abbrev pub never_set : Program
-never_set = record (program x86_64 [] [ main, is_set ]) {
-  statics = [
-    record { id = 0; terms = []; type = word; initial = scalar_constant word 0; writable = true },
-  ];
-}
-
-abbrev pub spinning_main : Invocation
-spinning_main = first_call never_set []
-
-spins : Lasso never_set spinning_main
-spins = record {
-  count = 1;
-  lead_in = [ 0, 0, 0, 0, 0, 0, 0, 0 ];
-  cycle = (0, [ 0, 0, 0, 0, 0 ]);
-  arrives = refl;
-  repeats = λ _. refl;
-  checks = refl;
-}
-
-pub spins_forever {κ} : (g : Guarantee {κ})
-    → IsOrdinary never_set g.outside
-    → may_deadlock g.fold ≡ false
-    → ¬ (Guarantees never_set spinning_main g)
-spins_forever = never_ends spins

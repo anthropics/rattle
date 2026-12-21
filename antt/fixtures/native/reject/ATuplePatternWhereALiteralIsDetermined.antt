@@ -5,9 +5,3 @@
 -- pattern there.
 -- twin: accept/ALiteralIsTheFormThatItAbbreviates.antt; its `pair`; broken: a tuple pattern for `suc _`
 from Prim.Native.Nat use ℕ, zero, suc
-
-data P : (ℕ × ℕ) → Type 0 where
-  mk : P (2, 3)
-
-abbrev pair : (q : ℕ × ℕ) → P q → ℕ
-pair ((x, y), _) mk = 1

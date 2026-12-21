@@ -26,30 +26,3 @@ abbrev pub ℚ_semiring : Semiring ℚ
   add-zero = RatLaws.add-zero;
   mul_assoc = RatLaws.mul_assoc;
   mul_comm = RatLaws.mul_comm;
-  mul-one = RatLaws.mul-one;
-  mul-zero = Ordered.mul-zero RatLaws.ℚ_algebra;
-  mul-add = RatLaws.mul-add;
-  pow-zero = λ x. refl;
-  pow-suc = λ x n. RatLaws.mul_comm x (x ^ n);
-  nat-zero = refl;
-  nat-suc = λ n. RatFacts.nat-suc n ∙ RatLaws.add_comm 𝟙 (nat n);
-}
-
-abbrev pub ℚ_ring : Ring ℚ
-ℚ_ring = record {
-  semiring = ℚ_semiring;
-  neg = neg;
-  ◌-◌ = ◌-◌;
-  add-neg = RatLaws.add-neg;
-  sub-eq = λ x y. refl;
-}
-
-abbrev pub ℚ_field : Field ℚ
-ℚ_field =
-    field_of_dec ℚ_ring ◌/◌ (λ x y. refl) (λ x. RatFacts.ℚ_discrete x 𝟘) RatLaws.mul-inv
-      RatLaws.inv-zero
-
-pub ℚ_char_zero : (n : ℕ) → nat (suc n) ≢ 𝟘
-ℚ_char_zero n e =
-    let h : nat (suc n) ≤ 𝟘 = subst (nat (suc n) ≤◌) e (RatLaws.nat_mono (suc n) (suc n) omega) in
-    omega (RatLaws.nat_reflects (suc n) 0 h)

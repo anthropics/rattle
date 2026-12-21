@@ -27,32 +27,3 @@ pub mod IsVanishingOn where
 pub mod TemperedDistribution where
   pub from mathlib.Analysis.Distribution.Support.Distribution.TemperedDistribution use
       dsupport-delta, dsupport-iterated_line_deriv_op-subset, dsupport-line_deriv_op-subset,
-      dsupport-smul_left_clm-subset
-
-  pub mod IsVanishingOn where
-    pub from mathlib.Analysis.Distribution.Support.Distribution.TemperedDistribution.IsVanishingOn use
-        iterated_line_deriv_op, line_deriv_op, smul_left_clm
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.Analysis.Distribution.Distribution.Distribution.delta-eq-zero_of_not_mem,
-      mathlib.Analysis.Distribution.Distribution.Distribution.delta_apply,
-      mathlib.Analysis.Distribution.Distribution.Distribution.line_deriv_op_apply_apply,
-      mathlib.Analysis.Distribution.Distribution.Distribution.map_clm_apply,
-      mathlib.Analysis.Distribution.Distribution.Distribution.of_fun-add,
-      mathlib.Analysis.Distribution.Distribution.Distribution.of_fun-dirac-eq-delta,
-      mathlib.Analysis.Distribution.Distribution.Distribution.of_fun-neg,
-      mathlib.Analysis.Distribution.Distribution.Distribution.of_fun-smul,
-      mathlib.Analysis.Distribution.Distribution.Distribution.of_fun-zero,
-      mathlib.Analysis.Distribution.Support.Distribution.not_mem-dsupport_iff)
-
-pub ruleset fun_prop = (mathlib.Analysis.Distribution.Support.Distribution.IsVanishingOn,
-    mathlib.Analysis.Distribution.Support.Distribution.IsVanishingOn.delta,
-    mathlib.Analysis.Distribution.Support.Distribution.IsVanishingOn.iterated_line_deriv_op,
-    mathlib.Analysis.Distribution.Support.Distribution.IsVanishingOn.line_deriv_op,
-    mathlib.Analysis.Distribution.Support.Distribution.TemperedDistribution.IsVanishingOn.iterated_line_deriv_op,
-    mathlib.Analysis.Distribution.Support.Distribution.TemperedDistribution.IsVanishingOn.line_deriv_op,
-    mathlib.Analysis.Distribution.Support.Distribution.TemperedDistribution.IsVanishingOn.smul_left_clm)
-
-pub ruleset gcongr = (mathlib.Analysis.Distribution.Support.Distribution.IsVanishingOn.mono,
-    mathlib.Analysis.Distribution.Support.Distribution.dsupport-subset-dsupport)

@@ -15,19 +15,3 @@ data Bool : Type 0 where
 
 mutual
   data P1 : Type 0 where
-    p0 : P1
-    p1 : P2 → P1
-  data P2 : Type 0 where
-    q0 : P2
-    q1 : P1 → P2
-    q2 : (x : P1) (k : 𝕀) → P2 [ k = 0 ↦ q1 x | k = 1 ↦ q1 x ]
-
-abbrev mutual
-  a : P1 → Bool → ℕ
-  a p0     true  = zero
-  a (p1 x) true  = b x
-  a y      false = zero
-  b : P2 → ℕ
-  b q0       = zero
-  b (q1 x)   = a x true
-  b (q2 x k) = a x true

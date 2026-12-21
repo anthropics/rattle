@@ -15,19 +15,3 @@ infixl 6 ◌+◌
 abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero  + n = n
 suc m + n = suc (m + n)
-
-mutual
-  data Tr : Type 0 where
-    nd : Fo → Tr
-  data Fo : Type 0 where
-    fn : Fo
-    fc : Tr → Fo → Fo
-
-abbrev mutual
-  st : Tr → ℕ → ℕ
-  st (nd f) zero = sf f zero
-  st (nd f) (suc zero) = suc (sf f zero)
-  st (nd f) (suc (suc n)) = suc (st (nd f) n) + sf f n
-  sf : Fo → ℕ → ℕ
-  sf fn n = n
-  sf (fc t f) n = st t n + sf f n

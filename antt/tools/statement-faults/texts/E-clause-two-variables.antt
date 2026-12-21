@@ -7,12 +7,3 @@
 
 abbrev first : Pair → ℕ
 first (mk a b) = a
-
-reads-true : Eq ℕ (first (mk zero (suc zero))) zero
-reads-true = rfl
-
-reads-false : Eq ℕ (first (mk zero (suc zero))) (suc zero)
-reads-false = rfl
-
-absurd : Eq ℕ zero (suc zero)
-absurd = reads-false

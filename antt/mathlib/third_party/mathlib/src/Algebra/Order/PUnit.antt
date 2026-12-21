@@ -31,36 +31,3 @@ pub mod PUnit where
   pub from mathlib.Order.Basic.PUnit use linear_order
 
 pub mod PUnit where
-  instance pub canonically_ordered_add {ℓ} : CanonicallyOrderedAdd (PUnit {ℓ})
-  unfolding ◌≤ᵖ◌
-  canonically_ordered_add =
-      CanonicallyOrderedAdd.mk ⦃to_exists_add_of_le = ExistsAddOfLe.mk λ a b _. in_ex a in_refl⦄
-        (λ a b. in_true) λ a b. in_true
-
-  instance pub is_ordered_cancel_add_monoid {ℓ} : IsOrderedCancelAddMonoid (PUnit {ℓ})
-  is_ordered_cancel_add_monoid =
-      IsOrderedCancelAddMonoid.mk
-        ⦃to_is_ordered_add_monoid = IsOrderedAddMonoid.mk
-          (dec (in_all λ a. in_all λ b. in_all λ h. in_all λ c. le_refl (a + c)))
-          (dec (in_all λ a. in_all λ b. in_all λ h. in_all λ c. le_refl (c + a)))⦄
-        (λ a b c h. le_refl b) λ a b c h. le_refl b
-
-  instance abbrev pub linear_ordered_add_comm_monoid_with_top :
-      LinearOrderedAddCommMonoidWithTop (PUnit {0})
-  linear_ordered_add_comm_monoid_with_top = record {
-    to_add_comm_monoid = AddCommGroup.to_add_comm_monoid;
-    to_linear_order = linear_order;
-    to_is_ordered_add_monoid = IsOrderedCancelAddMonoid-to_is_ordered_add_monoid;
-    to_order_top = record {
-      to_top = record { top = tt };
-      le_top' = Lattice.to_semilattice_inf.le_refl';
-    };
-    top_add'' = unfold law in λ _. in_refl;
-    is_add_left_regular_of_ne_top' =
-        unfold law in λ _. of_true (simp (IsEmpty.forall_iffᵖ, logicᵖ));
-  }
-
-pub from PUnit use
-    canonically_ordered_add as PUnit-canonically_ordered_add,
-    is_ordered_cancel_add_monoid as PUnit-is_ordered_cancel_add_monoid,
-    linear_ordered_add_comm_monoid_with_top as PUnit-linear_ordered_add_comm_monoid_with_top

@@ -28,33 +28,3 @@ word = Place.Base (reg 7) (pos 0)
 abbrev pub operand : Width → Machine
 operand Width.W8 = Machine.Op Coding.Plain (Op.Movzx Narrow.N8 (reg 0) (Rm.Reg (reg 6)))
 operand Width.W16 = Machine.Op Coding.Plain (Op.Movzx Narrow.N16 (reg 0) (Rm.Reg (reg 6)))
-operand Width.W32 = Machine.Op Coding.Plain (Op.Mov Size.S32 (reg 0) (Rm.Reg (reg 6)))
-operand Width.W64 = Machine.Op Coding.Plain (Op.Mov Size.S64 (reg 0) (Rm.Reg (reg 6)))
-
-abbrev pub load_from : Width → Place → Machine
-load_from w place = Machine.Sync SyncOp.Load w place (reg 0)
-
-abbrev pub access_row : Width → Access → List Machine
-access_row w loads = [ load_from w (Place.Base (reg 0) (pos 0)) ]
-access_row w stores = [ Machine.Sync SyncOp.Swap w word (reg 6) ]
-access_row w adds = [ operand w, Machine.Sync SyncOp.Add w word (reg 0) ]
-access_row w swaps = [ operand w, Machine.Sync SyncOp.Swap w word (reg 0) ]
-access_row w compares = [ operand w, Machine.Sync SyncOp.CompareSwap w word (reg 2) ]
-
--- none, where the step's function is called
-abbrev pub row : Act → List Machine
-row loaded = access_row Width.W64 loads
-row (sized w8 a) = access_row Width.W8 a
-row (sized w16 a) = access_row Width.W16 a
-row (sized w32 a) = access_row Width.W32 a
-row (sized w64 a) = access_row Width.W64 a
-row (sized w128 a) = []
-
-abbrev pub takes : ℕ → List Where
-takes zero = [ gpr 0 ]
-takes (suc n) = take (suc (suc n)) [ gpr 7, gpr 6, gpr 2 ]
-
--- the step has a row, and the function's words travel where the row has them
-abbrev pub Suits : Act → Places → Type 0
-Suits p π =
-    ¬ (row p ≡ []) × (π.params ≡ takes (operands p)) × (π.results ≡ cond (answers p) [ gpr 0 ] [])

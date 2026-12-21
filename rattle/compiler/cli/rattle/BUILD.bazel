@@ -35,39 +35,3 @@ rattle_binary(
         "//compiler/backend/link/versions:link_versions",
         "//compiler/backend/object",
         "//compiler/backend/profile",
-        "//compiler/backend/runtime",
-        "//compiler/base",
-        "//compiler/cli",
-        "//compiler/cli/sparse:sparse_file",
-        "//compiler/driver",
-        "//compiler/driver/files",
-        "//compiler/elaborate",
-        "//compiler/encoding",
-        "//compiler/engine",
-        "//compiler/interpreter",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/limits",
-        "//compiler/mir",
-        "//compiler/pool",
-        "//compiler/pool/parallel",
-        "//compiler/proving/goals",
-        "//compiler/proving/known-logic:known_logic",
-        "//compiler/proving/prover",
-        "//compiler/proving/statements",
-        "//compiler/resolve",
-        "//compiler/types",
-        "//library/std",
-    ],
-)
-
-verdict_test(
-    name = "rattle_verdict_test",
-    tags = ["manual"],
-    program = ":rattle",
-)
-
-all_sources(
-    name = "sources",
-    crate = "rattle.crate",
-    leaving_out = ["//compiler/cli"],
-)

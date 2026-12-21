@@ -14,19 +14,3 @@ abbrev pub +-zero : (n : ℕ) → Path ℕ (n + zero) n
 +-zero zero = λ i. zero
 +-zero (suc n) = ap-suc (n + zero) n (+-zero n)
 
-abbrev pub +-suc : (n k : ℕ) → Path ℕ (n + suc k) (suc (n + k))
-+-suc zero k = λ i. suc k
-+-suc (suc n) k = ap-suc (n + suc k) (suc (n + k)) (+-suc n k)
-
-abbrev pub suc-+ : (n k : ℕ) → Path ℕ (suc (n + k)) (n + suc k)
-suc-+ zero k = λ i. suc k
-suc-+ (suc n) k = ap-suc (suc (n + k)) (n + suc k) (suc-+ n k)
-
-pub ruleset Right = (+-zero, +-suc)
-
-pub ruleset Turned = (+-zero, ← suc-+)
-
-pub ruleset Nested = (Right, +-zero)
-
-abbrev here : (f : ℕ → ℕ) (k : ℕ) → Path ℕ (f (k + suc zero)) (f (suc k))
-here f k = simp Right (λ i. f (suc k))

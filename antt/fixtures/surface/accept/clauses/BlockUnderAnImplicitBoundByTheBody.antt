@@ -19,23 +19,3 @@ data Bool : Type 0 where
 data Vec (A : Type 0) : ℕ → Type 0 where
   vnil : Vec A zero
   vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev f : (n : ℕ) → Vec ℕ n → {k : ℕ} → Vec ℕ k → ℕ
-f n vnil = λ {k} w. elim w as (λ _ _. ℕ) [ vnil ↦ go true | vcons y ys ↦ go false ]
-  where
-    go : Bool → ℕ
-    go true = n
-    go false = suc zero
-f n (vcons x xs) = λ {k} w. elim w as (λ _ _. ℕ) [ vnil ↦ go true | vcons y ys ↦ go false ]
-  where
-    go : Bool → ℕ
-    go true = n
-    go false = x
-
-abbrev «use» : ℕ × ℕ × ℕ × ℕ
-«use» = (
-  f zero vnil vnil,
-  f zero vnil (vcons zero vnil),
-  f (suc zero) (vcons (suc (suc zero)) vnil) vnil,
-  f (suc zero) (vcons (suc (suc zero)) vnil) (vcons zero vnil),
-)

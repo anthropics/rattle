@@ -16,20 +16,3 @@ from native.List use get_or
 
 abbrev pub shape-fits : goal.shape-fits-given {0}
 shape-fits = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.f.now.ninsts)
-          × ((k : ℕ)
-              → k < i-at
-              → InstOk now.f.now now.sigs.now now.incoming (get_or now.f.now.insts k Inst.Nop));
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          (b-at ≤ now.f.now.nblocks)
-          × ((x : ℕ)
-              → x < b-at
-              → ((row_of now.f.now x).insts.first + (row_of now.f.now x).insts.len
-                  ≤ now.f.now.ninsts)
-                × EndFits now.f.now (row_of now.f.now x).term);
-}

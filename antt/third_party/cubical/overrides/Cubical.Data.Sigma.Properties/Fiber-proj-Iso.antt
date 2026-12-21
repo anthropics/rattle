@@ -23,27 +23,3 @@ Fiber-proj-Iso A B a = record {
   inv = self_inv;
   right_inv = self_right_inv;
   left_inv = self_left_inv;
-}
-  where
-    self_fun : B a → Fiber {ℓ ⊔ ℓ', ℓ} {A = (x' : A) × B x'} {B = A} (proj _ _) a
-    self_fun = λ b. ((a, b), λ x. a)
-
-    self_inv : Fiber {ℓ ⊔ ℓ', ℓ} {A = (x : A) × B x} {B = A} (proj _ _) a → B a
-    self_inv = λ ((a', b'), p). subst {ℓ, ℓ'} {A = A} {x = a'} {y = a} B p b'
-
-    self_right_inv :
-        Section {ℓ', ℓ ⊔ ℓ'} {A = B a}
-          {B = Fiber {ℓ ⊔ ℓ', ℓ} {A = (x : A) × B x} {B = A} (proj _ _) a} self_fun self_inv
-    self_right_inv = λ ((a', b'), p) i. (
-      (
-        rev {A = A} (λ k. p k) i,
-        com 0 1 (m. B (rev_f {A = A} (λ k. p k) i m)) b'
-            [ i = 0 ↦ m. subst_filler {ℓ, ℓ'} {A = A} {x = a'} {y = a} B p b' m | i = 1 ↦ _. b' ],
-      ),
-      λ j. join_n {A = A} (λ k. p k) i j,
-    )
-
-    self_left_inv :
-        Retract {ℓ', ℓ ⊔ ℓ'} {A = B a}
-          {B = Fiber {ℓ ⊔ ℓ', ℓ} {A = (x : A) × B x} {B = A} (proj _ _) a} self_fun self_inv
-    self_left_inv = λ b i. subst_refl {ℓ, ℓ'} A B a b i

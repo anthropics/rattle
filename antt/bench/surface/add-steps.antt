@@ -22,26 +22,3 @@ doubleE : ℕ → ℕ
 doubleE = elim [ zero ↦ zero | suc (k → ih) ↦ suc (suc ih) ]
 
 ten : ℕ
-ten = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))
-
-n1k : ℕ
-n1k = doubleE (doubleE (doubleE (doubleE (doubleE (doubleE (add ten (suc (suc (suc (suc (suc (suc zero))))))))))))
-
-n2k : ℕ
-n2k = doubleE n1k
-
-same2k : Id ℕ (add n1k n1k) n2k
-unfolding add doubleE n1k n2k ten
-same2k = refl
-
-same2kE : Id ℕ (addE n1k n1k) n2k
-unfolding add addE doubleE n1k n2k ten
-same2kE = refl
-
-same4k : Id ℕ (add n2k n2k) (doubleE n2k)
-unfolding add doubleE n1k n2k ten
-same4k = refl
-
-same4kE : Id ℕ (addE n2k n2k) (doubleE n2k)
-unfolding add addE doubleE n1k n2k ten
-same4kE = refl

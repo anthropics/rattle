@@ -11,15 +11,3 @@ What one instruction does, by the x86 model's own definition, and why a process 
 ## Reading order
 
 | File | What it has |
-|---|---|
-| `specs/Instruction.antt` | `MayRun` and `Step` |
-| `specs/Processor.antt` | The `Processor`, given the backend's ABI |
-| `lemmas/Execute.antt` | The one rule that a backend uses |
-| `tests/lemmas/Publish.antt` | A function in eight bytes that meets the statement |
-| `tests/lemmas/OneCall.antt` | An image and a call for which all that it assumes holds |
-| `lemmas/User/Step.antt` | The threads follow each step that the model's user code takes |
-
-## Limits
-
-- `rdtsc`, `rdrand` and changes to the float control register aren't allowed. `Subset` has non-temporal stores, which the model describes, but `MayRun` doesn't.
-- `Step` allows `rep`, which no backend writes, and the rule doesn't cover it.

@@ -16,20 +16,3 @@ Bool-Iso_susp⊥ = record {
 }
   where
     self_fun : Bool → Susp {0} ⊥
-    self_fun = (elim [ true ↦ north | false ↦ south ])
-
-    self_inv : Susp {0} ⊥ → Bool
-    self_inv north = true
-    self_inv south = false
-    self_inv (merid a i) = elim a [ ]
-
-    self_right_inv : Section {0, 0} {A = Bool} {B = Susp {0} ⊥} self_fun self_inv
-    self_right_inv north = λ x'. self_fun (self_inv north)
-    self_right_inv south = λ x'. self_fun (self_inv south)
-    self_right_inv (merid a i) = elim a [ ]
-
-    self_left_inv : Retract {0, 0} {A = Bool} {B = Susp {0} ⊥} self_fun self_inv
-    self_left_inv = (elim [
-      | true ↦ λ x'. self_inv (self_fun true)
-      | false ↦ λ x'. self_inv (self_fun false)
-    ])

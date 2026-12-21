@@ -27,32 +27,3 @@ pub fn explain_confined(errors: Vec<Error>, plan: &Plan<'_>) -> Vec<Error> {
 fn confinement_error(plan: &Plan<'_>, location: Location, name: &Name) -> Option<Error> {
     for function in plan.functions().values() {
         let Some(Callee { summary: own, .. }) = plan.callee(function.id()) else {
-            continue;
-        };
-        let does_io = own.has_io && function.goal_name(Offer::Io).as_str() == name.as_str();
-        if !does_io && function.name() != name.as_str() {
-            continue;
-        }
-
-        for it in function.uses() {
-            if let Some(
-                Callee {
-                    function: callee,
-                    summary,
-                },
-            ) = plan.callee(it.id())
-                && summary.is_plain
-                && summary.is_unconfined
-            {
-                let path = callee.item().get().path().as_str();
-                if does_io && !summary.has_io {
-                    return Some(Error::UnspecifiedIo(location, Name::new(path)));
-                }
-                if !does_io && !own.is_unconfined {
-                    return Some(Error::Confined(location, Name::new(path)));
-                }
-            }
-        }
-    }
-    None
-}

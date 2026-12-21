@@ -15,20 +15,3 @@ trait Priced {
     fn flip(&mut self) {}
 }
 
-impl Priced for Coin {}
-
-fn shared(coin: &Coin) {
-    let mut last: Option<&_> = None;
-    if let Some(seen) = last {
-        seen.value();
-    }
-    last = Some(coin);
-}
-
-fn unique(coin: &mut Coin) {
-    let mut last: Option<&mut _> = None;
-    if let Some(seen) = last {
-        seen.flip();
-    }
-    last = Some(coin);
-}

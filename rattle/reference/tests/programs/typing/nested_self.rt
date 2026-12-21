@@ -8,12 +8,3 @@
 struct Wrap<T>(T);
 
 impl<T> Wrap<T> {
-    fn inner(self) -> T {
-        let Wrap(value) = self;
-        value
-    }
-}
-
-fn main() -> u8 {
-    Wrap(Wrap(3u8)).inner().inner()
-}

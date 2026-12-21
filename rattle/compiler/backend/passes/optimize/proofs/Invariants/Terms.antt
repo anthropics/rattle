@@ -9,14 +9,3 @@ pub mod Import
 pub mod Fields
 pub mod Exposed
 pub mod Evaluate
-pub mod Embedding
-pub mod Constants
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.mir_optimizer.crate.given {𝓁} as goal
-
-abbrev pub terms-impl-Terms-a-instance_hash : goal.terms-impl-Terms-a-instance_hash-given {0}
-terms-impl-Terms-a-instance_hash = record {
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index. Unit;
-}

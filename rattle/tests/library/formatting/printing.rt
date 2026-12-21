@@ -31,35 +31,3 @@ struct Lines(u8);
 
 impl Debug for Lines {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-        if self.0 == 0 { writeln!(f, "end") } else { write!(f, "{}\n{:?}after", self.0, Lines(self.0 - 1)) }
-    }
-}
-
-struct Fails;
-
-impl Display for Fails {
-    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-        f.write_str("part")?;
-        Err(fmt::Error)
-    }
-}
-
-fn print_slowly() {
-    println!("a{:?}b{:?}c", Slow, Slow);
-    writeln!(io::stdout(), "a{:?}b{:?}c", Slow, Slow).unwrap();
-}
-
-fn main() {
-    println!("a{}b{}c", 1, Loud);
-    writeln!(io::stdout().lock(), "a{}b{}c", 2, Loud).unwrap();
-    println!("{:->120}{}{:+<130?}{:#x}", "a", "a longer piece", 3, 255);
-
-    let other = thread::spawn(|| print_slowly());
-    print_slowly();
-    let _ = other.join();
-
-    println!("{:#?}", Some((Lines(2), 4)));
-
-    let mut text = String::from("kept ");
-    println!("{:?} {text}", write!(text, "a{:?}b{}c{}", Lines(0), Fails, Loud));
-}

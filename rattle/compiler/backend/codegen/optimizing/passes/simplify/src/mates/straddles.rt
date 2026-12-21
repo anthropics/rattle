@@ -26,31 +26,3 @@ impl Tables {
             }
         }
         self.is_high(a) || self.is_kept(f, x, y)
-    }
-
-    /// Whether a loop that writes `y` keeps `x`, which may then be copied to both halves.
-    fn is_kept(&self, f: &Func, x: Reg, y: Reg) -> bool {
-        self.stays(x) && is_float(f, x) && self.word(x).depth < self.word(y).depth
-    }
-
-    /// `a` is read from a high half, and `b` from the low half above it.
-    pub fn want_below(&mut self, f: &Func, a: Operand, b: Operand) {
-        self.want_high(f, a);
-        if let Operand::Reg { reg: x } = a {
-            if let Operand::Reg { reg: y } = b {
-                if self.is_kept(f, x, y) {
-                    self.want(f, a, a);
-                }
-            }
-        }
-    }
-
-    /// The two words are read together, from one register or from two neighbors.
-    pub fn want_either(&mut self, f: &Func, a: Operand, b: Operand) {
-        if self.straddle(f, a, b) {
-            self.want_below(f, a, b);
-        } else {
-            self.want(f, a, b);
-        }
-    }
-}

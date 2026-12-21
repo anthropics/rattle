@@ -19,24 +19,3 @@ fn say(mut out: StdoutSession, first: u8, second: u8)
 
 #[never_panics]
 fn main() -> u8
-    always io { specs.Kept specs.Interleaved io.log }
-    ensures io { specs.BothAreDone io.log }
-{
-    let one = io::stdout_session();
-    let other = io::stdout_session();
-    thread::join(
-        move ||
-            requires { specs.IsClaim StdoutSession-ghosts.allows × specs.IsToSay one 97 98 }
-            ensures { specs.Said one 97 98 }
-        {
-            say(one, 97, 98)
-        },
-        move ||
-            requires { specs.IsClaim StdoutSession-ghosts.allows × specs.IsToSay other 120 121 }
-            ensures { specs.Said other 120 121 }
-        {
-            say(other, 120, 121)
-        },
-    );
-    0
-}

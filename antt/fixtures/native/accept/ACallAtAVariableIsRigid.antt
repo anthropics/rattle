@@ -12,17 +12,3 @@ data Tag : ℕ → Type 0 where
   tag : (n : ℕ) → Tag n
 
 abbrev same! : (a : ℕ) → {n : ℕ} → Id ℕ (a + n) (a + 3) → (Tag n → Unit {0}) → Unit {0}
-same! a e f = tt
-
-abbrev beside-a-variable : (x : ℕ) → Unit {0}
-beside-a-variable x = same! x refl (λ t. tt)
-
--- a lemma's blanks are found in a goal at variables
-abbrev both-blanks : (x y : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ suc x + y | i = 1 ↦ suc (x + y) ]
-both-blanks x y = add.suc _ _
-
-abbrev one-blank : (x y : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ suc x + y | i = 1 ↦ suc (x + y) ]
-one-blank x y = add.suc x _
-
-abbrev of-compare : (x y : ℕ) → (i : 𝕀) → Ordering [ i = 0 ↦ compare (suc x) (suc y) | i = 1 ↦ compare x y ]
-of-compare x y = compare.suc-suc _ _

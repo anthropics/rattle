@@ -15,19 +15,3 @@ mod _ {A : Type 0} where
 
   pub never_panics :
       Sometimes {A = A} (λ _ _ _. no_effects) (λ _ _ _ _. no_effects) (λ _ _ _. no_effects)
-        (λ _ _ _ _ _. no_effects)
-      → ⊥
-  never_panics (inl allocating) = allocating.1.1.1.lower
-  never_panics (inr (inl freeing)) = freeing.1.1.1.1.lower
-  never_panics (inr (inr (inl zeroing))) = zeroing.1.1.1.lower
-  never_panics (inr (inr (inr (inl growing)))) = growing.1.1.1.1.1.lower
-  never_panics (inr (inr (inr (inr neither)))) = neither.lower
-
-  pub other_cause {κ} :
-      {Cause : Type κ}
-      → Cause
-        ⊎ InSomeCall {A = A} (λ _ _ _ _. no_effects) (λ _ _ _ _ _. no_effects)
-            (λ _ _ _ _. no_effects) (λ _ _ _ _ _ _. no_effects)
-      → Cause
-  other_cause (inl cause) = cause
-  other_cause (inr (_, cause)) = absurd (never_panics cause)

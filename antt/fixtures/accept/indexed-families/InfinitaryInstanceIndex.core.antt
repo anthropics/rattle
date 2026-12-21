@@ -16,21 +16,3 @@ add : ℕ → ℕ → ℕ
 add = λ m n. elim ℕ {0} (λ _. ℕ) n (λ _ ih. suc ih) m
 
 data X : ℕ → Type 0 where
-  pt  : (n : ℕ) → X n
-  lim : (f : ℕ → ℕ) → ((k : ℕ) → (j : ℕ) → X (f (add k j))) → (d : ℕ) → X (f d)
-
-depth : (n : ℕ) → X n → ℕ
-depth = λ n x. elim X {0} (λ _ _. ℕ) (λ _. zero) (λ f g ih d. suc (ih zero d)) n x
-
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  refl : Id A a a
-
-depth-β : (f : ℕ → ℕ) (g : (k j : ℕ) → X (f (add k j))) (d : ℕ)
-        → Id ℕ (depth (f d) (lim f g d)) (suc (depth (f (add zero d)) (g zero d)))
-depth-β = λ f g d. refl
-
-ex : X (suc (suc zero))
-ex = lim (λ x. suc x) (λ k j. pt (suc (add k j))) (suc zero)
-
-depth-ex : Id ℕ (depth (suc (suc zero)) ex) (suc zero)
-depth-ex = refl

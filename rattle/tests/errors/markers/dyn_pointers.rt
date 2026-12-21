@@ -6,11 +6,3 @@
 trait Shape {}
 
 impl<'a> Drop for &'a dyn Shape {
-    fn drop(&mut self) {}
-}
-
-impl<'a> Clone for &'a dyn Shape {
-    fn clone(&self) -> Self {
-        *self
-    }
-}

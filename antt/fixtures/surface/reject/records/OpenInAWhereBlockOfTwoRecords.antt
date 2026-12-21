@@ -10,15 +10,3 @@ data ℕ : Type 0 where
 record L : Type 0 where
   infixl 6 ◌∙◌
   ◌∙◌ : ℕ → ℕ → ℕ
-
-record R : Type 0 where
-  infixr 6 ◌∙◌
-  ◌∙◌ : ℕ → ℕ → ℕ
-
-abbrev At : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → Type 0
-At i = [ i = 0 ↦ L | i = 1 ↦ R ]
-
-f : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → At i → ℕ
-f i m = zero ∙ zero ∙ zero
-  where
-    open m use ◌∙◌

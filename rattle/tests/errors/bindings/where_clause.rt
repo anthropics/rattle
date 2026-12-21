@@ -6,11 +6,3 @@
 trait Unit {
     type Raw;
 }
-
-trait Cloning: Unit
-where
-    Self::Raw: Clone,
-{
-}
-
-fn cloning<T: Cloning>() {}

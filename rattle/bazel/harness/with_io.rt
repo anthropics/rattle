@@ -9,14 +9,3 @@
 
 #[macro_use]
 mod protocol;
-
-/// Calls a macro with each of those tests.
-macro_rules! with_io_tests {
-    ($callback:ident) => { builtin # with_io_tests };
-}
-
-fn main() -> u8
-    always io { ⊤ }
-{
-    with_io_tests!(run_requested)
-}

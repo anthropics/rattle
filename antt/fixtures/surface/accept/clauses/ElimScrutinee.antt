@@ -11,15 +11,3 @@ data ℕ : Type 0 where
 
 data Bool : Type 0 where
   true false : Bool
-
-abbrev not : Bool → Bool
-not b = elim b [ true ↦ false | false ↦ true ]
-
-abbrev double : ℕ → ℕ
-double n = elim n [ zero ↦ zero | suc (m → h) ↦ suc (suc h) ]
-
-abbrev isZero : ℕ → Bool
-isZero n = elim (double n) [ zero ↦ true | suc _ ↦ false ]
-
-abbrev r : Bool
-r = not (isZero (suc zero))

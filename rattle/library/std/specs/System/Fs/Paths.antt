@@ -25,29 +25,3 @@ IsRemovalWith flags path call =
 
 -- It doesn't remove a directory.
 abbrev pub IsRemoval : (path : List ℕ) → Exchange → Type 0
-IsRemoval = IsRemovalWith 0
-
--- It removes only an empty directory.
-abbrev pub IsDirRemoval : (path : List ℕ) → Exchange → Type 0
-IsDirRemoval = IsRemovalWith 0x200
-
-abbrev pub IsDirCreation : (path : List ℕ) → Exchange → Type 0
-IsDirCreation path call =
-    record { name = "mkdirat"; arguments = [ 0xffffff9c, 0x1ff ]; sent = [ path ] } ≡ call.request
-
--- It follows symbolic links.
-abbrev pub IsStatusOf : (path : List ℕ) → Exchange → Type 0
-IsStatusOf path call =
-    record { name = "newfstatat"; arguments = [ 0xffffff9c, 0 ]; sent = [ path ] } ≡ call.request
-
--- The function made one such call, which is the whole of the next session.
-pub record Answers (run : Run) (old new : List Exchange) (Is Gives : Exchange → Type 0)
-    : Type 0 where
-  pub call : Exchange
-  pub is : Is call
-  pub is_over : IsOver (after (next (progress run old)) call)
-  pub is_next : old ++ [ call ] ≡ new
-  pub gives : Gives call
-
-abbrev pub done : {E : Type 0} (error : ℕ → E) (answer : ℤ) → Result (Unit {0}) E
-done error = decode (λ _. Ok tt) λ n. Err (error n)

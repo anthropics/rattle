@@ -27,32 +27,3 @@ pub record Called (room : ℕ) (Call : Name → List ℕ → Memory → Postcond
   pub runs : Call name arguments memory Return
 
 abbrev pub Enters :
-    Caller
-    → (Call : Name → List ℕ → Memory → Postcondition → Type 0)
-      (Try : Bool → Name → List ℕ → Memory → Postcondition → Type 0)
-    → Procedure
-    → List ℕ
-    → Memory
-    → Postcondition
-    → Type 0
-Enters caller Call Try it arguments memory Return =
-    (length arguments ≡ it.parameter_count)
-    × WithVariables it.variable_count
-        λ rest. Runs caller Call Try Return it.body (λ _ _. ⊥) (followed_by arguments rest) memory
-
--- The caller, as the inside of an `attempt` sees it.
-abbrev pub trying : Caller → (may_fail : Bool) → Caller
-trying caller may_fail = record caller { MayAbort = may_fail ≡ true; is_trying = true }
-
-unfoldable pub Nested : (room : ℕ) → Caller → Name → List ℕ → Memory → Postcondition → Type 0
-Nested zero = λ _ _ _ _ _. ⊥
-Nested (suc room) = λ caller name.
-    Enters caller (Called room (Nested room caller))
-      (λ may_fail. Called room (Nested room (trying caller may_fail))) (procedure_named name)
-
--- There is `room` on the stack for that many calls.
-abbrev pub Calls : Caller → (room : ℕ) → Name → List ℕ → Memory → Postcondition → Type 0
-Calls caller room = Called room (Nested room caller)
-
-abbrev pub Tries : Caller → (room : ℕ) → Bool → Name → List ℕ → Memory → Postcondition → Type 0
-Tries caller room may_fail = Calls (trying caller may_fail) room

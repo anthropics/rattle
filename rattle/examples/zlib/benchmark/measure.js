@@ -34,39 +34,3 @@ function batches(seed) {
 // Each core takes the next job when it is free. A job's collector mustn't run beside a driver.
 process.env.BUN_JSC_useConcurrentGC = "0";
 async function onCores(script, jobs) {
-  async function work(core) {
-    while (jobs.length) {
-      console.log(script, jobs.length, "left");
-      const job = JSON.stringify(jobs.shift());
-      const rows = await $`taskset -c ${core} ${import.meta.dir}/${script} ${core} ${job}`.text();
-      fs.appendFileSync("results/timings.csv", rows);
-    }
-  }
-  await Promise.all(cores.map(work));
-}
-
-await $`rm -rf streams; mkdir streams`;
-const columns = "repeat,core,process,format,action,codec,build,setting,file,size,coded,nanoseconds";
-fs.writeFileSync("results/timings.csv", columns + "\n");
-
-// A decoder that skipped the checksum would be faster.
-const wrong = zlib.deflateSync(fs.readFileSync(files[0]));
-wrong[wrong.length - 1] ^= 1;
-fs.writeFileSync("streams/wrong", wrong);
-for (const codec in CODECS) {
-  for (const build of CODECS[codec].builds) {
-    throws(() => run(codec + build, "decompress-zlib", 0, [files[0]], () => "streams/wrong"));
-  }
-}
-
-await onCores("make-streams.js", batches(0));
-
-const jobs = [];
-for (let repeat = 1; repeat <= (REPEATS || 5); repeat++) {
-  const dealt = batches(repeat);
-  for (const [at, batch] of dealt.entries()) {
-    const other = dealt.at(at - 1);
-    for (const [kind, format] of EXPERIMENTS) jobs.push({ repeat, kind, format, batch, other });
-  }
-}
-await onCores("time-batch.js", jobs);

@@ -32,36 +32,3 @@ pub(crate) fn stays_as_written(lender: &Lender<'_, '_, '_>, function: Defined<'_
 fn tags_with_gaps(lender: &Lender<'_, '_, '_>, term: Term<'_>) -> usize {
     if let Term::Named(id, _) = term
         && let Some(declared) = lender.declaration(id)
-        && let Declaration::Type(it) = declared.declaration.get()
-    {
-        let count = it.repr.discriminants.len();
-        if has_gaps(it.repr.discriminants) {
-            return count;
-        }
-    }
-    0
-}
-
-#[never_panics]
-fn has_gaps(discriminants: List<'_, i64>) -> bool {
-    let mut next = None;
-    for number in discriminants {
-        if next.is_some() && next != Some(number) {
-            return true;
-        }
-        next = Some(number.wrapping_add(1));
-    }
-    false
-}
-
-/// Of any enum's variant.
-#[never_panics]
-fn reads(body: Body<'_>) -> usize {
-    let mut count = 0usize;
-    for statement in AllStatements::new(body) {
-        if let Statement::Assign(_, Rvalue::VariantOf(_) | Rvalue::VariantAt(_)) = statement {
-            count = count.saturating_add(1);
-        }
-    }
-    count
-}

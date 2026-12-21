@@ -17,22 +17,3 @@ unfoldable pub from mathlib.CategoryTheory.Presentable.ColimitPresentation.Colim
     Total
 
 pub mod Total where
-  pub from mathlib.CategoryTheory.Presentable.ColimitPresentation.ColimitPresentation.Total use
-      Hom, category, exists_hom_of_hom, is_filtered, locally_small, mk, nonempty
-  unfoldable pub from mathlib.CategoryTheory.Presentable.ColimitPresentation.ColimitPresentation.Total use
-      coded, unwrap, wrap
-
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Presentable.ColimitPresentation.ColimitPresentation.Total.Hom use
-        coded, comp-base, comp-hom, ext, ext_iff, w, w_assoc
-    unfoldable pub from mathlib.CategoryTheory.Presentable.ColimitPresentation.ColimitPresentation.Total.Hom use
-        comp
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.CategoryTheory.Presentable.ColimitPresentation.ColimitPresentation.Total.Hom.comp-base,
-      mathlib.CategoryTheory.Presentable.ColimitPresentation.ColimitPresentation.Total.Hom.comp-hom,
-      mathlib.CategoryTheory.Presentable.ColimitPresentation.ColimitPresentation.comp-base,
-      mathlib.CategoryTheory.Presentable.ColimitPresentation.ColimitPresentation.comp-hom,
-      mathlib.CategoryTheory.Presentable.ColimitPresentation.ColimitPresentation.id-base,
-      mathlib.CategoryTheory.Presentable.ColimitPresentation.ColimitPresentation.id-hom)

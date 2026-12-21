@@ -9,14 +9,3 @@ pub trait Source {
 
 pub struct Wrap<T: Source>(T);
 
-pub trait Holds<T> {
-    fn count() -> u64;
-}
-
-pub trait Family {
-    type Of<'a>: Source<Item = u8> + Holds<Wrap<Self::Of<'a>>>;
-}
-
-pub fn one() -> u64 {
-    1
-}

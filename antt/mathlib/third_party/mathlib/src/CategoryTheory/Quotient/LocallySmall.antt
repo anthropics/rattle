@@ -15,19 +15,3 @@ from mathlib.CategoryTheory.Quotient use
 use mathlib.Logic.Small.Basic.Small
 from mathlib.Prelude.Category use Category, Quiver-Hom-coded, ◌ᵠ
 
-pub mod CategoryTheory where
-  pub mod Quotient where
-    pub from mathlib.CategoryTheory.Quotient.CategoryTheory.Quotient use category, functor
-
-pub mod CategoryTheory where
-  pub mod Quotient where
-    instance pub locally_small {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (r : HomRel (𝒞 ᵠ))
-        ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
-        → LocallySmall {ℓ, κ, μ} (category r)
-    locally_small r =
-        LocallySmall.mk λ x x'. Small.of_Surjective (Functor.map-Surjective (functor r))
-
-  from Quotient use locally_small as Quotient-locally_small
-
-pub from CategoryTheory.Quotient use locally_small as CategoryTheory-Quotient-locally_small

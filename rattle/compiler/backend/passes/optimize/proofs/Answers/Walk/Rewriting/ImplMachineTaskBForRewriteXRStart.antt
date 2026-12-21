@@ -34,38 +34,3 @@ walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-start-returns generics known 
   goes = elim known.match-task.branch [
     | inl way ↦
         let it = steps (record {
-          rewriting = generics.R-Rewriter.rewriting;
-          table = generics.R-Rewriter.table;
-          scoping = generics.R-Rewriter.scoping;
-          exits = generics.R-Rewriter.exits;
-          reading = generics.R-Rewriter.reading;
-          typing = generics.R-Rewriter.typing;
-        }) in
-        rw (ended_at known.args.self known.end-self, way.self-rewriter-is, way.self-out-is,
-            way.value-is)
-          (goes_borrowed view names (lifted it) known.args.self.old known.args.task
-            (holding known.args.self.old way.borrow-leaves-in-Body.new way.borrow-leaves.new)
-            way.leaves.result refl
-            (goes_lifted it (view known.args.self.old) known.args.task
-              (way.borrow-leaves-in-Body.new, way.borrow-leaves.new) _
-              (rw way.in-Body.is way.leaves.ensures.value)))
-    | inr way ↦
-        let it = steps (record {
-          rewriting = generics.R-Rewriter.rewriting;
-          table = generics.R-Rewriter.table;
-          scoping = generics.R-Rewriter.scoping;
-          exits = generics.R-Rewriter.exits;
-          reading = generics.R-Rewriter.reading;
-          typing = generics.R-Rewriter.typing;
-        }) in
-        rw (ended_at known.args.self known.end-self, way.self-rewriter-is, way.self-out-is,
-            way.value-is)
-          (goes_borrowed view names (lifted it) known.args.self.old known.args.task
-            (holding known.args.self.old way.borrow-alone-in-Inside.new way.borrow-alone.new)
-            way.alone.result refl
-            (goes_lifted it (view known.args.self.old) known.args.task
-              (way.borrow-alone-in-Inside.new, way.borrow-alone.new) _
-              (rw way.in-Inside.is way.alone.ensures.value)))
-  ];
-  shrinks = elim known.match-task.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ];
-}

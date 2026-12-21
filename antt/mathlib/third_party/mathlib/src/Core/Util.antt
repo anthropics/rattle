@@ -26,30 +26,3 @@ mk_panic_message_with_decl mod_name decl_name line col msg =
               (String.Internal-append
                 (String.Internal-append
                   (String.Internal-append
-                    (String.Internal-append
-                      (String.of_list (
-                        Char.of_nat 80
-                        ∷ Char.of_nat 65
-                        ∷ Char.of_nat 78
-                        ∷ Char.of_nat 73
-                        ∷ Char.of_nat 67
-                        ∷ Char.of_nat 32
-                        ∷ Char.of_nat 97
-                        ∷ Char.of_nat 116
-                        ∷ Char.of_nat 32
-                        ∷ []))
-                      decl_name)
-                    (String.of_list (Char.of_nat 32 ∷ [])))
-                  mod_name)
-                (String.of_list (Char.of_nat 58 ∷ [])))
-              (to_string line))
-            (String.of_list (Char.of_nat 58 ∷ [])))
-          (to_string col))
-        (String.of_list (Char.of_nat 58 ∷ Char.of_nat 32 ∷ [])))
-      msg
-
-unfoldable pub panic_with_pos_with_decl {ℓ} :
-    {α : Type ℓ} ⦃inhα : Inhabited α⦄ (mod_name decl_name : String) (line col : ℕ) (msg : String)
-    → α
-panic_with_pos_with_decl mod_name decl_name line col msg =
-    panic (mk_panic_message_with_decl mod_name decl_name line col msg)

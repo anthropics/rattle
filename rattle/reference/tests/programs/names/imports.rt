@@ -19,24 +19,3 @@ mod second {
     pub const K: u32 = 5;
     pub fn Private(_: u32) -> u32 { 6 }
     pub fn both() -> u32 { 7 }
-    pub(crate) use super::V as Late;
-}
-
-use first::*;
-use second::*;
-use self::Late as K;
-
-mod inner {
-    use super::first::both::{self};
-    use super::second::*;
-
-    pub fn run() -> u32 { both() }
-}
-
-fn main() -> u8 {
-    say(K);
-    say(Private(0));
-    say(drop(0));
-    say(inner::run());
-    0
-}

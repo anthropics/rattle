@@ -13,17 +13,3 @@ data ℕ : Type 0 where
 abbrev id {ℓ} : {A : Type ℓ} → A → A
 id x = x
 
-abbrev same2 {ℓ} : {A : Type ℓ} → A → A → A
-same2 x y = x
-
-abbrev app2 {ℓ} : {A B : Type ℓ} → (A → A → B) → A → B
-app2 f a = f a a
-
-abbrev t1 : ℕ
-t1 = app2 (λ u v. same2 (id u) (id v)) zero
-
-abbrev twice {ℓ} : {A : Type ℓ} → (A → A) → A → A
-twice f x = f (f x)
-
-abbrev t4 : ℕ
-t4 = twice (λ w. same2 (id w) (id (id w))) zero

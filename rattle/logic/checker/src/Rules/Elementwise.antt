@@ -35,39 +35,3 @@ may_mend is_goal (its_field i ∷ rest) L =
 abbrev pub to_array : (is_slice : Bool) → Access → Access
 to_array false access = access
 to_array true access = behind_slice access
-
-abbrev pub mending : (is_goal : Bool) → List Inward → Access
-mending is_goal inward = marking (may_mend is_goal (each_one ∷ inward)) (mended (each_one ∷ inward))
-
--- An access to the reference that a `&mut [T]`'s words stand for, as one to the slice.
-abbrev pub as_reference : Access → Access
-as_reference access = record {
-  purpose = access.purpose;
-  has_code = access.has_code;
-  allows = λ L. is_present L & access.allows (in_variant 0 L);
-  change = on_contents access.change;
-  is_shallow = none;
-}
-
-mod _ (P : Tables) where
-  abbrev pub leads_to : (type : ℕ) → List Inward → (from : ℕ) → Test
-  leads_to type [] from = equal from type & is (is_data (info P from))
-  leads_to type (each_one ∷ rest) from =
-      let it = info P from in
-      (isn't (is_data it) & isn't it.is_mut & is (is_an_array it.sequence))
-      & leads_to type rest it.referent.type
-  leads_to type (its_field i ∷ rest) from =
-      has_field P (of_struct i) from & leads_to type rest (field_scheme P from 0 i).type
-
-  abbrev pub is_sequence_at : State → (is_slice : Bool) → Where → Spot → Test
-  is_sequence_at s is_slice w = is_sequence P (entered_region P (root_spot P s w).kind) is_slice
-
-  abbrev pub in_each_rule :
-      (is_goal : Bool) (type : ℕ) (is_slice : Bool) → Where → List Inward → State → Rule
-  in_each_rule is_goal type is_slice w inward s =
-      access_rule P (to_array is_slice (mending is_goal inward)) w
-        (λ t.
-          is_sequence_at s is_slice w t
-          & leads_to type inward (referent_kind P t.kind).type
-          & is (leb (length w.path + length inward) P.longest_path))
-        s

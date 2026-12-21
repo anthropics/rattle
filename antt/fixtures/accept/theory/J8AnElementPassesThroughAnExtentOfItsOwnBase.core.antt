@@ -8,12 +8,3 @@
 data Bool : Type 0 where
   true : Bool
   false : Bool
-
-out : Sub Bool [⊥ ↦ []] → Bool
-out = λ s. out_s s
-
-x : Sub Bool [⊥ ↦ []]
-x = in_s true
-
-row : Bool
-row = out x

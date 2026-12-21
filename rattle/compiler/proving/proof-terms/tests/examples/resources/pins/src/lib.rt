@@ -27,31 +27,3 @@ pub struct Timer {
 }
 
 impl Unpin for Timer {}
-
-impl Drop for Timer {
-    fn drop(&mut self) {
-        while self.left > 0 {
-            self.left -= 1;
-        }
-    }
-}
-
-pub fn reset(timer: &pin mut Timer)
-    ensures { timer.new.left ≡ 3 }
-{
-    timer.left = 3;
-}
-
-pub fn after_reset() -> u8
-    ensures { result ≡ 3 }
-{
-    let mut timer = Timer { left: 0 };
-    reset(&pin mut timer);
-    timer.left
-}
-
-#[derive(Drop)]
-pub struct Both<T> {
-    pub first: T,
-    pub second: T,
-}

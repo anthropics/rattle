@@ -11,16 +11,3 @@ data ℕ : Type 0 where
 abbrev W : Type 0 → Type 1
 W A = (A → Type 0) → Type 0
 
-infixl 1 ◌>>=◌ ◌>>◌
-abbrev ◌>>=◌ : {A B : Type 0} → W A → (A → W B) → W B
-m >>= f = λ k. m (λ a. f a k)
-
-abbrev ◌>>◌ : {A B : Type 0} → W A → W B → W B
-m >> n = m >>= (λ _. n)
-
-abbrev claim : Type 0 → W ℕ
-claim P = λ _. P
-
-mod _ (dst : W ℕ) (Same : ℕ → ℕ → Type 0) where
-  abbrev wrong : W ℕ
-  wrong = claim (Same zero (← dst))

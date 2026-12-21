@@ -35,39 +35,3 @@ fn addresses(parameters: List<'_, Ty>) -> HashSet<Local> {
     }
     lent
 }
-
-fn keeps(value: &Rvalue<'_>, lent: &HashSet<Local>) -> bool {
-    match value {
-        Rvalue::Operand(it) | Rvalue::Cast(_, _, it) | Rvalue::Extract(it, _, _) => {
-            is_lent(*it, lent)
-        }
-        Rvalue::AddressOf(place) => is_lent(place.pointer, lent),
-        Rvalue::Construct(_, _, fields) | Rvalue::Intrinsic(_, fields) => {
-            has_lent(fields.clone(), lent)
-        }
-        _ => false,
-    }
-}
-
-fn has_lent(operands: List<'_, Operand>, lent: &HashSet<Local>) -> bool {
-    for operand in operands {
-        if is_lent(operand, lent) {
-            return true;
-        }
-    }
-    false
-}
-
-fn is_lent(operand: Operand, lent: &HashSet<Local>) -> bool {
-    matches!(operand, Operand::Copy(local) if lent.contains(&local))
-}
-
-/// Whether the body never names the first local, as a method that has no use for its receiver.
-pub fn ignores_first(body: Body<'_>) -> bool {
-    let (mut walk, mut named) = (Preorder::new(body, ()), Table::new());
-    while let Some(statement) = &walk.next_untagged() {
-        add_mentions(statement, &mut named);
-        walk.enter(statement, ());
-    }
-    !named.as_slice().contains(&0)
-}

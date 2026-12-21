@@ -30,34 +30,3 @@ pub fn zone(name: &'static str) -> Zone {
 }
 
 /// Says what the innermost zone works on, such as a file. The zones in it inherit that.
-#[inline]
-pub fn label(text: &str) {
-    set_label(black_box(text));
-}
-
-/// Adds to a counter.
-#[inline]
-pub fn count(name: &str, amount: u64) {
-    add(black_box(name), black_box(amount));
-}
-
-#[inline(never)]
-fn begin(name: &str) {
-    black_box(name);
-}
-
-#[inline(never)]
-fn end(name: &str) {
-    black_box(name);
-}
-
-#[inline(never)]
-fn set_label(text: &str) {
-    black_box(text);
-}
-
-#[inline(never)]
-fn add(name: &str, amount: u64) {
-    black_box(name);
-    black_box(amount);
-}

@@ -9,14 +9,3 @@ data Bool : Type 0 where
   true false : Bool
 data List : Type 0 where
   nil : List
-  cons : ℕ → List → List
-data Tag (A : Type 0) (a : A) : Type 0 where
-  tag : Tag A a
-abbrev and : Bool → Bool → Bool
-and true b = b
-and false b = false
-abbrev left : (a b : Bool) → Tag Bool (and a b) → Bool
-left a b t = a
-
-f : (x y : Bool) → Tag Bool (and x y) → Bool
-f x y t = left _ _ t

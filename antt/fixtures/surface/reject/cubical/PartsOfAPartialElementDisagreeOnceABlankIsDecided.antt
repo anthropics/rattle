@@ -7,11 +7,3 @@
 -- waits and fails late.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev sel : {A : Type 0} → ℕ → A → A → A
-sel zero a b = a
-sel (suc n) a b = b
-
-t : (G : 𝕀 → 𝕀 → Type 0) (l1 l3 : (j : 𝕀) → G 0 j) (l2 : (i : 𝕀) → G i 0) (i j : 𝕀) → ℕ
-t G l1 l3 l2 i j = let x : ℕ = _ in let r : [ 0 = i ∨ 0 = j ] → G i j = sel x (search only (l1 j, l2 i)) (search only (l3 j, l2 i)) in let e : Id {0} ℕ x (suc zero) = refl in zero

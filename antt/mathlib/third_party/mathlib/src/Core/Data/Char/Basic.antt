@@ -23,28 +23,3 @@ pub mod Char where
   instance abbrev pub has_lt : Lt Char
   has_lt = record { lt = Ltᵖ }
 
-  instance abbrev pub has_le : Le Char
-  has_le = record { le = Leᵖ }
-
-  instance abbrev pub decidable_lt : (a b : Char) → Decidable (a <ᵖ b)
-  decidable_lt a b = record {
-    decide = decide (a.val <ᵖ b.val);
-    reflects_decide' = unfold Ltᵖ ◌<ᵖ◌ in (UInt32.dec_lt a.val b.val).reflects_decide';
-  }
-
-  instance abbrev pub decidable_le : (a b : Char) → Decidable (a ≤ᵖ b)
-  decidable_le a b = record {
-    decide = decide (a.val ≤ᵖ b.val);
-    reflects_decide' = unfold Leᵖ ◌≤ᵖ◌ in (UInt32.dec_le a.val b.val).reflects_decide';
-  }
-
-  -- The character's Unicode code point as a `ℕ`.
-  abbrev pub to_nat : (c : Char) → ℕ
-  to_nat c = UInt32.to_nat c.val
-
-  instance abbrev pub inhabited : Inhabited Char
-  inhabited = record { default = of_nat 65 }
-
-pub from Char use
-    has_lt as Char-has_lt, has_le as Char-has_le, decidable_lt as Char-decidable_lt,
-    decidable_le as Char-decidable_le, inhabited as Char-inhabited

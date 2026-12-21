@@ -21,26 +21,3 @@ pub mod TopologicalSpace where
       {α : Type ℓ} (x : TopologicalSpace α) → TopologicalSpace (Additive α)
   via_additive x = record {
     IsOpen = λ s. x.IsOpen (⇑ λ a. ⇓ s (⇑ a));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Additive Set in x.is_open_inter';
-    is_open_s_union' = unfold Additive Set in x.is_open_s_union';
-  }
-
-  abbrev pub via_multiplicative {ℓ} :
-      {α : Type ℓ} (x : TopologicalSpace α) → TopologicalSpace (Multiplicative α)
-  via_multiplicative x = record {
-    IsOpen = λ s. x.IsOpen (⇑ λ a. ⇓ s (⇑ a));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Multiplicative Set in x.is_open_inter';
-    is_open_s_union' = unfold Multiplicative Set in x.is_open_s_union';
-  }
-
-  -- ### Order dual
-
-  abbrev pub via_order_dual {ℓ} : {α : Type ℓ} (x : TopologicalSpace α) → TopologicalSpace (α ᵒᵈ)
-  via_order_dual x = record {
-    IsOpen = λ s. x.IsOpen (⇑ λ a. ⇓ s (⇑ a));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold OrderDual Set in x.is_open_inter';
-    is_open_s_union' = unfold OrderDual Set in x.is_open_s_union';
-  }

@@ -8,13 +8,3 @@
 -- hypothesis: the endpoint equations never inspect it.
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
-
-data IsNat : Type 0 → Type 1 where
-  isNat : IsNat ℕ
-
-onFace : (e : Equiv {0} ℕ ℕ) (i : 𝕀) → [i = 0] → IsNat (V i ℕ ℕ e)
-onFace = λ e (i : 𝕀). λ [i = 0]. isNat
-
-onOtherFace : (e : Equiv {0} ℕ ℕ) (i : 𝕀) → [i = 1] → IsNat (V i [] ℕ [])
-onOtherFace = λ e (i : 𝕀). λ [i = 1]. isNat

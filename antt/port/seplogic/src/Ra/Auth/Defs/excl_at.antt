@@ -16,21 +16,3 @@ mod _ {ℓk ℓa} {K : Type ℓk} (A : K → Type ℓa) where
   abbrev pub op :
       IProd (λ (k : K). Option (A k))
       → IProd (λ (k : K). Option (A k))
-      → Part {ℓk ⊔ ℓa, ℓk ⊔ ℓa} (IProd λ (k : K). Option (A k))
-  op = IProd.op (opt_op λ (k : K). Excl.op {A = A k})
-
-  abbrev pub one : IProd λ (k : K). Option (A k)
-  one = opt_one A
-
-mod _ {ℓk ℓa} {K : Type ℓk} {A : K → Type ℓa} (Aset : (k : K) → IsSet (A k))
-    (dec : (k k' : K) → Dec (k ≡ k')) where
-  abbrev opᴱ : (k : K) → A k → A k → Part (A k)
-  opᴱ k = Excl.op {A = A k}
-
-  𝓡ᴱ : (k : K) → IsRa (A k) (opᴱ k)
-  𝓡ᴱ k = Excl.inst_ra (Aset k)
-
-  -- (the port's) the product's unital laws over its Option-of-Excl components — classical through Opt.inst_ura
-  pub ura : IsUra (IProd λ (k : K). Option (A k)) (op A) (one A)
-  unfolding IProd.one
-  ura = IProd.inst_ura (opt_op opᴱ) (opt_one A) λ k. Opt.inst_ura (opᴱ k) (𝓡ᴱ k)

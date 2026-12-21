@@ -27,31 +27,3 @@ apply _ = record {
 
 pub once {𝓁} : (generics : (once-subject {𝓁}).contract.Generics) → once-needs {𝓁} generics
 once _ = record { work-requires = λ known. known.requires; returns = λ known. known.work.ensures.value }
-
-pub keep {𝓁} : (generics : (keep-subject {𝓁}).contract.Generics) → keep-needs {𝓁} generics
-keep _ = record { task-requires = λ known. known.requires }
-
-pub set_both-closure-1-FnOnce-call_once {𝓁} : set_both-closure-1-FnOnce-call_once-needs {𝓁}
-set_both-closure-1-FnOnce-call_once = record {
-  returns = λ known. record { lower = known.end-value.0 };
-}
-
-pub set_both-closure-2-FnOnce-call_once {𝓁} : set_both-closure-2-FnOnce-call_once-needs {𝓁}
-set_both-closure-2-FnOnce-call_once = record {
-  returns = λ known. record { lower = known.end-value.0 };
-}
-
-pub set_both {𝓁} : set_both-needs {𝓁}
-set_both = record { returns = λ known. (known.join.ensures.value.0.lower, known.join.ensures.value.1.lower) }
-
-pub read_twice-closure-1-FnOnce-call_once {𝓁} : read_twice-closure-1-FnOnce-call_once-needs {𝓁}
-read_twice-closure-1-FnOnce-call_once = record { returns = λ _. record { lower = refl } }
-
-pub read_twice-closure-2-FnOnce-call_once {𝓁} : read_twice-closure-2-FnOnce-call_once-needs {𝓁}
-read_twice-closure-2-FnOnce-call_once = record { returns = λ _. record { lower = refl } }
-
-pub read_twice {𝓁} : read_twice-needs {𝓁}
-read_twice = record {
-  join-ends = λ _ limit. (limit, tt, tt);
-  returns = λ known i. (known.join.ensures.value.0.lower i, known.join.ensures.value.1.lower i);
-}

@@ -26,30 +26,3 @@ pub mod TopCat where
 
 pub mod TopCat where
   unfoldable abbrev pub limit_cone-cast {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ⥤ category {ℓ ⊔ μ}} {b : α}
-      (x : of
-          ⟨ ↥ (
-            set_of λ (u : (i : α) → ↥₁ (a.obj i)).
-              ∀₃ᵖ λ (i j : α) (f : i ⟶⟨ catα ⟩ j). ⟦ a $₁ f ⟧ (u i) ≡ᵖ u j) ⟩
-        ⟶⟨ category ⟩ record { carrier = ⟨ ↥₁ (a.obj b) ⟩; str = TopCat-str (a.obj b) })
-      → ((Functor.const catα category).obj (
-            of
-              ⟨ ↥ (
-                set_of λ (u : (i : α) → ↥₁ (a.obj i)).
-                  ∀₃ᵖ λ (i j : α) (f : i ⟶⟨ catα ⟩ j). ⟦ a $₁ f ⟧ (u i) ≡ᵖ u j) ⟩)).obj
-          b
-        ⟶⟨ category ⟩ a.obj b
-  unfolding Set TopCat-carrier
-  limit_cone-cast x = x
-
-  unfoldable abbrev pub is_terminal_punit-cast {ℓ} :
-      {a : TopCat {ℓ}} (x : of ⟨ ↥₁ a ⟩ ⟶ of ⟨ PUnit {ℓ} ⟩)
-      → a ⟶ record { carrier = ⟨ PUnit ⟩; str = PUnit.topological_space }
-  unfolding Set TopCat-carrier
-  is_terminal_punit-cast x = x
-
-  unfoldable abbrev pub is_initial_pempty-cast {ℓ} :
-      {a : TopCat {ℓ}} (x : of ⟨ PEmpty ⟩ ⟶ record { carrier = ⟨ ↥₁ a ⟩; str = TopCat-str a })
-      → of ⟨ PEmpty {ℓ} ⟩ ⟶ a
-  unfolding Set TopCat-carrier
-  is_initial_pempty-cast x = x

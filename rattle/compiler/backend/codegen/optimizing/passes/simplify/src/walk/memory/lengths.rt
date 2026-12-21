@@ -25,30 +25,3 @@ pub fn at_reg(r: Reg) -> Addr
 pub fn narrowed(v: &Values, len: Reg, within: Lengths) -> Lengths
     requires { len.id < REGS }
     ensures { Narrowed v.now len within result }
-{
-    let known = v.known_of(reg(len)).hi;
-    if known >= within.most || !matches!(within.work, Work::Up | Work::Down) {
-        return within;
-    }
-    Lengths {
-        work: within.work,
-        least: within.least,
-        most: known,
-    }
-}
-
-/// Raises the fewest bytes to the least that `len` is known to hold.
-pub fn raised(v: &Values, len: Reg, within: Lengths) -> Lengths
-    requires { len.id < REGS }
-    ensures { Raised v.now len within result }
-{
-    let known = v.known_of(reg(len)).lo;
-    if known <= within.least as u64 || known > u32::MAX as u64 {
-        return within;
-    }
-    Lengths {
-        work: within.work,
-        least: known as u32,
-        most: within.most,
-    }
-}

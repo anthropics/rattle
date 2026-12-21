@@ -33,38 +33,3 @@ mod _ {relied_on : Rules} {K : Known relied_on} where
   in_notice brand _ level site =
       let latched = λ (set : Option Message).
         in_latch {K = K} (latch_at level site) (fkept brand) set (hlevel by_shape) in
-      hlevel (by_shape, latched)
-
-  in_credit : (b : Bool) (credits : ℕ)
-      → Threadless K (cond b (fsome ((i : ℕ) × i < credits) λ y. fatom (has_credit y.0)) ftrue)
-  in_credit true _ = hlevel by_shape
-  in_credit false _ = hlevel by_shape
-
-  in_waited : (b : Bool) (brand : Name) → Threadless K (cond b (fkept brand) ftrue)
-  in_waited true _ = hlevel by_shape
-  in_waited false _ = hlevel by_shape
-
-pub sync-promise-Promise-threads-by_hand : goals.sync-promise-Promise-threads
-sync-promise-Promise-threads-by_hand D K a =
-    let instance declarations = D in
-    let brand = parameter_in types.sync-promise-Promise-head a 1 in
-    (λ m _ _.
-        in_both _ _
-          (in_some _ _ λ z.
-            in_both _ _ (in_notice {K = K} brand _ (promise_in m).debt.level z.lower.0)
-              (in_both _ _ (hlevel by_shape) (
-                in_both _ _ (hlevel by_shape) (in_credit (promise_in m).may_move z.lower.0.credits))))
-          (hlevel by_shape),
-      hlevel by_shape, hlevel by_shape)
-
-pub sync-promise-Waiter-threads-by_hand : goals.sync-promise-Waiter-threads
-sync-promise-Waiter-threads-by_hand D K a =
-    let instance declarations = D in
-    let brand = parameter_in types.sync-promise-Waiter-head a 1 in
-    (λ m _ _.
-        in_both _ _
-          (in_some _ _ λ z.
-            in_both _ _ (in_notice {K = K} brand _ (waiter_in m).level z.lower.0)
-              (in_waited (waiter_in m).has_waited brand))
-          (hlevel by_shape),
-      hlevel by_shape, hlevel by_shape)

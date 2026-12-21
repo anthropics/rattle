@@ -34,38 +34,3 @@ from mathlib.Prelude.Algebra use
     SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, distrib_of_semiring,
     mul_zero_one_class_of_semiring, pow-le-pow_left₀, pow-pos, sub-sub_cancel, #◌
 from mathlib.Prelude.Analysis use
-    InnerProductSpace, Real-add_comm_group, Real-comm_ring, Real-comm_semiring, Real-field,
-    Real-has_le, Real-has_lt, Real-has_nat_cast, Real-has_one, Real-is_ordered_add_monoid,
-    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-linear_order, Real-monoid_with_zero,
-    Real-partial_order, Real-preorder, Real-rc_like, Real-zero_le_one_class, SeminormedAddCommGroup,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
-    parallelogram_law_with_norm-mul, ℝ
-from mathlib.Prelude.Base use Coded, El-encodes, U-coded, Π_encodes, ℚ_coded, -◌, ◌-◌, ◌^ₙ◌
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-mod Real where
-  pub from mathlib.Analysis.Real.Sqrt.Real use le-sqrt_of_sq-le, sqrt-lt'
-  pub from mathlib.Basic.Real.Basic.Real use nontrivial
-
-pub mod InnerProductSpace where
-  instance pub to_uniform_convex_space {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : SeminormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄
-      → UniformConvexSpace F
-  to_uniform_convex_space {F} = UniformConvexSpace.intro λ ε hε. ∣ (# 2 - √ (# 4 - ε ^ₙ 2),
-      (linarith
-        (over_field ℝ
-          ⨾ (Real.sqrt-lt' {x = # 4 - ε ^ₙ 2}
-                (zero-lt-two ⦃h = NeZero.one ⦃ntM₀ = Real.nontrivial⦄⦄)).1
-              (linarith (over_field ℝ ⨾ pow-pos hε 2) (reify terms) found tt))
-        (reify terms) found tt,
-      λ x hx y hy hxy. rw sub-sub_cancel (
-        Real.le-sqrt_of_sq-le (
-          linarith
-            (over_field ℝ
-              ⨾ (rw (hx, hy) at (parallelogram_law_with_norm-mul ℝ x y))
-              ⨾ (pow-le-pow_left₀ (le_of_lt hε) hxy 2))
-            (reify terms) found tt)))) ∣₁
-
-pub from InnerProductSpace use to_uniform_convex_space as InnerProductSpace-to_uniform_convex_space

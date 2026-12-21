@@ -30,34 +30,3 @@ mod _ {T E : Type 0} where
   abbrev pub IsOk : Result T E → Type 0
   IsOk it = is_ok it ≡ true
 
-  abbrev pub IsErr : Result T E → Type 0
-  IsErr it = is_err it ≡ true
-
-  abbrev pub IsOkAnd : Result T E → (T → Type 0) → Type 0
-  IsOkAnd (Ok value) Fact = Fact value
-  IsOkAnd (Err _) _ = ⊥
-
-  abbrev pub IsErrAnd : Result T E → (E → Type 0) → Type 0
-  IsErrAnd (Ok _) _ = ⊥
-  IsErrAnd (Err error) Fact = Fact error
-
--- ## A fact for each case
-
--- `If` passes the value to the fact and `On` doesn't.
--- Unlike `IsOkAnd`, both hold in the other case.
-mod _ {ℓ} {T E : Type 0} where
-  abbrev pub MatchResult : Result T E → (Success : T → Type ℓ) (Failure : E → Type ℓ) → Type ℓ
-  MatchResult (Ok value) Success _ = Success value
-  MatchResult (Err error) _ Failure = Failure error
-
-  abbrev pub IfOk : Result T E → (T → Type ℓ) → Type ℓ
-  IfOk it Fact = MatchResult it Fact λ _. Unit {ℓ}
-
-  abbrev pub IfErr : Result T E → (E → Type ℓ) → Type ℓ
-  IfErr it Fact = MatchResult it (λ _. Unit {ℓ}) Fact
-
-  abbrev pub OnOk : Result T E → Type ℓ → Type ℓ
-  OnOk it Fact = IfOk it λ _. Fact
-
-  abbrev pub OnErr : Result T E → Type ℓ → Type ℓ
-  OnErr it Fact = IfErr it λ _. Fact

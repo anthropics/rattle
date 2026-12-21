@@ -14,19 +14,3 @@ abbrev pub witnesses-bounds-impl-Bounding-a-read_quickly :
     goal.witnesses-bounds-impl-Bounding-a-read_quickly-given {0}
 witnesses-bounds-impl-Bounding-a-read_quickly = record {
   loop-next = λ now.
-      loops.Ranged now.next-initial (λ at. now.next-initial ≤ now.next-end → at ≤ now.next-end)
-        now.next
-        λ next-at.
-          Refills now.args.self.arguments.start now.relations-initial.old.tables
-            now.relations.old.tables
-          × IsBounding now.scope.now now.relations.old.tables
-              (record now.args.self { next = next-at });
-}
-
-abbrev pub witnesses-bounds-impl-Opened-a-note_implied :
-    goal.witnesses-bounds-impl-Opened-a-note_implied-given {0}
-witnesses-bounds-impl-Opened-a-note_implied = record {
-  loop-bound = λ now.
-      loops.Counted now.bound-iterator-initial now.bound-iterator
-        λ bound-index. Grows now.relations-initial.old.tables now.relations.old.tables;
-}

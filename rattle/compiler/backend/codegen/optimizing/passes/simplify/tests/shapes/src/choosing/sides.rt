@@ -32,36 +32,3 @@ fn compares_half(f: &mut Func, picks_other: bool) {
         w: Width::W32,
         lhs: reg(BEST),
         rhs: reg(half),
-    };
-    let select = Inst::Select {
-        test,
-        dst: picked,
-        yes: reg(if picks_other { OTHER } else { half }),
-        no: reg(BEST),
-    };
-    build::push(f, select);
-    give(f, entry, reg(picked));
-}
-
-/// Whether a select compares the two values that it picks from.
-fn compares_sides(f: &Func) -> bool {
-    for k in 0..f.ninsts {
-        if let Inst::Select {
-            test: Test::Int { lhs, rhs, .. },
-            yes,
-            no,
-            ..
-        } = f.insts[k]
-        {
-            return same(lhs, no) && same(rhs, yes);
-        }
-    }
-    false
-}
-
-pub fn cases(r: &mut Run) {
-    compares_half(&mut r.f, false);
-    assert!(compares_sides(r.simplified(false)));
-    compares_half(&mut r.f, true);
-    assert!(!compares_sides(r.simplified(false)));
-}

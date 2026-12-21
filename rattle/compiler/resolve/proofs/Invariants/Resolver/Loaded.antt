@@ -27,31 +27,3 @@ resolver-loaded-impl-Definitions-load = record {
         λ interface-index. (length now.self.old.items.added ≡ 0) × (now.self.old.names.index ≡ 0);
   loop-interface-2 = λ now.
       loops.Counted now.interface-iterator-initial now.interface-iterator λ interface-2-index. Unit;
-}
-
-abbrev pub resolver-loaded-impl-Definitions-load_names :
-    resolver-loaded-impl-Definitions-load_names-given {0}
-resolver-loaded-impl-Definitions-load_names = record {
-  loop-lang = λ now. loops.Counted now.lang-iterator-initial now.lang-iterator λ lang-index. Unit;
-}
-
-abbrev pub resolver-loaded-impl-Definitions-loaded_writers :
-    resolver-loaded-impl-Definitions-loaded_writers-given {0}
-resolver-loaded-impl-Definitions-loaded_writers = record {
-  loop-name = λ now. Unit;
-  loop-binding = λ now. Unit;
-}
-
-abbrev pub resolver-loaded-impl-Inherited-of : resolver-loaded-impl-Inherited-of-given {0}
-resolver-loaded-impl-Inherited-of = record {
-  loop-interface = λ now.
-      loops.Counted now.interface-iterator-initial now.interface-iterator λ interface-index. Unit;
-  loop-binding = λ now. Unit;
-}
-
-abbrev pub resolver-loaded-impl-Loaded-with_parts : resolver-loaded-impl-Loaded-with_parts-given {0}
-resolver-loaded-impl-Loaded-with_parts = record {
-  loop-interface = λ now.
-      loops.Counted now.interface-iterator-initial now.interface-iterator λ interface-index.
-        (length now.definitions.items.added ≡ 0) × (now.definitions.names.index ≡ 0);
-}

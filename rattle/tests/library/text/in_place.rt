@@ -34,38 +34,3 @@ fn addresses() {
 }
 
 fn quoted() {
-    for bytes in [&b""[..], b"plain", b"'\"\\\n\t\x01\x7f", b"\xff\xc3\xa9\xc3", "e\u{301}\u{200b}".as_bytes()] {
-        println!("{:?} {:?}", OsStr::from_bytes(bytes), CString::new(bytes).unwrap());
-    }
-}
-
-fn joined() {
-    let words = [String::from("ab"), String::new(), String::from("é")];
-    let lists = [vec![1, 2], vec![], vec![3]];
-    let parts: Vec<&[i32]> = lists.iter().map(|list| list.as_slice()).collect();
-    let arrays = [[1, 2], [3, 4], [5, 6]];
-    for count in 0..4 {
-        println!("{:?} {:?}", words[..count].join(", "), words[..count].concat());
-        println!("{:?} {:?}", lists[..count].join(&0), lists[..count].concat());
-        println!("{:?} {:?}", parts[..count].join(&[8, 9][..]), parts[..count].concat());
-        println!("{:?} {:?}", arrays[..count].join(&0), arrays[..count].concat());
-    }
-}
-
-fn repeated() {
-    let mut text = String::from("aé");
-    for start in [0, 1, 3, 6] {
-        text.extend_from_within(start..);
-        text.extend_from_within(..start);
-        text.extend_from_within(start..start);
-        println!("{text}");
-    }
-}
-
-fn main() {
-    durations();
-    addresses();
-    quoted();
-    joined();
-    repeated();
-}

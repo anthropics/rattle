@@ -15,19 +15,3 @@ data Fin : ℕ → Type 0 where
   fz : {n : ℕ} → Fin (suc n)
   fs : {n : ℕ} → Fin n → Fin (suc n)
 abbrev cst : {X : Type 0} → X → ℕ → ℕ
-cst x y = y
-data Susp (A : Type 0) : Type 0 where
-  north south : Susp A
-  merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
-data P : ℕ → Type 0 where
-  pc : (k' : ℕ) → Susp ℕ → P k'
-abbrev pq : (k : ℕ) → P k → Fin k → ℕ
-pq k (pc zero s) x = elim x [ ]
-pq k (pc (suc a) north) fz = a
-pq k (pc (suc a) north) (fs z) = cst ?h a
-pq k (pc (suc a) south) fz = a
-pq k (pc (suc a) south) (fs z) = a
-pq k (pc (suc a) (merid zero j)) fz = a
-pq k (pc (suc a) (merid zero j)) (fs z) = a
-pq k (pc (suc a) (merid (suc c) j)) fz = a
-pq k (pc (suc a) (merid (suc c) j)) (fs z) = a

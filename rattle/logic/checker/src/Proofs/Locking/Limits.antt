@@ -34,39 +34,3 @@ owes_no_fewer (record { is_owed = true; .. } ∷ older) others =
 stays_lowest :
     (level : ℕ) (all : List Obligation) → IsBelow (suc level) all → level_under all level ≡ level
 stays_lowest _ [] _ = refl
-stays_lowest level (_ ∷ rest) (this, others) =
-    let same = stays_lowest level rest others in omega only (this, same)
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (G : Givens) where
-  limit_owing : (held : List Debt) (debts : List Obligation)
-      → Falling held G.thread.owes
-      → owing_all held G.thread.owes ≡ debts ++ G.thread.owes
-      → suc (level_owing G debts) ≡ limit_under held (suc G.budget.witnesses.level)
-  limit_owing [] [] _ _ = refl
-  limit_owing [] (_ ∷ rest) _ e =
-      let same = ap (λ (all : List Obligation). length all) e in
-      let more = no_fewer rest G.thread.owes in absurd (omega only (same, more))
-  limit_owing (record { is_owed = false; .. } ∷ older) debts falling e =
-      limit_owing older debts falling e
-  limit_owing (record { is_owed = true; .. } ∷ older) [] _ e =
-      let same = ap (λ (all : List Obligation). length all) e in
-      let more = owes_no_fewer older G.thread.owes in absurd (omega only (same, more))
-  limit_owing (record { is_owed = true; level = level; .. } ∷ older) (_ ∷ _) falling e =
-      let all = owing_all older G.thread.owes in
-      let back : suc level - 1 ≡ level = omega in
-      ap (λ owes. limit_below owes 0) (sym e)
-      ∙ ap suc (ap (level_under all) back ∙ stays_lowest level all falling.0)
-
-  pub limit_is : (held : List Debt) (m : Model)
-      → HasTaken (base_of G) held (account_at G m)
-      → suc (level_owing G (debts_in m)) ≡ limit_under held (suc G.budget.witnesses.level)
-  limit_is held m taken =
-      limit_owing held (debts_in m) taken.0 (ap (λ (it : Account). it.owes) taken.1)
-
-  -- A function whose own triple binds the account has every debt on top.
-  pub limit_of_all : (debts : List Obligation)
-      → G.thread.owes ≡ []
-      → suc (level_owing G debts)
-        ≡ limit_below (debts ++ G.thread.owes) (suc G.budget.witnesses.level)
-  limit_of_all [] clear = ap (λ owes. limit_below owes (suc G.budget.witnesses.level)) (sym clear)
-  limit_of_all (_ ∷ _) _ = refl

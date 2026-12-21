@@ -11,16 +11,3 @@ from Rattle.std_lemmas.specs.Comparisons use bytes_eq
 from std.List use List, List as Vec, [], map, ◌∷◌
 from std.Option use map as option_map
 from std.Path use refl, ◌≡◌
-
-abbrev pub Stored : Type 0
-Stored = List (Text × Vec ℕ)
-
-abbrev pub view : Stored → List (Text × Bytes)
-view stored = map (λ (path, contents). (path, contents)) stored
-
-pub files_in_view : (stored : Stored) (path : Text)
-    → files_in (view stored) path
-      ≡ option_map (λ contents. contents) (value_of (λ key. bytes_eq path key) stored)
-unfolding files_in
-files_in_view [] path = refl
-files_in_view (file ∷ stored) path = grind (files_in_view stored path)

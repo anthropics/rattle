@@ -17,21 +17,3 @@ pub mod SetLike where
   pub from mathlib.Basic.SetLike.Basic.SetLike use coe-Injective
   unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
 
-pub mod SetLike where
-  pub fintype-coe-Injective {ℓ κ} :
-      {A : Type ℓ} {B : Type κ} ⦃slAB : SetLike A B⦄ → Injective (SetLike.coe {A = A} {B = B})
-  unfolding SetLike.coe
-  fintype-coe-Injective ⦃slAB⦄ = slAB.coe_injective'
-
-  abbrev pub fintype {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃slAB : SetLike A B⦄ ⦃ftB : Fintype B⦄
-      → Fintype A
-  fintype {B} = Fintype.of_injective {β = Set B} SetLike.coe fintype-coe-Injective
-
-  pub finite {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃slAB : SetLike A B⦄ ⦃finB : Finite B⦄
-      → Finite A
-  finite {B} = Finite.of_Injective (SetLike.coe {B = B}) coe-Injective
-
--- ── rulesets
-pub ruleset unmarked = (SetLike.finite, SetLike.fintype)

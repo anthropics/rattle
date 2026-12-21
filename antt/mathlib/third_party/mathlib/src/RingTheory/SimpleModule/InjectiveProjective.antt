@@ -26,31 +26,3 @@ pub mod Module where
     pub from mathlib.Algebra.Module.Injective.Module.Injective use intro
 
   pub mod Projective where
-    pub from mathlib.Algebra.Module.Projective.Module.Projective use of_lifting_property''
-
-pub mod Module where
-  pub mod Injective where
-    pub of_IsSemisimpleRing {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃srR : IsSemisimpleRing R⦄ (M : Type κ)
-        ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        → Injective R M
-    of_IsSemisimpleRing R M ⦃gM⦄ = intro λ X.
-        let instance a = X.coded in
-        λ Y.
-          let instance b = Y.coded in
-          λ i₁ i₂ i₃ i₄ f hf g.
-            obtain
-              (IsSemisimpleModule.extension_property ⦃gM = i₂⦄ ⦃modRM = i₄⦄ ⦃gN = i₁⦄ ⦃modRN = i₃⦄
-                ⦃smRM = IsSemisimpleRing.is_semisimple_module ⦃gM = i₂⦄ ⦃modRM = i₄⦄⦄ f hf g)
-              λ h comp. ∣ (h,
-                λ x. rw (← comp,
-                  LinearMap.comp_apply ⦃mM₁ = AddCommGroup.to_add_comm_monoid ⦃i = _⦄⦄ ⦃mM₂ = _⦄
-                    ⦃module_M₁ = i₃⦄ ⦃module_M₂ = i₄⦄ h f x)) ∣₁
-
-  pub mod Projective where
-    pub of_IsSemisimpleRing {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃srR : IsSemisimpleRing R⦄ (M : Type κ)
-        ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        → Projective R M
-    of_IsSemisimpleRing R M =
-        of_lifting_property'' λ f hf. IsSemisimpleModule.lifting_property f hf _

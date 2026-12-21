@@ -19,24 +19,3 @@ fn left(f: &mut Func, by: u64) {
         op: DivOp::Div,
         s: Size::S64,
         dst: quotient,
-        lhs: reg(WHOLE),
-        rhs: imm(400),
-    };
-    build::push(f, line);
-    bin(f, BinOp::Mul, rest, reg(quotient), imm(by));
-    bin(f, BinOp::Sub, rest, reg(WHOLE), reg(rest));
-    let (below, above) = (build::label(f), build::label(f));
-    branch(f, entry, words(Cond::Ult, rest, imm(400)), below, above);
-    build::start(f, below);
-    give(f, below, reg(rest));
-    build::start(f, above);
-    give(f, above, reg(WHOLE));
-}
-
-pub fn cases(r: &mut Run) {
-    for (by, tests) in [(400, false), (399, true)] {
-        left(&mut r.f, by);
-        let f = r.simplified(false);
-        assert!((branches(f) + selects(f) > 0) == tests);
-    }
-}

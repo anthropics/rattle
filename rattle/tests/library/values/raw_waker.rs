@@ -17,22 +17,3 @@ unsafe fn wake(data: *const ()) {
     LIVE.fetch_sub(1, Ordering::Relaxed);
     println!("wake {}", data.addr());
 }
-
-unsafe fn wake_by_ref(data: *const ()) {
-    println!("wake_by_ref {}", data.addr());
-}
-
-unsafe fn release(data: *const ()) {
-    LIVE.fetch_sub(1, Ordering::Relaxed);
-    println!("drop {}", data.addr());
-}
-
-fn main() {
-    let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null::<()>().with_addr(8), &TABLE)) };
-    let other = Context::from_waker(&waker).waker().clone();
-    other.wake_by_ref();
-    std::thread::spawn(move || other.wake()).join().unwrap();
-    println!("{}", LIVE.load(Ordering::Relaxed));
-    drop(waker);
-    println!("{}", LIVE.load(Ordering::Relaxed));
-}

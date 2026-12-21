@@ -17,22 +17,3 @@ abbrev assoc-U {ℓ} :
     → {y : A} → {z : A} → {w : A} → (q : ◌≡◌ {ℓ} {A = A} y z) → (r : ◌≡◌ {ℓ} {A = A} z w)
     → (k j : 𝕀)
     → A [
-      | j = 0 ↦ q k
-      | j = 1 ↦ w
-      | k = 0 ↦ ◌∙◌ {ℓ} {A = A} {x = y} {y = z} {z = w} q r j
-      | k = 1 ↦ r j
-    ]
-assoc-U {A = A} {y = y} {z = z} {w = w} q r = λ k j.
-    hcom 0 1 (join {A = A} (λ n. q n) j k)
-      [ j = 0 ↦ _. q k | j = 1 ↦ l. r l | k = 1 ↦ l. meet {A = A} (λ n. r n) j l ]
-
-abbrev pub assoc {ℓ} :
-    {A : Type ℓ}
-    → {x : A} → {y : A} → {z : A} → {w : A} → (p : ◌≡◌ {ℓ} {A = A} x y) → (q : ◌≡◌ {ℓ} {A = A} y z)
-    → (r : ◌≡◌ {ℓ} {A = A} z w)
-    → ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x w}
-        (◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = w} p (◌∙◌ {ℓ} {A = A} {x = y} {y = z} {z = w} q r))
-        (◌∙◌ {ℓ} {A = A} {x = x} {y = z} {z = w} (◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} p q) r)
-assoc {A = A} {x = x} {y = y} {z = z} {w = w} p q r k i =
-    hcom 0 1 (comp_path_filler {ℓ} {A = A} {x = x} {y = y} {z = z} p q k i)
-      [ i = 0 ↦ _. x | i = 1 ↦ j. assoc-U {ℓ} {A = A} {y = y} {z = z} {w = w} q r k j ]

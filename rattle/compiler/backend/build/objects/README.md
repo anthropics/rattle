@@ -13,17 +13,3 @@ This compiles a crate, or the top of a program, to an object, for a build with n
 
 ## How it differs from `specializing`
 
-| | Here | There |
-|---|---|---|
-| Two instances with one id | Found while claiming | Found by the last comparison |
-| What is lent | Bodies, with headers and linked functions | Units of a proved library |
-| Order of functions | Over positions, on threads | Over ids, proved to be a permutation |
-| Between builds | Instances and code are kept | Nothing is kept |
-
-| File | What it has |
-|---|---|
-| `lib.rt` | The entries |
-| `tries.rt`, `build.rt` | The tries, and what the threads of one share |
-| `worker.rt`, `emitter.rt` | One thread's walk, and the definitions that it makes |
-| `linking.rt`, `declaring.rt`, `shelves.rt` | The object's order, imports and roots |
-| `optimize.rt` | A crate at O3 |

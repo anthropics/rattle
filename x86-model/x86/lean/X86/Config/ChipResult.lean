@@ -25,29 +25,3 @@ inductive ChipResult
   | bf16InfinityInvalid
   /-- An infinite BF16 power does not override a quiet NaN. AVX10.2 7.16. -/
   | bf16ScaleKeepsNan
-  /-- Saturation to BF8 spares infinity. AVX10.2 3.2.2 against 9.1. -/
-  | bf8SparesInfinity
-  /-- Saturation to HF8 spares infinity. AVX10.2 3.2.2 against 9.1. -/
-  | hf8SparesInfinity
-  /-- The biases of a conversion to FP8 are adjacent bytes. AVX10.2 9.3. -/
-  | biasesAdjacent
-  /-- A denormal takes no bias. AVX10.2 3.2.2 against 9.3. -/
-  | biasSkipsDenormal
-  -- Undefined flags. `logic` is AND, OR, XOR and TEST.
-  | logic | mul | imul | div | idiv | shl | shr | sar | rol | ror | rcl | rcr | shld | shrd
-  | bitTest | bsf | bsr | tzcnt | lzcnt | blsi | blsmsk | blsr | andn | bextr | bzhi
-  | aaa | aas | daa | das | aam | aad
-  -- Flags after MOV CRn or DRn, after one that changes CR0 or CR4, and after 8086-mode VERW.
-  | controlMove | modeChange | realVerw
-  -- OF after a rotate of a register by a constant.
-  | rolImm | rorImm
-  -- SHLD and SHRD by more than the width.
-  | longShld | longShrd
-  -- BSWAP of 16 bits, and what EXTRQ and INSERTQ leave outside the field.
-  | bswap16 | extrq | insertq
-  -- A failed RDRAND, and CPUID above the last leaf.
-  | failedRandom | leafBeyond
-  -- FBLD of a bad digit, the step of FPREM, and which NaN a dot product gives.
-  | badDecimal | remainderStep | dotNan
-
-end X86

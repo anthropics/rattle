@@ -15,19 +15,3 @@ collect-blocks-impl-Blocks-next_module = record {
   loop-module =
       λ now. loops.Counted now.module-iterator-initial now.module-iterator λ module-index. Unit;
 }
-
-abbrev pub collect-blocks-impl-Collector-a-s-hide_parameters :
-    collect-blocks-impl-Collector-a-s-hide_parameters-given {0}
-collect-blocks-impl-Collector-a-s-hide_parameters = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub collect-blocks-impl-Collector-a-s-hoist_from :
-    collect-blocks-impl-Collector-a-s-hoist_from-given {0}
-collect-blocks-impl-Collector-a-s-hoist_from = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

@@ -19,23 +19,3 @@ Eq a b = Path N a b
 
 data Le (a b : N) : Type 0 where
 
-record All (P : N → Type 0) : Type 0 where
-
-abbrev want : (X : Type 0) ⦃c : X⦄ → X
-want X ⦃c⦄ = c
-
-mod _ (any : (X : Type 0) → X) where
-  instance le : {a b : N} → Dec (Le a b)
-  le = any _
-
-  instance eq : {a b : N} → Dec (Eq a b)
-  eq = any _
-
-  instance implies : {P Q : Type 0} ⦃p : Dec P⦄ ⦃q : Dec Q⦄ → Dec (P → Q)
-  implies = any _
-
-  instance all : {P : N → Type 0} ⦃p : (k : N) → Dec (P k)⦄ → Dec (All P)
-  all = any _
-
-  found : (a : N) → Dec (All (λ b. Le b (exp 32) → Eq a (plus b (exp 32))))
-  found a = want _

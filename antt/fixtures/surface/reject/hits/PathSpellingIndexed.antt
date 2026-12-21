@@ -8,13 +8,3 @@ infix 4 ◌≡◌
 abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
 Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = Path A a b
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data W : ℕ → Type 0 where
-  pt : (n : ℕ) → W n
-  lp : (n : ℕ) → pt n ≡ pt n

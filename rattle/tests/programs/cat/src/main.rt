@@ -23,28 +23,3 @@ fn write_all(mut bytes: &[u8]) -> Result<(), Errno>
     Ok(())
 }
 
-fn copy() -> Result<(), Errno>
-    requires io { specs.Behind io.old [] }
-    always io { specs.Own specs.Copying io.log }
-    ensures io { elim result [ Ok _ ↦ specs.IsDone io.new | Err _ ↦ specs.HasFailed io.new ] }
-{
-    let mut buffer = [0; 4096];
-    loop {
-        let count = io::read(INPUT, &mut buffer)?;
-        if count == 0 {
-            return Ok(());
-        }
-        write_all(buffer.split_at(count).0)?;
-    }
-}
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Own specs.Copying io.log }
-    ensures io { specs.Exits result (specs.all_calls io.log) }
-{
-    match copy() {
-        Ok(()) => 0,
-        Err(_) => 1,
-    }
-}

@@ -9,14 +9,3 @@ pub struct Page<'t> {
 
 pub struct Mark<'p, 't> {
     pub page: &'p Page<'t>,
-}
-
-pub struct Opener<'t> {
-    pub open: for<'p> fn(&'p Page<'t>) -> Mark<'p, 't>,
-}
-
-pub fn ignore<'t>(_open: for<'p> fn(&'p Page<'t>) -> Mark<'p, 't>) {}
-
-pub fn hold<'t>(open: for<'p> fn(&'p Page<'t>) -> Mark<'p, 't>) -> Opener<'t> {
-    Opener { open }
-}

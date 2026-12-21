@@ -12,17 +12,3 @@ struct Counting;
 impl Stream<u8> for Counting {
     ghost allows = { λ position message. message ≡ position };
 }
-
-fn main() -> u8
-    ensures { result ≡ 12 }
-{
-    let (mut sender, mut receiver) = bounded::<u8, Counting>(2);
-    thread::spawn_detached(move || requires { sender ≡ 0 } {
-        sender.send(0);
-        sender.send(1);
-        sender.send(2);
-    });
-
-    let (first, second, third) = (receiver.receive(), receiver.receive(), receiver.receive());
-    first * 100 + second * 10 + third
-}

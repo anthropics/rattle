@@ -21,26 +21,3 @@ scope-sizes-impl-Scope-a-local_trait_of_self = record {
 }
 
 abbrev pub scope-sizes-impl-Scope-a-own_lang_trait :
-    scope-sizes-impl-Scope-a-own_lang_trait-given {0}
-scope-sizes-impl-Scope-a-own_lang_trait = record {
-  loop-fact = λ now. loops.Counted now.fact-iterator-initial now.fact-iterator λ fact-index. Unit;
-}
-
-abbrev pub scope-sizes-impl-Scope-a-without_relaxed_types :
-    scope-sizes-impl-Scope-a-without_relaxed_types-given {0}
-scope-sizes-impl-Scope-a-without_relaxed_types = record {
-  loop-subject = λ now.
-      loops.Counted now.subject-iterator-initial now.subject-iterator
-        λ subject-index. HasSubjects now.types.now.table now.kept;
-}
-
-abbrev pub scope-sizes-impl-Scope-a-without_size_bounds :
-    scope-sizes-impl-Scope-a-without_size_bounds-given {0}
-scope-sizes-impl-Scope-a-without_size_bounds = record {
-  loop-subject = λ now.
-      loops.Counted now.subject-iterator-initial now.subject-iterator λ subject-index.
-        Stays now.self-initial.old now.self.old × HasSubjects now.types.now.table now.kept;
-  loop-subject-2 = λ now.
-      loops.Counted now.subject-iterator-initial now.subject-iterator
-        λ subject-2-index. Stays now.self-initial.old now.self.old;
-}

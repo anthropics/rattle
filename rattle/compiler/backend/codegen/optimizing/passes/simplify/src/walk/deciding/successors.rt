@@ -23,27 +23,3 @@ pub fn lowered(w: &Walk, test: Test) -> Test
         lhs,
         rhs,
     } = test
-    else {
-        return test;
-    };
-    let Inst::Bin {
-        op: BinOp::Add,
-        s: Size::S64,
-        lhs: x,
-        rhs: Operand::Imm { bits: 1 },
-        ..
-    } = def(w.out, &w.t.values, rhs)
-    else {
-        return test;
-    };
-    let is_loaded = matches!(def(w.out, &w.t.values, x), Inst::Load { .. });
-    if !is_loaded || w.t.values.known_of(x).hi == u64::MAX {
-        return test;
-    }
-    Test::Int {
-        cond: Cond::Ule,
-        w: Width::W64,
-        lhs,
-        rhs: x,
-    }
-}

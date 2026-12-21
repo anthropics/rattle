@@ -11,15 +11,3 @@ data List : Type 0 where
   cons : ℕ → List → List
 
 data Tag (A : Type 0) (a : A) : Type 0 where
-  tag : Tag A a
-
-abbrev by : {A B : Type 0} (f : A → B) (a : A) → Tag B (f a) → A
-by f a t = a
-
-abbrev skip : List → ℕ
-skip nil = zero
-skip (cons x nil) = zero
-skip (cons x (cons y r)) = skip r
-
-f : (l : List) → Tag ℕ (skip l) → List
-f l t = by skip _ t

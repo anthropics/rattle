@@ -25,30 +25,3 @@ pub(crate) fn step_through<T, U, const N: usize, S: Step<T, U>>(
     ensures { specs.array.Steps S-Step.gives state items result }
 {
     unsafe {
-        let mut before: MaybeUninit<[T; N]> = intrinsics::uninit();
-        let mut after: MaybeUninit<[U; N]> = intrinsics::uninit();
-
-        let all_items: *mut [T; N] = intrinsics::retype(&raw mut before);
-        let all_results: *const [U; N] = intrinsics::retype(&raw mut after);
-        intrinsics::store(all_items, items);
-
-        let item_size = intrinsics::size_of::<T>();
-        let result_size = intrinsics::size_of::<U>();
-
-        let mut source: *const T = intrinsics::retype(all_items);
-        let mut target: *mut U = intrinsics::retype(all_results);
-        let mut count = N;
-        while count != 0 {
-            let (result, next) = state.step(intrinsics::load(source));
-            intrinsics::store(target, result);
-
-            state = next;
-            source = intrinsics::with_addr(source, intrinsics::addr(source) + item_size);
-            target = intrinsics::with_addr(target, intrinsics::addr(target) + result_size);
-            count -= 1;
-        }
-
-        intrinsics::forget(state);
-        intrinsics::load(all_results)
-    }
-}

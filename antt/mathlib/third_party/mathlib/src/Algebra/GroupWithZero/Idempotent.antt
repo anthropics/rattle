@@ -21,26 +21,3 @@ pub mod IsIdempotentElem where
   pub zero {ℓ} :
       {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mzM₀ : MulZeroClass M₀⦄ → IsIdempotentElem {M = M₀} 𝟘
   unfolding IsIdempotentElemᵖ
-  zero = of_true (simp (mul-zero, logicᵖ))
-
-  instance abbrev pub has_zero_subtype {ℓ} : {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mzM₀ : MulZeroClass M₀⦄
-      → Zero (Subtype λ (p : M₀). IsIdempotentElemᵖ p)
-  has_zero_subtype = record { zero = (𝟘, zero) }
-
-  pub coe-zero {ℓ} : {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mzM₀ : MulZeroClass M₀⦄
-      → (𝟘 {α = Subtype λ (p : M₀). IsIdempotentElemᵖ p}).0 ≡ 𝟘
-  coe-zero = refl
-
-  pub iff_eq-zero-or-one {ℓ} :
-      {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃mG₀ : MonoidWithZero G₀⦄ ⦃lcmzG₀ : IsLeftCancelMulZero G₀⦄
-      {p : G₀}
-      → IsIdempotentElem p ↔ p ≡ 𝟘 ∨₁ p ≡ 𝟙
-  unfolding IsIdempotentElemᵖ ◌≡ᵖ◌
-  iff_eq-zero-or-one {p} =
-      (λ h. by_em (p ≡ 𝟘) or_inl λ n. or_inr (mul_left_cancel₀ n (out_eq h ∙ sym (mul-one p))),
-        λ h. or_elim h (λ hp. rw hp zero) λ hp. rw hp one)
-
-pub from IsIdempotentElem use has_zero_subtype as IsIdempotentElem-has_zero_subtype
-
--- ── rulesets
-pub ruleset simps = (IsIdempotentElem.iff_eq-zero-or-one)

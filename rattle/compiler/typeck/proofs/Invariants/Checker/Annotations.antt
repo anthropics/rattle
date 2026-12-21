@@ -15,20 +15,3 @@ from native.List use length
 
 abbrev pub checker-annotations-impl-Checker-src-annotate_variables :
     goal.checker-annotations-impl-Checker-src-annotate_variables-given {0}
-checker-annotations-impl-Checker-src-annotate_variables = record {
-  walk = λ now.
-      Grows now.self-initial.old.cx now.self.old.cx × All (HasShare now.self.old.cx) now.walk;
-}
-
-abbrev pub checker-annotations-impl-Checker-src-substitute :
-    goal.checker-annotations-impl-Checker-src-substitute-given {0}
-checker-annotations-impl-Checker-src-substitute = record {
-  parts = λ now.
-      Grows now.self-initial.old.cx now.self.old.cx
-      × AllNodes (Has now.table.now) now.walk.schedule
-      × HasTys now.self.old.cx now.walk.values
-      × LeavesEnough (λ it. length (node_at now.table.now it).children) now.walk.schedule
-          (length now.walk.values);
-  loop-lifetime = λ now.
-      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
-}

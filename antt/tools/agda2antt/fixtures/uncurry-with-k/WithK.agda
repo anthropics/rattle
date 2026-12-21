@@ -18,22 +18,3 @@ record Σ′ (A : Set) (B : A → Set) : Set where
     fst : A
     snd : B fst
 open Σ′
-
--- a constructor's field at two indices
-data Diag : ℕ → ℕ → Set where
-  diag : (k : ℕ) → Diag k k
-
-twice : {a : ℕ} → Σ′ ℕ (λ _ → Diag a a) → ℕ
-twice w with w
-... | u , diag k = k
-
--- a declared index that is a redex over a field that has taken its value
-id : ℕ → ℕ
-id x = x
-
-data D7 : ℕ → ℕ → Set where
-  d7 : (k : ℕ) → D7 k (id k)
-
-redex : {a : ℕ} → Σ′ ℕ (λ _ → D7 a a) → ℕ
-redex w with w
-... | u , d7 k = k

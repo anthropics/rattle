@@ -17,22 +17,3 @@ crates=(library/*/BUILD.bazel)
 crates=("${crates[@]%/*}")
 ${BAZEL_TEST:-bazel test --//bazel:rattle=//:bootstrapped} --disk_cache= --remote_cache= --define checked=record \
   "${crates[@]/#///}" //tests/programs/cat:cat_test
-
-# An option of the user's could have left a step out.
-for crate in "${crates[@]}"; do
-  for step in contracts theorem typing; do
-    [ -d "bazel-bin/$crate/${crate#*/}.$step.record" ] || { echo "error: $crate had no $step step" >&2; exit 1; }
-  done
-done
-for record in bazel-bin/{bazel,library/*}/*.record; do
-  entries=("$record"/*)
-  ((${#entries[@]} == 1)) || { echo "error: $record has to hold one entry" >&2; exit 1; }
-done
-
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-mkdir "$work/checked"
-cp bazel-bin/{bazel,library/*}/*.record/*.tar "$work/checked"
-tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX,a-st -cf - -C "$work" checked |
-  gzip -n > build/checked.tar.gz
-sha256sum build/checked.tar.gz

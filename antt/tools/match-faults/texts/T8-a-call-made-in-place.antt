@@ -6,11 +6,3 @@
 -- WATCH: f
 -- TRUE: ok
 
-shut : ℕ
-shut = zero
-
-abbrev f : P → ℕ
-f (mk a b) = let u : ℕ = unfold shut in zero in assumption (a)
-
-ok : Id ℕ (f (mk zero n1)) zero
-ok = refl

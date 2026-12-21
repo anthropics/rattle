@@ -21,25 +21,3 @@ dbl (suc n) = suc (suc (dbl n))
 
 abbrev pow : ℕ → ℕ
 pow zero = suc zero
-pow (suc n) = dbl (pow n)
-
-abbrev drain : ℕ → Bool
-drain zero = true
-drain (suc n) = drain n
-
-abbrev four : ℕ
-four = suc (suc (suc (suc zero)))
-
-abbrev twenty : ℕ
-twenty = plus four (plus four (plus four (plus four four)))
-
--- about a million steps of `drain`, and as many again of `pow`
-abbrev slow : ℕ → Bool
-slow k = drain (pow k)
-
-abbrev v : Bool → ℕ → Bool
-v true k = go k
-  where
-  go : ℕ → Bool
-  go j = slow twenty
-v false k = false

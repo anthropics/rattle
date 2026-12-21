@@ -14,19 +14,3 @@ pub search-impl-Search-a-add_condition-loop-ty-preserved :
     goal.search-impl-Search-a-add_condition-loop-ty-preserved-goal
 search-impl-Search-a-add_condition-loop-ty-preserved known =
     let ty-loop = known.loop-ty.invariant in
-    let ty-steps : known.loop-ty.ty-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step ty-loop ty-steps grind_qf
-
-pub search-impl-Search-a-new-loop-holder-preserved :
-    goal.search-impl-Search-a-new-loop-holder-preserved-goal
-search-impl-Search-a-new-loop-holder-preserved known =
-    let holder-loop = known.loop-holder.invariant in
-    let holder-steps : known.loop-holder.holder-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step holder-loop holder-steps grind_qf
-
-pub search-parameters_of-returns : goal.search-parameters_of-returns-goal
-unfolding parameters_in
-search-parameters_of-returns known = grind_qf

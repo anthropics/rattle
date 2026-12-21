@@ -9,13 +9,3 @@ from Rattle.codegen.specs.Lemmas.Parts.Items.Adding use adds_label, adds_one
 
 pub define-define-returns : goal.define-define-returns-goal
 define-define-returns known =
-    adds_one known.definition.result known.push.ensures.value known.definition.ensures.symbol
-      known.definition.ensures.contents
-
-pub define-define_shared_entry-returns : goal.define-define_shared_entry-returns-goal
-define-define_shared_entry-returns known =
-    let label = known.definition-label.ensures in
-    let entry = known.definition-entry.ensures in
-    adds_label known.definition-label.result known.definition-entry.result
-      (rw (known.push-2.ensures.value, known.push.ensures.value)) label.symbol label.contents
-      known.empty_code.ensures.value entry.symbol entry.contents

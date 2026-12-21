@@ -12,16 +12,3 @@ from Rattle.to_mid.specs.Internal.Shaped use AreSmall
 from Rattle.to_mid.specs.Internal.Typing use AreCurrent
 from native.List use take
 
-abbrev pub typing-has_large_local : goal.typing-has_large_local-given {0}
-typing-has_large_local = record {
-  loop-ty = λ now.
-      loops.Counted now.ty-iterator-initial now.ty-iterator
-        λ ty-index. AreSmall now.args.layouts.now (take ty-index now.args.tys.now);
-}
-
-abbrev pub typing-shapes_of : goal.typing-shapes_of-given {0}
-typing-shapes_of = record {
-  loop-ty = λ now.
-      loops.Counted now.ty-iterator-initial now.ty-iterator
-        λ ty-index. AreCurrent now.args.layouts.now now.shapes;
-}

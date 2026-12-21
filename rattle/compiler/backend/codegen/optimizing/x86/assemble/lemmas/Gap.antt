@@ -32,36 +32,3 @@ unfolding little
 four_bytes v =
     let two : v / 256 / 256 ≡ v / 65536 = omega in
     let three : v / 65536 / 256 ≡ v / 16777216 = omega in rw (two, three)
-
-twice : (x : ℕ) → x % 256 ≡ x % 256 % 256
-twice x = omega
-
-again : (x : ℕ) → x % 256 ≡ x % 65536 % 256
-again x = omega
-
-thrice : (x : ℕ) → x % 256 ≡ x % 16777216 % 256
-thrice x = omega
-
-cut : (v : ℕ) → little 4 v [] ≡ little 4 (v % 2 ^ 32) []
-cut v =
-    let a : v % 256 ≡ v % 2 ^ 32 % 256 = omega in
-    let b : v / 256 % 256 ≡ v % 2 ^ 32 / 256 % 256 =
-      thrice (v / 256) ∙ ap (λ (n : ℕ). n % 256) (sym (mod-two-pow-div v 24 8)) in
-    let c : v / 65536 % 256 ≡ v % 2 ^ 32 / 65536 % 256 =
-      again (v / 65536) ∙ ap (λ (n : ℕ). n % 256) (sym (mod-two-pow-div v 16 16)) in
-    let d : v / 16777216 % 256 ≡ v % 2 ^ 32 / 16777216 % 256 =
-      twice (v / 16777216) ∙ ap (λ (n : ℕ). n % 256) (sym (mod-two-pow-div v 8 24)) in
-    four_bytes v
-    ∙ ap₂ (λ (x : ℕ) (l : List ℕ). x ∷ l) a
-        (ap₂ (λ (x : ℕ) (l : List ℕ). x ∷ l) b (ap₂ (λ (x y : ℕ). [ x, y ]) c d))
-    ∙ sym (four_bytes (v % 2 ^ 32))
-
-pub four_low : (v u : ℕ) → v % 2 ^ 32 ≡ u % 2 ^ 32 → little 4 v [] ≡ little 4 u []
-four_low v u e = cut v ∙ ap (λ (n : ℕ). little 4 n []) e ∙ sym (cut u)
-
-pub one_byte : (z : ℤ)
-    → leb_by_signs (negsuc 127) z ≡ true
-    → Passes (leb_by_signs z (pos 127))
-    → FitsSigned w8 z
-one_byte (pos n) e t = omega (le_of_Passes-leb n 127 t)
-one_byte (negsuc n) e t = omega (le_of_Passes-leb n 127 (rw e tt))

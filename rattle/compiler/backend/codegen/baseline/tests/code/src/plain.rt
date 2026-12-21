@@ -33,38 +33,3 @@ fn check_function<'a>(
 }
 
 /// Whether a plain function that copies, measures and stores so many bytes needs the cache.
-fn needs_cache(bytes: u64, signatures: &Signatures<'_>) -> Option<bool> {
-    let mut terms = TermBuf::new();
-    let array = terms.push(&Term::FixedArray(Ty::Int(IntTy::U8), bytes));
-    let number = terms.push(&Term::Const(7));
-
-    let (mut body, inside) = (BodyBuf::new(), BodyBuf::new());
-    body.push(&Statement::Assign(1, Rvalue::Operand(Operand::Copy(0))));
-    body.push(&Statement::Assign(2, Rvalue::SizeFrom(GenericArg::Known(array))));
-    body.push(&Statement::Assign(2, Rvalue::ConstValue(number)));
-    body.push(&Statement::WithStorage(3, Ty::Term(array), inside.as_body()));
-
-    let parameters = [Ty::Term(array)];
-    let variables = [Ty::Term(array), Ty::Usize, Ty::NonNull];
-    let function = Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: terms.as_list(),
-        },
-        parameters: List::new(&parameters),
-        result: Ty::Unit,
-        variables: List::new(&variables),
-        entry: Entry::Start,
-        body: body.as_body(),
-    };
-
-    let items = ItemMap::new(CompilationConfig::default());
-    check_function(&function, &items, signatures)
-}
-
-#[test]
-fn a_plain_function_needs_the_cache_only_for_a_huge_value() {
-    let none = Signatures::new();
-    assert!(needs_cache(limits::MAX_FIXED_VALUE_BYTES, &none) == Some(false));
-    assert!(needs_cache(limits::MAX_FIXED_VALUE_BYTES + 1, &none) == Some(true));
-}

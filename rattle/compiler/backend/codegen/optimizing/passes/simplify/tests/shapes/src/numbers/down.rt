@@ -21,25 +21,3 @@ fn divides(f: &mut Func, w: Width) {
     let line = Inst::Div {
         op: DivOp::Div,
         s: Size::S64,
-        dst: quotient,
-        lhs: reg(a),
-        rhs: imm(7),
-    };
-    build::push(f, line);
-    give(f, entry, reg(quotient));
-}
-
-fn differences(f: &Func) -> u32 {
-    let mut count = 0;
-    for k in 0..f.ninsts {
-        count += matches!(f.insts[k], Inst::Bin { op: BinOp::Sub, .. }) as u32;
-    }
-    count
-}
-
-pub fn cases(r: &mut Run) {
-    divides(&mut r.f, Width::W32);
-    assert!(differences(r.simplified(false)) == 0);
-    divides(&mut r.f, Width::W64);
-    assert!(differences(r.simplified(false)) == 1);
-}

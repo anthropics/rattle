@@ -13,18 +13,3 @@ abbrev K_Bool-at_false {ℓ} :
     → (x : Bool) → (q : ◌≡◌ {0} {A = Bool} false x) → Type ℓ
 K_Bool-at_false P false q = P false q
 K_Bool-at_false P true q = Lift {0, ℓ} ⊥
-
-abbrev K_Bool-at_true {ℓ} :
-    (P : (b : Bool) → ◌≡◌ {0} {A = Bool} b b → Type ℓ)
-    → (x : Bool) → (q : ◌≡◌ {0} {A = Bool} true x) → Type ℓ
-K_Bool-at_true P true q = P true q
-K_Bool-at_true P false q = Lift {0, ℓ} ⊥
-
-abbrev pub K_Bool {ℓ} :
-    (P : (b : Bool) → ◌≡◌ {0} {A = Bool} b b → Type ℓ)
-    → (x : (b : Bool) → P b (refl {0} {A = Bool} {x = b})) → {b : Bool}
-    → (q : ◌≡◌ {0} {A = Bool} b b) → P b q
-K_Bool P Pr {b = false} =
-    J {0, ℓ} {A = Bool} {x = false} (λ x y. K_Bool-at_false {ℓ} P x y) (Pr false) {y = false}
-K_Bool P Pr {b = true} =
-    J {0, ℓ} {A = Bool} {x = true} (λ x y. K_Bool-at_true {ℓ} P x y) (Pr true) {y = true}

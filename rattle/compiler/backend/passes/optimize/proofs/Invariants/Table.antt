@@ -12,16 +12,3 @@ from native.List use get_elem?
 from std.Path use ◌≡◌
 
 abbrev pub table-impl-Table-T-filled :
-    (generics : _) → goal.table-impl-Table-T-filled-given {0} generics
-table-impl-Table-T-filled generics = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. now.items ≡ repeat counter-at now.value;
-}
-
-abbrev pub table-nth :
-    ⦃hidden-0 : bytes-Writer-read-Hidden⦄ (generics : _) → goal.table-nth-given {0} generics
-table-nth generics = record {
-  loop-list = λ now. get_elem? now.args.list now.args.index ≡ get_elem? now.list now.left;
-}

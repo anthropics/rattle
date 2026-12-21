@@ -14,19 +14,3 @@ data D : Type 0 where
   d : D → D → D
 
 abbrev pub Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev idD : {x : D} → Path D x x → D
-idD {x = x} p = x
-
-abbrev pc : Path D c c
-pc = λ i. c
-
-abbrev Loop : Type 0
-Loop = Path D c c
-
-abbrev viaWhere : D
-viaWhere = idD go
-  where
-    go : Loop
-    go = search

@@ -31,35 +31,3 @@ capture: $nothing move move
 calling: once twice
 using: $nothing f(); f();f(); once(f); twice(f); shared(&f); f.clone()(); drop(f.clone());
     if flag { f(); }
-    let g: Box<dyn FnOnce()> = Box::new(f); if flag { g(); } say($N);
-use: show(&$loud); show_value($byte); show(&$byte); $byte+=1; drop($whole); $whole; $byte; &$whole; $loud=loud(9); r.z.take(); _=$whole; (t.1,$byte)=(loud(9),9); same(&$whole,&$whole);
-    let $pattern = $whole;
-    let $pattern = $whole;
-    let _: Loud = $loud;
-    let ($pattern, $pattern, $pattern) = t;
-    let (.., $pattern) = $through t;
-    let R { z: $pattern, x: $pattern, .. } = $record;
-    let R { y: ($pattern, $pattern), .. } = $record;
-    let Only($pattern, $pattern, $pattern) = $through e;
-    let D(_, $pattern) = d;
-    let [$pattern, $pattern] = $through a;
-    let _v = R { x: loud(9), n: 9, ..$record };
-    let _v = &raw const $loud;
-    if let Some($pattern) = $through r.z { say($N) }
-    if let (_, $pattern, 3) = t { say($N) }
-    if let Only($pattern, _, 0..=5) = e { say($N) }
-    if let Loud { key: 0..=255, .. } = $loud { say($N) }
-    let R { z: Some(_), .. } = $record else { return };
-    match $whole { $pattern => say($N) }
-    match t { (_, $pattern, _) if flag => say($N), ($pattern, ..) => say($N) }
-    if flag { $use }
-    if false { $use }
-    let _g = $capture|| { $use };
-    ($capture|| { $use })();
-    let _g = async $capture { $use };
-record: r *r
-through: $nothing $nothing &
-pattern: _ _ _v$N _v$N
-    ref _v$N
-    ref mut _v$N
-";

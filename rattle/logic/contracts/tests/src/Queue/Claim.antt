@@ -34,38 +34,3 @@ from RattleSep.Memory {𝓁} use no_permissions
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleTriples.Fold use partial_fold
 from std.Bool use false
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use Lift
-from std.Option use none, some
-from std.Path use ◌≡◌
-
-abbrev pub own_impls : List Earned
-own_impls = box_impls ++ mutex_impls ++ task_impls ++ tree_impls
-
--- The program, before the library is linked. The twins replace two of its crates.
-abbrev pub queue_alone : (joins queueing : Crate) → Chip → Executable
-queue_alone joins queueing word = record {
-  platform = on_linux word;
-  crates = [ joins, dyn_boxes plain_heap, queueing, trees_crate, app_crate, streams_crate ];
-  globals = only_statics [];
-  main = main_id;
-  result = int_type u8;
-  fold = partial_fold;
-  permissions = no_permissions;
-  outside = all_prompt;
-  protocol = on_calls (standard_streams OnCourse);
-  Returns = λ v calls.
-      let events = events_of calls in
-      Lift {0, 𝓁} ((a_byte 0 ≡ v) × InputEnded events × Complete (received events) (sent events));
-  Exits = λ _ _. Lift {0, 𝓁} ⊥;
-  rules = some (rules_of own_impls);
-  shares_log = false;
-  retires_main = false;
-  started = none;
-}
-
-abbrev pub queue_with : (joins queueing : Crate) → Chip → Executable
-queue_with joins queueing word = with_heap (queue_alone joins queueing word)
-
-abbrev pub queue_program : Chip → Executable
-queue_program = queue_with join_crate tasks_crate

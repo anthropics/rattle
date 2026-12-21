@@ -27,31 +27,3 @@ references-impl-Declared-a-check = record {
       All
         (λ it.
           AllTargets (IsKnownIn now.layout.now now.self.now.owner.object.now) it.definition.now)
-        (take item-index now.piece.now)
-      × Knows now.layout.now now.self.now.owner.object.now now.recent.old
-      × Locates now.layout.now now.recent.old;
-}
-
-abbrev pub references-impl-Declared-a-check_targets :
-    goal.references-impl-Declared-a-check_targets-given {0}
-references-impl-Declared-a-check_targets = record {
-  loop-relocation = λ now.
-      loops.Counted now.relocation-iterator-initial now.relocation-iterator λ relocation-index.
-        All (λ it. IsKnownIn now.layout.now now.self.now.owner.object.now it.target)
-          (take relocation-index now.relocation-iterator-initial)
-        × Knows now.layout.now now.self.now.owner.object.now now.recent.old
-        × Locates now.layout.now now.recent.old;
-  loop-pointer = λ now.
-      loops.Counted now.pointer-iterator-initial now.pointer-iterator λ pointer-index.
-        All (λ it. IsKnownIn now.layout.now now.self.now.owner.object.now it.target)
-          (take pointer-index now.pointer-iterator-initial)
-        × Knows now.layout.now now.self.now.owner.object.now now.recent.old
-        × Locates now.layout.now now.recent.old;
-}
-
-abbrev pub references-keys_of : goal.references-keys_of-given {0}
-references-keys_of = record {
-  loop-import = λ now.
-      loops.Counted now.import-iterator-initial now.import-iterator λ import-index.
-        IsSetOf now.keys (map (λ it. it.symbol) (take import-index now.imports.now));
-}

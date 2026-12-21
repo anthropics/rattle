@@ -18,22 +18,3 @@ trait Near {
 }
 
 trait Far {
-    fn pick(&self) {}
-}
-
-impl<A: Left> Near for Holder<A> {}
-
-impl<T> Far for &T {}
-
-fn both<A: Right + Left>(holder: &Holder<A>) {
-    holder.pick();
-}
-
-fn right<A: Right>(_: &Holder<A>) {}
-
-fn base_first<A: Base + Right>(_: &Holder<A>) {}
-
-fn passes_on<A: Left + Right>(holder: &Holder<A>) {
-    base_first(holder);
-    right(holder);
-}

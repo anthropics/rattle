@@ -24,28 +24,3 @@ public import X86.Decode.Line
 public import X86.Decode.SystemField
 
 /-! VEX and EVEX map 7.
-
-Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
-
-@[expose] public section
-namespace X86.Decode
-open Insn DecodeM Field
-
-def map7Lines : List Line :=
-  [given [.register, .digit 0, .only64] <| vector .pF3 0x07F6  -- WRMSRNS
-       [vexOrApx [.msrImm] .wig] do
-     checkMsrImmW
-     let src ← rmGpr
-     return .privileged (.wrmsrnsImm (← unsigned 32) src),
-   given [.register, .digit 0, .only64] <| vector .pF2 0x07F6 [vexOrApx [.msrImm] .wig] do  -- RDMSR
-     checkMsrImmW
-     return .privileged (.rdmsrImm (← rmGpr) (← unsigned 32)),
-   given [.register, .digit 0, .only64] <| vector .pF3 0x07F8  -- UWRMSR
-       [vexOrApx [.userMsr] .w0] do
-     let src ← rmGpr
-     return .system (.uwrmsr (.imm (Bits.zext 64 (← unsigned 32))) src),
-   given [.register, .digit 0, .only64] <| vector .pF2 0x07F8  -- URDMSR
-       [vexOrApx [.userMsr] .w0] do
-     return .system (.urdmsr (← rmGpr) (.imm (Bits.zext 64 (← unsigned 32))))]
-
-end X86.Decode

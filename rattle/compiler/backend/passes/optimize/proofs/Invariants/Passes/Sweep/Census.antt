@@ -31,35 +31,3 @@ passes-sweep-census-impl-Census-a-d-count_body = record {
       × All (λ it. IsTyped (count_of now.args.self.old.terms) it.0) (bodies_left now.later);
 }
 
-abbrev pub passes-sweep-census-impl-Census-a-d-count_leaves :
-    goal.passes-sweep-census-impl-Census-a-d-count_leaves-given {0}
-passes-sweep-census-impl-Census-a-d-count_leaves = record {
-  loop-next = λ now.
-      let left = still_to_count now.next (body_of now.body.old) in
-      Counts now.args.self.old now.self.old
-        (λ w. Counted w left → Counted w (body_of now.args.body.old))
-      × KeepsItems now.args.self.old.terms now.self.old.terms
-      × (now.self.old.tys.now ≡ now.args.self.old.tys.now)
-      × IsScoped (length now.args.self.old.tys.now) left
-      × ((count : ℕ) → IsTyped count (body_of now.args.body.old) → IsTyped count left);
-}
-
-abbrev pub passes-sweep-census-need_all : goal.passes-sweep-census-need_all-given {0}
-passes-sweep-census-need_all = record {
-  loop-reads = λ now.
-      Narrows now.args.usages.old now.usages.old
-        (λ fate. Lists (IsLive fate) now.reads.old → Lists (IsLive fate) now.args.reads.old)
-      × (length now.usages.old.locals ≡ length now.args.usages.old.locals)
-      × Lists (below (length now.args.usages.old.locals)) now.reads.old;
-}
-
-abbrev pub passes-sweep-census-need_all_for : goal.passes-sweep-census-need_all_for-given {0}
-passes-sweep-census-need_all_for = record {
-  loop-reads = λ now.
-      Narrows now.args.usages.old now.usages.old (λ fate.
-        is_needed (fate now.target) ≡ true
-        → Lists (IsLive fate) now.reads.old
-        → Lists (IsLive fate) now.args.reads.old)
-      × (length now.usages.old.locals ≡ length now.args.usages.old.locals)
-      × Lists (below (length now.args.usages.old.locals)) now.reads.old;
-}

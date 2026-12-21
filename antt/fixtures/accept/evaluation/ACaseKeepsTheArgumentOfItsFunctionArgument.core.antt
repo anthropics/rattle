@@ -8,13 +8,3 @@ data B : Type 0 where
   ff : B
 
 th : (B → B → B) → B → B → B → B
-th = λ f x. let c : B → B → B = elim B {0} (λ _. B → B) (f x) (f x) in λ b. c b
-
-k : B → B → B → B
-k = λ z a b. a
-
-w : B → B
-w = λ b. th (k b) b b ff
-
-t : (P : (B) → Type 0) → P (w tt) → P (tt)
-t = λ P p. p

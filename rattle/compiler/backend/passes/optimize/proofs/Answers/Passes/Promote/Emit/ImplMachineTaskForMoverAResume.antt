@@ -29,33 +29,3 @@ passes-promote-emit-impl-Machine-Task-for-Mover-a-resume-returns known = record 
     | inr (inl way) ↦
         rw (ended_at known.args.self known.end-self, way.self-locals-is, way.self-out-is,
             way.value-is)
-          (goes_on mover_keeps output_of (λ kept. moving kept.0) known.args.frame
-            known.args.self.old known.args.value
-            (having known.args.self.old (way.borrow-scatter_next_field-in-ScatteredField.new,
-              way.borrow-scatter_next_field.new))
-            way.scatter_next_field.result refl
-            (rw way.in-ScatteredField.is way.scatter_next_field.ensures.value))
-    | inr (inr (inl way)) ↦
-        rw (ended_at known.args.self known.end-self, way.self-locals-is, way.self-out-is,
-            way.value-is)
-          (goes_on mover_keeps output_of (λ kept. moving kept.0) known.args.frame
-            known.args.self.old known.args.value
-            (having known.args.self.old (known.args.self.old.locals.old, way.borrow-close_arm.new))
-            way.close_arm.result refl
-            (rw way.in-Arm.is (way.close_arm.ensures.value known.args.self.old.locals.old)))
-    | inr (inr (inr way)) ↦
-        rw (ended_at known.args.self known.end-self, way.self-locals-is, way.self-out-is,
-            way.value-is)
-          (goes_on mover_keeps output_of (λ kept. moving kept.0) known.args.frame
-            known.args.self.old known.args.value
-            (having known.args.self.old (known.args.self.old.locals.old, way.borrow-take_out.new))
-            way.take_out.result refl
-            (rw way.in-Opened.is (way.take_out.ensures.value known.args.self.old.locals.old)))
-  ];
-  shrinks = elim known.match-frame.branch [
-    | inl way ↦ grind_qf
-    | inr (inl way) ↦ grind_qf
-    | inr (inr (inl way)) ↦ grind_qf
-    | inr (inr (inr way)) ↦ grind_qf
-  ];
-}

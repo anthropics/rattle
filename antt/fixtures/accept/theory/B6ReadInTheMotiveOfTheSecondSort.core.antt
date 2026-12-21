@@ -10,14 +10,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data U : Type 0 | F : ℕ → Type 0 where
-  u0 : U
-  c : (n : ℕ) → F n
-  p : (h : Ext (j. ℕ) []) (i k : 𝕀) → F (h @ 1)
-    [i = 0 ↦ fcoe k 1 (z. F (h @ z)) (c (h @ k))]
-
-row : (PU : U → Type 0) (P : (n : ℕ) → F n → Type 0) (mu : PU u0) (mc : (n : ℕ) → P n (c n))
-  (mp : (h : Ext (j. ℕ) []) → Ext (i k. P (h @ 1) (p h i k))
-    [i = 0 ↦ coe k 1 (w. P (h @ w) (fcoe k w (z. F (h @ z)) (c (h @ k))))
-      (mc (h @ k))]) (n : ℕ) (x : F n) → P n x
-row = λ PU P mu mc mp n x. elim F {0} PU P mu mc mp n x

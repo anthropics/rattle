@@ -16,20 +16,3 @@ pub trait Buffered: Source {
 }
 
 #[derive(Drop)]
-pub struct Buffer<S> {
-    inner: S,
-    byte: u8,
-}
-
-impl<S: Source> Source for Buffer<S> {
-    fn read(&mut self) -> u8 {
-        self.inner.read()
-    }
-}
-
-impl<S: Source> Buffered for Buffer<S> {
-    fn fill(&mut self) -> &u8 {
-        self.byte = self.inner.read();
-        &self.byte
-    }
-}

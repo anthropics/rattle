@@ -29,34 +29,3 @@ pub struct WhereFn {
 #[derive(Clone, Default)]
 pub struct WhereFns(super::idmap::IdMap<std::rc::Rc<WhereFn>>);
 
-impl WhereFns {
-    pub fn get(&self, name: TokIx) -> Option<std::rc::Rc<WhereFn>> {
-        self.0.get(u64::from(name.0))
-    }
-
-    /// The functions, in the order of the text.
-    pub(super) fn in_order(&self) -> Vec<std::rc::Rc<WhereFn>> {
-        let mut all = self.0.values();
-        all.sort_by_key(|it| it.at.0);
-        all
-    }
-
-    /// From here on `name` means `lifted`.
-    pub fn insert(&mut self, name: TokIx, lifted: WhereFn) {
-        self.0 = self.0.insert(u64::from(name.0), std::rc::Rc::new(lifted));
-    }
-}
-
-impl<'a> Elab<'a> {
-    /// The implicit skeleton, determinedness and name of the `where`-bound function `tok` names,
-    /// for applying it to its own arguments (empty if it was not elaborated).
-    pub fn where_skeleton(
-        &self,
-        tok: TokIx,
-    ) -> (Vec<Option<ImplicitBinder>>, Vec<Option<How>>, String) {
-        match self.where_fns.get(tok) {
-            Some(wf) => (wf.telescope.clone(), wf.determined.clone(), wf.name.clone()),
-            None => (Vec::new(), Vec::new(), self.text(tok).to_string()),
-        }
-    }
-}

@@ -25,29 +25,3 @@ abbrev pub code : List Instruction
 code =
     vmovd 1 r8
     ∷ vpbroadcast size32 1 (vreg 1)
-    ∷ mov rax (imm 0)
-    ∷ label blocks
-    ∷ lea rcx (at rax 8)
-    ∷ cmp rcx (reg rsi)
-    ∷ jcc above singles
-    ∷ vpmull size32 0 1 (vaddress (indexed rdx rax size32 0))
-    ∷ vpadd size32 0 0 (vaddress (indexed rdi rax size32 0))
-    ∷ vstore (indexed rdi rax size32 0) 0
-    ∷ mov rax (reg rcx)
-    ∷ jmp blocks
-    ∷ label singles
-    ∷ cmp rax (reg rsi)
-    ∷ jcc above_or_equal finish
-    ∷ narrow (mov rcx (reg r8))
-    ∷ narrow (imul rcx (mem (indexed rdx rax size32 0)))
-    ∷ narrow (add rcx (mem (indexed rdi rax size32 0)))
-    ∷ store size32 (indexed rdi rax size32 0) rcx
-    ∷ inc rax
-    ∷ jmp singles
-    ∷ label finish
-    ∷ vzeroupper
-    ∷ ret
-    ∷ []
-
-abbrev pub body : Body
-body = record { code = code; Claims = Unit }

@@ -14,19 +14,3 @@ motion-singles-has_single = record {
         λ row-at. Unit;
 }
 
-abbrev pub motion-singles-impl-Tables-mark : goal.motion-singles-impl-Tables-mark-given {0}
-motion-singles-impl-Tables-mark = record {
-  loop-r = λ now.
-      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
-        λ r-at. Unit;
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-}
-
-abbrev pub motion-singles-impl-Tables-weigh : goal.motion-singles-impl-Tables-weigh-given {0}
-motion-singles-impl-Tables-weigh = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}

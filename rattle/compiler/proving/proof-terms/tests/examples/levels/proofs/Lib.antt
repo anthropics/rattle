@@ -16,21 +16,3 @@ call _ = record { step-requires = λ known. known.requires; returns = λ known. 
 
 pub by_bound {k 𝓁} : (generics : by_bound-Generics {k, 𝓁}) → by_bound-needs {k, 𝓁} generics
 by_bound _ = record { call-requires = λ known. known.requires }
-
-pub at_zero {𝓁} : (generics : at_zero-Generics {𝓁}) → at_zero-needs {𝓁} generics
-at_zero _ = record { call-requires = λ known. known.requires }
-
-pub by_later_use {𝓁} : by_later_use-needs {𝓁}
-by_later_use = record {
-  call-requires = λ _. record { lower = refl };
-  at_zero-requires = λ _. record { lower = refl };
-}
-
-pub through {𝓁} : (generics : through-Generics {𝓁}) → through-needs {𝓁} generics
-through _ = record { again-requires = λ known. known.requires }
-
-pub by_pointer {𝓁} : by_pointer-needs {𝓁}
-by_pointer = record { through-requires = λ _. tt }
-
-pub count_down {m 𝓁} : count_down-needs {m, 𝓁}
-count_down = record { overflow_sub-n = λ known. omega known.if-n-gt0.is }

@@ -27,32 +27,3 @@ pub enum Label {
     Number(u8),
 }
 
-const UNLABELED: Option<Label> = None;
-
-pub fn unlabeled() -> [Option<Label>; 4] {
-    [UNLABELED; 4]
-}
-
-pub fn unnamed() -> [Option<String>; 4] {
-    [const { None }; 4]
-}
-
-#[derive(Drop)]
-pub enum Square {
-    Empty,
-    Named(&'static str, [u8; 2]),
-}
-
-const START: Square = Square::Named("start", [0, 0]);
-
-pub fn row() -> [Square; 8] {
-    [START; 8]
-}
-
-pub fn board() -> [[Square; 8]; 8] {
-    [const { [START; 8] }; 8]
-}
-
-pub fn tallies<const N: usize>() -> [[AtomicU32; 2]; N] {
-    [const { [ZERO; 2] }; N]
-}

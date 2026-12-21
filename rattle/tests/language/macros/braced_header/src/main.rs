@@ -34,39 +34,3 @@ enum Either<T: Into<Rows<{ 2 }>>> {
     Right(T),
 }
 
-macro_rules! Count {
-    derive() (struct $name:ident $($rest:tt)*) => {
-        impl $name {
-            fn docs() -> usize {
-                stringify!($($rest)*).bytes().filter(|it| *it == b'#').count()
-            }
-        }
-    };
-}
-
-macro_rules! with_fragments {
-    ($shift:expr, $block:block) => {
-        #[derive(Count)]
-        struct Shifted<T = Rows<$shift>> {
-            #[doc = "c"]
-            only: T,
-        }
-
-        #[derive(Count)]
-        struct Blocks<const N: usize = $block> {
-            #[doc = "d"]
-            first: [u8; $block],
-            #[doc = "e"]
-            second: u8,
-        }
-    };
-}
-
-with_fragments!(1 << 2, { 1 + 2 });
-
-fn main() {
-    assert!(Rows::<2>::DOCS == "a|");
-    assert!(Either::<Rows<2>>::DOCS == "b|");
-    assert!(<Shifted>::docs() == 1);
-    assert!(<Blocks>::docs() == 2);
-}

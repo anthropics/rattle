@@ -22,26 +22,3 @@ walk-calls-opening-impl-Walk-call_by_path-push_call-requires-clause-values known
 pub walk-calls-opening-impl-Walk-opener_operands-add_values-requires :
     walk-calls-opening-impl-Walk-opener_operands-add_values-requires-goal
 walk-calls-opening-impl-Walk-opener_operands-add_values-requires known =
-    bridge.but known.len.result (simp known.len.ensures.value (grind bounds, refl))
-
-pub walk-calls-opening-impl-Walk-opener_operands-returns-then-len-lt3-clause-keeps :
-    walk-calls-opening-impl-Walk-opener_operands-returns-then-len-lt3-clause-keeps-goal
-walk-calls-opening-impl-Walk-opener_operands-returns-then-len-lt3-clause-keeps known =
-    bridge.but known.len.result
-      (simp (known.len.ensures.value, known.end-self) (grind bounds, refl))
-
-pub walk-calls-opening-impl-Walk-opener_operands-construct-value-requires-clause-fields :
-    walk-calls-opening-impl-Walk-opener_operands-construct-value-requires-clause-fields-goal
-walk-calls-opening-impl-Walk-opener_operands-construct-value-requires-clause-fields known =
-    bridge.but known.len.result (simp known.len.ensures.value (grind bounds, refl))
-
-pub walk-calls-opening-impl-Walk-opener_operands-add_values-2-requires :
-    walk-calls-opening-impl-Walk-opener_operands-add_values-2-requires-goal
-walk-calls-opening-impl-Walk-opener_operands-add_values-2-requires known =
-    bridge.but known.len.result (simp known.len.ensures.value (grind bounds, refl))
-
-pub walk-calls-opening-impl-Walk-opener_operands-returns-clause-keeps :
-    walk-calls-opening-impl-Walk-opener_operands-returns-clause-keeps-goal
-walk-calls-opening-impl-Walk-opener_operands-returns-clause-keeps known =
-    bridge.but known.len.result
-      (simp (known.len.ensures.value, known.end-self) (grind bounds, refl))

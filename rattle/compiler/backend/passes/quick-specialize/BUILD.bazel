@@ -19,24 +19,3 @@ rattle_library(
         "//compiler/backend/fallback",
         "//compiler/backend/passes/common/resume",
         "//compiler/backend/passes/quick-specialize/passes:specializer_passes",
-        "//compiler/backend/passes/quick-specialize/rules:specializer_rules",
-        "//compiler/backend/passes/statics/executable:folded",
-        "//compiler/backend/passes/statics/pass:static_loads",
-        "//compiler/base",
-        "//compiler/base/slices:base_slices",
-        "//compiler/base/stack",
-        "//compiler/base/walk",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/lemmas/std:std_lemmas",
-        "//compiler/limits",
-        "//compiler/mir",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "specializer_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":specializer",
-)

@@ -17,22 +17,3 @@ from std.Path use subst, sym, ◌∙◌
 
 pub shape-block_fits-returns : goal.shape-block_fits-returns-goal
 shape-block_fits-returns known = elim known.after-if-within.branch [
-  | inl way ↦ λ _.
-      let G = known.args.f.now in
-      let T₀ = known.args.block.now.term in
-      let E = way.edges_fit.ensures.value (subst Passes (sym way.if-edges_fit.is) tt) in
-      (le_of_Passes-leb _ _
-          (rw known.within-2.ensures.value at (subst Passes (sym way.if-within.is) tt)),
-        end_fits G T₀ E λ i b x r e. elim known.after-match-term.branch [
-          | inl w ↦
-              let same = table_same (sym e ∙ w.in-Table.is) in
-              let sp =
-                rw (w.term_writes.ensures.after, w.in-Table.is) at
-                  (w.names_rsp.ensures.value λ t. subst Passes w.if-names_rsp.is t) in
-              rw (same.0, same.1, same.2, same.3)
-                (grind_qf only (w.within.ensures.value, w.if-not-within.is), grind_qf, grind_qf,
-                  sp.0, sp.1.0)
-          | inr w ↦ absurd (grind_qf only (w.in_default.is, e))
-        ])
-  | inr way ↦ elim way.not-then-within.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
-]

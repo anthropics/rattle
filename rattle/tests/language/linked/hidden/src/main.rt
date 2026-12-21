@@ -8,12 +8,3 @@ macro_rules! global_allocator {
 }
 
 mod default_allocator {}
-
-const size: u8 = 7;
-
-#[global_allocator]
-static HEAP: std::alloc::Heap = std::alloc::Heap;
-
-fn main() -> u8 {
-    *Box::new(size)
-}

@@ -26,31 +26,3 @@ mod _ (store : Store) (code : Code) (terms : Terms) (values : List Usage) where
   pub record IsLast (last row : Instruction) : Type 1 where
     pub is : row ≡ last
 
-  -- Each row is folded into the next, up to `last`.
-  abbrev pub Leads : (last row : Instruction) (later : List Instruction) → Type 1
-  Leads last row [] = IsLast last row
-  Leads last row (next ∷ later) = record {
-    folded : TellsFolded values next.a true;
-    stored : IsStoredAt store code next.a row;
-    can : CanStep next;
-    leads : Leads last next later;
-  }
-
-abbrev pub pack-places-write_place : goal.pack-places-write_place-given {1}
-pack-places-write_place = record {
-  down = λ now. record {
-    can : CanStep now.store.now now.code.now now.args.terms.old now.homes.now.values now.row;
-    leads :
-        Leads now.store.now now.code.now now.args.terms.old now.homes.now.values now.args.it now.row
-          now.later;
-  };
-  up = λ now. record {
-    can : CanStep now.store.now now.code.now now.args.terms.old now.homes.now.values now.row;
-    leads :
-        Leads now.store.now now.code.now now.args.terms.old now.homes.now.values now.args.it now.row
-          now.later;
-    base :
-        GoesOnTerms now.store.now now.code.now now.homes.now.values now.args.terms.old now.terms.old
-          (λ it. HasBase it now.row) (WritesBase now.args.steps.old now.steps.old now.row now.root);
-  };
-}

@@ -31,36 +31,3 @@ pub from mathlib.Topology.CwComplex.Classical.Basic.CwComplex use
     open_cell-subset-skeleton, open_cell-subset-skeleton_lt, open_cell-subset_complex,
     open_cell-zero-Injective, open_cell-zero-eq-singleton, pairwise_disjoint, pairwise_disjoint',
     rel_cw_complex, skeleton-Monotone, skeleton-inter-closed_cell-eq-skeleton-inter-cell_frontier,
-    skeleton-top, skeleton-union-i_union-closed_cell-eq-skeleton-succ, skeleton_lt-I,
-    skeleton_lt-Monotone, skeleton_lt-inter-closed_cell-eq-skeleton_lt-inter-cell_frontier,
-    skeleton_lt-top, skeleton_lt-union-i_union-closed_cell-eq-skeleton_lt-succ,
-    skeleton_lt-zero-eq-empty, skeleton_lt_mono, skeleton_mono, source-eq, union, union'
-pub from mathlib.Topology.CwComplex.Classical.Finite.CwComplex use
-    Finite-cells_of_Finite, Finite-iff_Finite_cells, Finite-mk_finite,
-    Finite-of_FiniteDimensional-FiniteType, Finite-of_Finite_cells,
-    FiniteDimensional-Eventually-IsEmpty-cell, FiniteType-Finite-cell, FiniteType-mk_finite_type,
-    mk_finite, mk_finite-cell, mk_finite-map, mk_finite_type, mk_finite_type-cell,
-    mk_finite_type-map
-pub from mathlib.Topology.CwComplex.Classical.Graph.CwComplex use
-    edge_set-one_skeleton_graph, one_skeleton_graph-Adj-iff, one_skeleton_graph-IsLink,
-    one_skeleton_graph-IsLink-iff_pair, one_skeleton_graph-exists_IsLoopAt_iff,
-    one_skeleton_graph-exists_IsLoopAt_iff_Subsingleton,
-    one_skeleton_graph-not_exists_IsLoopAt_iff_Nontrivial, vertex_set-one_skeleton_graph
-unfoldable pub from mathlib.Topology.CwComplex.Classical.Graph.CwComplex use one_skeleton_graph
-pub mod Subcomplex where
-  pub from mathlib.Topology.CwComplex.Classical.Basic.CwComplex.Subcomplex use
-      base-subset, closed, coe-copy, coe-eq-carrier, coe-mk', coe-mk'', copy-eq, eq_iff, ext,
-      mem-carrier, mk''-I, mk'-I, subset_complex, union
-  pub from mathlib.Topology.CwComplex.Classical.Subcomplex.CwComplex.Subcomplex use
-      Disjoint-open_cell-Subcomplex_of_not_mem, Finite-Subcomplex_of_Finite,
-      FiniteDimensional-Subcomplex_of_FiniteDimensional, FiniteType-Subcomplex_of_FiniteType,
-      cell_def, cell_frontier-subset_of_mem, closed_cell-subset_of_mem, cw_complex, map_def,
-      open_cell-subset_of_mem, union-closed_cell
-  unfoldable pub from mathlib.Topology.CwComplex.Classical.Basic.CwComplex.Subcomplex use mk', mk''
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.Topology.CwComplex.Classical.Graph.CwComplex.one_skeleton_graph-Adj-iff,
-      mathlib.Topology.CwComplex.Classical.Graph.CwComplex.one_skeleton_graph-IsLink,
-      mathlib.Topology.CwComplex.Classical.Graph.CwComplex.edge_set-one_skeleton_graph,
-      mathlib.Topology.CwComplex.Classical.Graph.CwComplex.vertex_set-one_skeleton_graph)

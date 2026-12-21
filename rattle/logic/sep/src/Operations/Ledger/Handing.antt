@@ -27,32 +27,3 @@ from std.Bool use false, true
 from std.List use List, [], ◌∷◌
 from std.Path use refl
 
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  -- Whoever is asleep on o counts on the new promise from now on. Nobody has to be woken.
-  pub hand_over : (old new : ThreadId) (o : Obligation) (mine theirs : List Obligation)
-      → Update ledger
-          (obligations old (o ∷ mine)
-            ∗ obligations new theirs
-            ∗ promise o true
-            ∗ credit_below o.futex.credits)
-          (exists λ name.
-            let it = obligation name o.futex in
-            obligations old mine
-            ∗ obligations new (it ∷ theirs)
-            ∗ promise it true
-            ∗ public o.futex.credits (is_kept it))
-  hand_over old new o mine theirs = by do
-    begin [ "mine", "theirs", "old", "credit" ]
-    update [ "theirs" ] [ "theirs" ] (make_promise new theirs o.futex)
-    name ← obtain "theirs" itself
-    let it = obligation name o.futex
-    have [ "theirs" ] [ "theirs", "new" ] itself
-    paid ← obtain "credit" itself
-    update [ "credit" ] [ "spent", "receipt" ] (
-        spend_credit _ (is_kept it)
-        ▸ entailed (choosing _ paid itself ⨾ public_twice o.futex.credits (is_kept it)))
-    have [ "receipt" ] [ "receipt" ] (on_left _ ⨾ same (receipt it))
-    update [ "new", "receipt" ] [ "new" ] (await_by_receipt it false)
-    update [ "old", "new" ] [ "old", "new" ] (supersede o it true refl)
-    update [ "mine", "old" ] [ "mine" ] (withdraw_promise old o mine)
-    finish [ "mine", "theirs", "new", "spent" ] (choosing _ name itself)

@@ -30,34 +30,3 @@ pub mod MaximalSpectrum where
   pub from mathlib.RingTheory.Spectrum.Maximal.Basic.MaximalSpectrum use to_prime_spectrum-Injective
   unfoldable pub from mathlib.RingTheory.Spectrum.Maximal.Basic.MaximalSpectrum use
       to_prime_spectrum
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use image-singleton, preimage-image-eq
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-pub mod MaximalSpectrum where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub to_prime_spectrum-range :
-        Set.range (to_prime_spectrum {R = R}) ≡ set_of λ x. IsClosedᵖ ｛ x ｝ˢ
-    unfolding to_prime_spectrum Set Set.range ◌∈ᵖ◌
-    to_prime_spectrum-range = simp PrimeSpectrum.IsClosed-singleton_iff_IsMaximalᵖ (
-        Set.ext λ x. (λ x. obtain (out_ex x) λ y hy. rw (← out_eq hy) (enc y.is_maximal),
-          λ hx. in_ex (record { as_ideal = x.as_ideal; is_maximal = dec hx }) in_refl))
-
-    -- The Zariski topology on the maximal spectrum of a commutative ring is defined as the subspace
-    -- topology induced by the natural inclusion into the prime spectrum.
-    instance abbrev pub zariski_topology : TopologicalSpace (MaximalSpectrum R)
-    zariski_topology = TopologicalSpace.induced to_prime_spectrum PrimeSpectrum.zariski_topology
-
-    instance pub t1_space : T1Space (MaximalSpectrum R)
-    unfolding to_prime_spectrum
-    t1_space = T1Space.mk λ x. IsClosed.induced_iff.1 (
-        ∣ (｛ to_prime_spectrum x ｝ˢ,
-          ((PrimeSpectrum.IsClosed-singleton_iff_IsMaximal _).1 (MaximalSpectrum-is_maximal x),
-          rw Set.image-singleton at (Set.preimage-image-eq ｛ x ｝ˢ to_prime_spectrum-Injective))) ∣₁)
-
-    pub to_prime_spectrum-Continuous : Continuous (to_prime_spectrum {R = R})
-    to_prime_spectrum-Continuous = Continuous.induced_dom
-
-pub from MaximalSpectrum use
-    zariski_topology as MaximalSpectrum-zariski_topology, t1_space as MaximalSpectrum-t1_space

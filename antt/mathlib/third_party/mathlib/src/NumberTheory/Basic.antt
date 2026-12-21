@@ -28,32 +28,3 @@ from mathlib.Prelude.Algebra use
 from mathlib.Prelude.Base use Coded, suc, zero, ℕ, ∃ᵖ, 𝟘, ◌+◌, ◌-◌, ◌^◌, ◌∣ᵖ◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-comm_ring_to_ring, Ideal-has_quotient
 
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use mem-span-singleton, span
-
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use eq-zero_iff_mem, mk
-
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
-
-pub dvd-sub-pow_of_dvd-sub {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {p : ℕ} {a b : R} (h : ℕ↑ p ∣ a - b) (k : ℕ)
-    → ℕ↑ p ^ (k + 1) ∣ a ^ p ^ k - b ^ p ^ k
-unfolding Nat.pow ∃ᵖ ◌∣ᵖ◌ ◌≡ᵖ◌
-dvd-sub-pow_of_dvd-sub {R} {p} {a} {b} h zero = rw (pow-one (ℕ↑ {R = R} p), pow-one a, pow-one b) h
-dvd-sub-pow_of_dvd-sub {R} {p} {a} {b} h (suc k) =
-    let I = Ideal.span ｛ ℕ↑ {R = R} p ｝ˢ in
-    let f = Ideal.Quotient.mk I in
-    let z : (r : R) → ℕ↑ p ∣ r → ⟦ f ⟧ r ≡ 𝟘 =
-      λ r d. Ideal.Quotient.eq-zero_iff_mem.1 (Ideal.mem-span-singleton.1 d) in
-    rw (pow-mul a (p ^ k) p, pow-mul {M = R}, ← geom_sum₂-mul {R = R},
-        pow-succ' {M = R} (ℕ↑ p) (suc k))
-      (mul-dvd-mul
-        (Ideal.mem-span-singleton.0 (Ideal.Quotient.eq-zero_iff_mem.0 (
-            rw (RingHom.map_geom_sum₂ _ _ _ f, map-pow {H = R ⧸ I} f a (p ^ k),
-              map-pow {H = R ⧸ I} f b (p ^ k), sub-eq-zero.0 (rw (map-sub f) at (z _ h)),
-              geom_sum₂_self (⟦ f ⟧ b ^ p ^ k) p,
-              mul-eq-zero_of_left {M₀ = R ⧸ I}
-                (rw (← map-nat_cast {R = R} {S = R ⧸ I} f p) (z _ (dvd_refl _)))))))
-        (dvd-sub-pow_of_dvd-sub h k))

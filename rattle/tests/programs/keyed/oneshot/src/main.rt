@@ -15,19 +15,3 @@ impl Promise<u8> for Eight {
 }
 
 fn wait<K: Promise<u8>>(receiver: &Receiver<u8, K>) -> u8
-    ensures { K-Promise.allows result }
-{
-    loop {
-        if let Some(message) = receiver.try_receive() {
-            return message;
-        }
-    }
-}
-
-fn main() -> u8
-    ensures { result ≡ 8 }
-{
-    let (sender, receiver) = channel::<u8, Eight>();
-    thread::spawn_detached(move || sender.send(8));
-    wait(&receiver)
-}

@@ -14,18 +14,3 @@ module _ {L σ : Type 0} {S : Lts L σ} where
 
   pub Reachable-head : {s t u : σ} (l : L) → S s l t → Reachable S t u → Reachable S s u
   Reachable-head l x = Reachable-trans (step {l = l} Lts.Reachable.start x)
-
-  pub Steps-snoc : {s t : σ} {ls : List L}
-      → Steps S s ls t
-      → (l : L) (u : σ) → S t l u
-      → Steps S s (ls ++ [ l ]) u
-  Steps-snoc nil l u x = cons x nil
-  Steps-snoc (cons y rest) l u x = cons y (Steps-snoc rest l u x)
-
-  pub Steps-reaches : {s t : σ} {ls : List L} → Steps S s ls t → Reachable S s t
-  Steps-reaches nil = Lts.Reachable.start
-  Steps-reaches (cons x rest) = Reachable-head _ x (Steps-reaches rest)
-
-  pub Reachable-steps : {s t : σ} → Reachable S s t → (ls : List L) × Steps S s ls t
-  Reachable-steps Lts.Reachable.start = ([], nil)
-  Reachable-steps (step before x) = (_, Steps-snoc (Reachable-steps before).1 _ _ x)

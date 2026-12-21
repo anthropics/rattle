@@ -9,14 +9,3 @@ pub trait Store<'t, Key> {
     fn entry(&self) -> &Self::Entry;
 
     fn either<'x>(&'x self, key: &'x Key) -> &'x u8;
-
-    fn count(&self) -> u8;
-
-    final fn counted(&self) -> u8 {
-        self.count()
-    }
-}
-
-pub fn case<'t, S: Store<'t, u8>>(store: &S) -> u8 {
-    store.counted()
-}

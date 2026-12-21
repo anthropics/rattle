@@ -7,11 +7,3 @@ mod hidden {
     }
     pub(crate) use writer as renamed;
 }
-
-macro_rules! by_path {
-    ($path:path) => { fn by_path() -> u8 { $path!(); inner() } };
-}
-
-by_path!(hidden::renamed);
-
-fn main() {}

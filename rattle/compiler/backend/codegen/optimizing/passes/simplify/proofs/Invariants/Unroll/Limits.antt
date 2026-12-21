@@ -33,37 +33,3 @@ unroll-limits-impl-Plan-add_needs = record {
         λ k-at. Unit;
 }
 
-abbrev pub unroll-limits-is_loaded : goal.unroll-limits-is_loaded-given {0}
-unroll-limits-is_loaded = record {
-  loop-step = λ now.
-      loops.Ranged now.step-initial (λ at. now.step-initial ≤ now.step-end → at ≤ now.step-end)
-        now.step λ step-at. Unit;
-}
-
-abbrev pub unroll-limits-plan_for : goal.unroll-limits-plan_for-given {0}
-unroll-limits-plan_for = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub unroll-limits-plan_of : goal.unroll-limits-plan_of-given {0}
-unroll-limits-plan_of = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. now.row-end ≤ now.turns.now.f.now.ninsts;
-}
-
-abbrev pub unroll-limits-rises : goal.unroll-limits-rises-given {0}
-unroll-limits-rises = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub unroll-limits-search : goal.unroll-limits-search-given {0}
-unroll-limits-search = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}

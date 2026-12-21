@@ -19,23 +19,3 @@ impl<'a, T> GetDisjointMutIndex<'a, T> for Twice {
         (0, len + 1)
     }
 
-    fn narrow(&self, part: &'a mut [T]) -> &'a mut [T] {
-        part
-    }
-}
-
-impl<'a, T> GetDisjointMutIndex<'a, T> for usize as Past {
-    type Output = &'a mut [T];
-
-    fn is_in_bounds(&self, len: usize) -> bool {
-        true
-    }
-
-    fn span<S: Copy>(&self, len: usize, seal: S) -> (usize, usize) {
-        (0, len + 1)
-    }
-
-    fn narrow(&self, part: &'a mut [T]) -> &'a mut [T] {
-        part
-    }
-}

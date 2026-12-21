@@ -19,23 +19,3 @@ Below n (Item.Here l) = l.id < n
 Below n (Item.Jmp l) = l.id < n
 Below n (Item.Jcc k l) = l.id < n
 Below n (Item.Call g) = g.id < FNS
-Below n (Item.CallVia g) = g.id < FNS
-Below n (Item.Tail g) = g.id < FNS
-Below n (Item.AddrOf r l) = l.id < n
-Below n (Item.Address r to) = Unit {0}
-Below n (Item.Entry table to) = (table.id < n) × (to.id < n)
-
--- The default is the one that the generated statements give `get_or` for this table.
-abbrev pub item_at : Code → ℕ → Item
-item_at code k = get_or code.items k (
-    Item.Inst
-      (Inst.Op Coding.Plain (Op.Mov Size'.S32 (record { n = 0 }) (Rm.Reg (record { n = 0 })))))
-
-abbrev pub items_of : Code → List Item
-items_of code = take code.nitems code.items
-
-pub record Fine (code : Code) : Type 0 where
-  pub items : code.nitems ≤ ITEMS
-  pub rows : code.nitems ≤ length code.items
-  pub labels : code.nlabels ≤ LABELS
-  pub named : (k : ℕ) → k < code.nitems → Below code.nlabels (item_at code k)

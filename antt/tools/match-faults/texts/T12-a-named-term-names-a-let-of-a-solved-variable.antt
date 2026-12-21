@@ -8,12 +8,3 @@
 
 abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
 same i = ℕ
-
-abbrev i : ℕ → ℕ
-i m = m
-
-abbrev f : (x y : ℕ) → Id ℕ x y → (z : ℕ) → ℕ
-f x y refl z = let k = y in rw same (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (k)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-
-ok : Id ℕ (f zero zero refl n1) zero
-ok = refl

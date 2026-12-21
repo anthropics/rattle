@@ -29,33 +29,3 @@ use std.Logic.Iff
 pub mod IsLocalRing where
   pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use
       IsField-iff_maximal_ideal-eq, maximal_ideal-le-jacobson
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
-mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use mul-bot
-  pub from mathlib.RingTheory.Nakayama.Submodule use
-      eq-bot_of_eq-Ideal-smul_of_le-jacobson-annihilator
-
-pub mod IsLocalRing where
-  pub maximal_ideal-sq-lt-maximal_ideal {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃lrR : IsLocalRing R⦄ ⦃nrR : IsNoetherianRing R⦄
-      → maximal_ideal R ^ₙ 2 < maximal_ideal R ↔ ¬ IsField R
-  maximal_ideal-sq-lt-maximal_ideal R =
-      Iff.trans (λ h. (lt_iff_le-and-ne.0 h).1,
-          λ n. lt_iff_le-and-ne.1 (Ideal.pow-le_self λ e. omega nat_arith, n))
-        (Iff.not (
-          Iff.trans
-            (λ h.
-                Submodule.eq-bot_of_eq-Ideal-smul_of_le-jacobson-annihilator
-                  (IsNoetherian.noetherian _) (sym (sym (pow-two (maximal_ideal R)) ∙ h))
-                  (maximal_ideal-le-jacobson _),
-              λ h. pow-two (maximal_ideal R) ∙ ap (λ x. x * x) h ∙ Submodule.mul-bot ⊥ₒ ∙ sym h)
-            (Iff.symm IsField-iff_maximal_ideal-eq)))
-
-  -- In a Noetherian local ring of positive Krull dimension,
-  -- the square of the maximal ideal is strictly contained in the maximal ideal.
-  pub maximal_ideal-sq-lt_of_ring_krull_dim-ne-zero {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃lrR : IsLocalRing R⦄ ⦃nrR : IsNoetherianRing R⦄
-      (h : ring_krull_dim R ≢ 𝟘)
-      → maximal_ideal R ^ₙ 2 < maximal_ideal R
-  maximal_ideal-sq-lt_of_ring_krull_dim-ne-zero {R} h =
-      (maximal_ideal-sq-lt-maximal_ideal R).1 λ f. h (ring_krull_dim-eq-zero_of_IsField f)

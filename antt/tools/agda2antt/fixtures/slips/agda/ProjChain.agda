@@ -21,25 +21,3 @@ record Ops (A : Set) : Set where
 record Str (A : Set) : Set where
   field
     ops : Ops A
-  open Ops ops public
-
-head : {A : Set} {n : ℕ} → Vec A (suc n) → A
-head (cons x _) = x
-
-headOps : (A : Set) → Ops A
-headOps A = record { pick = head ; size = zero }
-
-str : Str ℕ
-str = record { ops = headOps ℕ }
-
-one : ℕ
-one = Str.pick str (cons (suc zero) nil)
-
-none : ℕ
-none = Str.size str
-
-one-is : one ≡ suc zero
-one-is = refl
-
-none-is : none ≡ zero
-none-is = refl

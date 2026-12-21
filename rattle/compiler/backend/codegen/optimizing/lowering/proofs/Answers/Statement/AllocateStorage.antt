@@ -23,27 +23,3 @@ statement-allocate_storage-returns known = elim known.if-is_unread.branch [
                 (bridge.beside known.args.shared.new known.if-is_generic.is)).0)
               (is_own (
                 (simp known.end-shared at
-                  (bridge.beside known.args.shared.new known.if-is_generic.is)).0))
-              (unwanted (
-                (simp known.end-shared at
-                  (bridge.beside known.args.shared.new known.if-is_generic.is)).0))
-              (sym (rw way.if-is_unread.is at known.is_unread.ensures.value)) others
-              way.hide_storage.ensures.value,
-          refl))
-  | inr way ↦ bridge.but known.args.shared.new (
-      simp known.end-shared
-        (λ _ is_own unwanted _.
-            allocates_directly known.args.pass.old known.args.pass.new known.args.shared.old
-              known.args.pointer (ty_of known.args.ty)
-              ((simp known.end-shared at
-                (bridge.beside known.args.shared.new known.if-is_generic.is)).0)
-              (is_own (
-                (simp known.end-shared at
-                  (bridge.beside known.args.shared.new known.if-is_generic.is)).0))
-              (unwanted (
-                (simp known.end-shared at
-                  (bridge.beside known.args.shared.new known.if-is_generic.is)).0))
-              (sym (rw way.if-is_unread.is at known.is_unread.ensures.value))
-              way.allocate_storage-else-is_unread.ensures.value,
-          refl))
-]

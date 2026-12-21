@@ -12,17 +12,3 @@ from RattleLanguage.Types use Concrete
 from native.List use take
 from std.List use List
 
-abbrev pub pack-describe-write_known : goal.pack-describe-write_known-given {0}
-pack-describe-write_known = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          ((values : List Concrete)
-            → Steps now.args.terms.old now.terms.old λ declarations.
-              HasOutput declarations now.args.terms.old
-              → IsBound now.args.terms.old now.term values
-              → HasOutput declarations now.terms.old
-                × AreKnown declarations now.terms.old.output now.out.old (take index-at values))
-          × Writes now.args.terms.old now.terms.old;
-}

@@ -29,33 +29,3 @@ impl<'a> Builder<'a> {
             ),
             _ if let Some(OwnLifetime::WithKey(key)) = self.as_own_lifetime(lifetime) => {
                 let lasts = x.call(
-                    "region_lasts",
-                    &[x.the("entry"), x.number(key.saturating_sub(1))],
-                );
-                x.call("outlasts_bounds", &[x.refl(), x.refl(), lasts])
-            }
-            // Inside an opened `dyn`, the bounds hold only until the function returns.
-            _ if lifetime == self.bounds_lifetime() && self.openings.current().is_some() => {
-                let lasts = x.call("generics_last", &[x.the("entry")]);
-                x.call("outlasts_bounds", &[x.refl(), x.refl(), lasts])
-            }
-            _ if lifetime == self.bounds_lifetime() => x.call(
-                "outlasts_bounds",
-                &[x.refl(), x.refl(), x.call("within_itself", &[lifetime])],
-            ),
-            (Node::Apply(_, position), _) => {
-                self.check_not_dangling(self.region_in_call(lifetime))?;
-                if self.is_as_stated(span) {
-                    self.lasts_the_call(lifetime)
-                } else {
-                    x.call(
-                        "lasts_now",
-                        &[x.refl(), x.refl(), x.apply(x.the("lasts"), &[position])],
-                    )
-                }
-            }
-            _ if self.is_as_stated(span) => self.lasts_the_call(lifetime),
-            _ => x.call("lasts_always", &[x.refl()]),
-        })
-    }
-}

@@ -33,38 +33,3 @@ pub(super) fn has_plain_fields(items: &Items, known: &Known<'_>, item: &Item) ->
     while let Some(ty) = walk.next() {
         if !enter_if_plain(items, known, item, ty, &mut walk) {
             return false;
-        }
-    }
-    true
-}
-
-fn enter_if_plain(
-    items: &Items,
-    known: &Known<'_>,
-    item: &Item,
-    ty: Ty,
-    walk: &mut Preorder<Ty>,
-) -> bool
-    requires known { IsOf items.now known.now }
-    requires item { IsFlawless items.now item.now }
-    requires has { Has item.now.table ty }
-    requires walk { HasAll item.now.table walk.old }
-    ensures { HasAll item.now.table walk.new }
-{
-    let (head, lifetimes, parts) = open(item, ty);
-    match head {
-        Head::Parameter(_) | Head::Scalar(_) | Head::Pointer { .. } => {}
-        Head::Number(_) | Head::Uncomputed(..) => {}
-        Head::Array | Head::Tuple => walk.enter(parts),
-        Head::Named(id) if contents_so_far(items, known, id).is_plain => {
-            // A type holds no value of an argument that its drop ignores.
-            for index in 0..parts.len() {
-                if use_so_far(items, known, id, lifetimes.len() + index) != DropUse::Ignores {
-                    walk.push(parts[index]);
-                }
-            }
-        }
-        _ => return false,
-    }
-    true
-}

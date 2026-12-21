@@ -24,28 +24,3 @@ scalars-truncate-returns-clause-meaning known = λ has.
     let converts = known.convert-word.ensures.meaning has in
     calculates_then converts (known.from_word.ensures.meaning converts.grows.has)
       (truncates _ _ known.args.from known.args.to known.args.value converts.grows)
-
-pub scalars-truncate-returns-clause-fine : goal.scalars-truncate-returns-clause-fine-goal
-scalars-truncate-returns-clause-fine known = λ fine (value, to).
-    let (converts, word) = known.convert-word.ensures.fine fine (value, to) in
-    makes_after converts (
-      known.from_word.ensures.fine converts.are_fine
-        (to, word.is_there, λ is_not. rw is_not at word))
-
-pub scalars-truncate-returns-clause-lowers : goal.scalars-truncate-returns-clause-lowers-goal
-scalars-truncate-returns-clause-lowers known =
-    lowers_truncation
-      (λ it. known.convert-word.ensures.supported (known.from_word.ensures.supported it))
-      known.args.from known.args.to known.args.value _
-      (λ fine (value, to).
-        let (converts, word) = known.convert-word.ensures.fine fine (value, to) in
-        makes_after converts (
-          known.from_word.ensures.fine converts.are_fine
-            (to, word.is_there, λ is_not. rw is_not at word)))
-      λ has.
-        let converts = known.convert-word.ensures.meaning has in
-        calculates_then converts (known.from_word.ensures.meaning converts.grows.has)
-          (truncates _ _ known.args.from known.args.to known.args.value converts.grows)
-
-pub scalars-truncate-returns-clause-exists : goal.scalars-truncate-returns-clause-exists-goal
-scalars-truncate-returns-clause-exists known = search bounds

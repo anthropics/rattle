@@ -3,8 +3,3 @@
 
 //! What the scenes share.
 
-pub mod curves;
-pub mod props;
-pub mod random;
-pub mod ties;
-pub mod vector;

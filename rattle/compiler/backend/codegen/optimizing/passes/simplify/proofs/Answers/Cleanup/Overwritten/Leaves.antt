@@ -18,22 +18,3 @@ cleanup-overwritten-leaves-returns known = elim known.match-written_by.branch [
   | inl way ↦
       let a = known.args.addr in
       let b = (rw way.if-in_base.is at way.in_base.ensures.value) refl in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (λ t d is.
-              let same : way.in-One.dst.id ≡ d =
-                some-injective _ _
-                  (sym (rw way.in-One.is at known.written_by.ensures.value).1 ∙ is) in
-              subst
-                (λ (n : ℕ).
-                  OfReg (λ q. ¬ (q ≡ n)) (base a.base) × OfReg (λ q. ¬ (q ≡ n)) (index a.index))
-                same (b, way.in_index.ensures.value (not-true _ t)),
-            refl))
-  | inr (inl way) ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ t d is. absurd (
-            no_output any_func _ d
-              ((rw way.in-None.is at known.written_by.ensures.value).0 any_func) is),
-          refl))
-  | inr (inr way) ↦ bridge.but (way.value-is 0) (simp way.value-is (λ t. absurd t, refl))
-]

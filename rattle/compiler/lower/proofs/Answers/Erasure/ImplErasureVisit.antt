@@ -21,25 +21,3 @@ erasure-impl-Erasure-visit-is_visited-requires known =
 pub erasure-impl-Erasure-visit-returns-clause-visited :
     goal.erasure-impl-Erasure-visit-returns-clause-visited-goal
 unfolding HasVisited
-erasure-impl-Erasure-visit-returns-clause-visited known = elim known.if-is_visited.branch [
-  | inl way ↦
-      let (erased, found, tells) = rw way.if-is_visited.is at (
-        (simp (way.end-self, way.value-is) at
-          (bridge.beside known.args.self.new known.is_visited.ensures.value)).0) in
-      bridge.but known.args.self.new
-        (simp (way.end-self, way.value-is) ((erased, found, tells.0 refl), refl))
-  | inr way ↦ grind_qf
-]
-
-pub erasure-impl-Erasure-visit-returns-clause-visits :
-    goal.erasure-impl-Erasure-visit-returns-clause-visits-goal
-erasure-impl-Erasure-visit-returns-clause-visits known = elim known.if-is_visited.branch [
-  | inl way ↦
-      let (erased, found, tells) = rw way.if-is_visited.is at (
-        (simp (way.end-self, way.value-is) at
-          (bridge.beside known.args.self.new known.is_visited.ensures.value)).0) in
-      bridge.but known.args.self.new (
-        simp (way.end-self, way.value-is)
-          (visited_stays _ _ _ known.args.ty (erased, found, tells.0 refl), refl))
-  | inr way ↦ grind_qf
-]

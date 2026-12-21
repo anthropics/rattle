@@ -23,28 +23,3 @@ mod Sum where
   pub from mathlib.Data.Sum.Basic.Sum use inl-Injective, inr-Injective
 
 pub mod Finite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance pub has_sum {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃finα : Finite α⦄ ⦃finβ : Finite β⦄ → Finite (α ⊎ β)
-    has_sum {β} =
-        of_fintype (α ⊎ β)
-          ⦃ftα = Sum.fintype α β ⦃ftα = Fintype.of_finite α⦄ ⦃ftβ = Fintype.of_finite β⦄⦄
-
-    pub sum_left {κ} : (β : Type κ) ⦃cβ : Coded β⦄ ⦃finαβ : Finite (α ⊎ β)⦄ → Finite α
-    sum_left β = grind (of_Injective, Sum.inl-Injective)
-
-  pub sum_right {ℓ κ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃finαβ : Finite (α ⊎ β)⦄ → Finite β
-  sum_right α = grind (of_Injective, Sum.inr-Injective)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    instance pub has_psum : ⦃finα : Finite α⦄ ⦃finβ : Finite β⦄ → Finite (α ⊎ β)
-    has_psum = of_equiv (α ⊎ β) (Equiv.symm (Equiv.PSum-Equiv-sum α β))
-
-    pub PSum-left : ⦃finαβ : Finite (α ⊎ β)⦄ → Finite α
-    PSum-left = grind (of_Injective, PSum.inl-Injective)
-
-    pub PSum-right : ⦃finαβ : Finite (α ⊎ β)⦄ → Finite β
-    PSum-right = grind (of_Injective, PSum.inr-Injective)
-
-pub from Finite use has_sum as Finite-has_sum, has_psum as Finite-has_psum

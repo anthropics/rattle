@@ -17,21 +17,3 @@ implicit-dyn_drop_bound-loop-parameter-preserved known =
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
     loops.counted_step parameter-loop parameter-steps grind_qf
-
-pub implicit-impl-Values-a-calling_of-loop-other-preserved :
-    goal.implicit-impl-Values-a-calling_of-loop-other-preserved-goal
-implicit-impl-Values-a-calling_of-loop-other-preserved known =
-    let other-loop = known.loop-other.invariant in
-    let other-steps : known.loop-other.other-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step other-loop other-steps grind_qf
-
-pub implicit-impl-Values-a-pointer_measures-loop-subject-preserved :
-    goal.implicit-impl-Values-a-pointer_measures-loop-subject-preserved-goal
-implicit-impl-Values-a-pointer_measures-loop-subject-preserved known =
-    let subject-loop = known.loop-subject.invariant in
-    let subject-steps : known.loop-subject.subject-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step subject-loop subject-steps grind_qf

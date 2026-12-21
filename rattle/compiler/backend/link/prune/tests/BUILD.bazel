@@ -18,23 +18,3 @@ rattle_library(
         "//compiler/base",
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/limits",
-        "//compiler/mir",
-        "//compiler/pool",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "link_prune_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":link_prune_tests.tests",
-)
-
-rattle_test(
-    name = "link_prune_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":link_prune_tests",
-    proved = False,
-)

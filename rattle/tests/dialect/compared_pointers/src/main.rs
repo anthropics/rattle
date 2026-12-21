@@ -18,23 +18,3 @@ fn main() {
         next: std::ptr::null_mut(),
     };
     let mut first = Link {
-        next: &raw mut last,
-    };
-    assert!(first.next == first.take_next());
-
-    let head = &raw mut first;
-    unsafe {
-        (*head).next = &raw mut last;
-        assert!((*head).next == (*head).take_next());
-
-        (*head).next = &raw mut last;
-        assert!((*head).next >= (*head).take_next());
-    }
-
-    // Here the right one is coerced.
-    let mut lowest = std::ptr::null::<Link>();
-    assert!(lowest < {
-        lowest = head;
-        head
-    });
-}

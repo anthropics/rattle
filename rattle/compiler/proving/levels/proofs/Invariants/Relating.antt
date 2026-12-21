@@ -13,17 +13,3 @@ relating-impl-Relating-s-a-follow_rule = record {
   loop-inner =
       λ now. loops.Counted now.inner-iterator-initial now.inner-iterator λ inner-index. Unit;
   loop-parts = λ now. Unit;
-}
-
-abbrev pub relating-impl-Relating-s-a-fresh : goal.relating-impl-Relating-s-a-fresh-given {0}
-relating-impl-Relating-s-a-fresh = record { loop-walk = λ now. Unit }
-
-abbrev pub relating-impl-Relating-s-a-join : goal.relating-impl-Relating-s-a-join-given {0}
-relating-impl-Relating-s-a-join = record {
-  loop-value = λ now. Unit;
-  loop-lifetime = λ now.
-      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
-}
-
-abbrev pub relating-impl-Relating-s-a-note_use : goal.relating-impl-Relating-s-a-note_use-given {0}
-relating-impl-Relating-s-a-note_use = record { loop-level = λ now. Unit }

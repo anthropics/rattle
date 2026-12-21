@@ -19,23 +19,3 @@ both zero zero = zero
 both zero (flip b) = suc zero
 both (flip a) zero = suc zero
 both (flip a) (flip b) = suc (suc zero)
-
-abbrev swap : {A B : Type 0} → Pair A B → Pair B A
-swap (pair a b) = pair b a
-
-abbrev deep : Pair (Pair ℕ Bit) ℕ → ℕ
-deep (pair (pair n zero) m) = n + m
-deep (pair (pair n (flip b)) m) = go b
-  where
-    go : Bit → ℕ
-    go zero = n
-    go (flip c) = m
-
-abbrev norm : Point → ℕ
-norm p = p.px + p.py
-
-abbrev measure : (s : Sized) → s.carrier → ℕ
-measure s x = s.size x
-
-abbrev half-two : Path ℕ (half (suc (suc zero))) (suc zero)
-half-two = λ i. suc zero

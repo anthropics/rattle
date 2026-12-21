@@ -10,15 +10,3 @@ trait Lends<'a> {
 struct Same;
 
 impl<'a> Lends<'a> for Same {
-    type Item = &'a u8;
-}
-
-trait Lengthens: for<'a> Lends<'a, Item = &'a u8> {
-    fn lengthen(short: &u8) -> &'static u8;
-}
-
-impl Lengthens for Same {
-    fn lengthen(short: &u8) -> Self::Item {
-        short
-    }
-}

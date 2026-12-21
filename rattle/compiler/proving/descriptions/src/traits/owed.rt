@@ -15,19 +15,3 @@ pub fn owed_member(written: Written<'_>, name: &str) -> Result<Term, Error> {
     let sealed = generated(written.item, &["contracts"], &format!("{name}-in-proofs"));
     Ok(Term::OrElse(
         Box::new(at_own_variables(written, specified)?),
-        Box::new(Term::project(at_own_variables(written, sealed)?, "it")),
-    ))
-}
-
-/// Those of an impl's members that `specs/Impls.antt` gives.
-pub fn specified_members(written: Written<'_>) -> Vec<Name> {
-    let (prefix, mut members) = (format!("{}-", name_of(written.item.get())), Vec::new());
-    for name in written.specified.iter() {
-        if let Some(member) = name.as_str().strip_prefix(prefix.as_str())
-            && !member.contains("-")
-        {
-            members.push(Name::new(member));
-        }
-    }
-    members
-}

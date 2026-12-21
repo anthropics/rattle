@@ -16,20 +16,3 @@ memory-impl-Memory-get-returns-in_err-get known =
     rw known.fields_of-self.is
       (found ∙ paths.file_at (entries known.fields_of-self.files) known.args.path.now)
 
-pub memory-impl-Memory-get-returns : goal.memory-impl-Memory-get-returns-goal
-memory-impl-Memory-get-returns known =
-    let found = rw known.in_ok-get.is at (known.get.ensures.value bridge.default_hasher) in
-    rw (known.fields_of-self.is, known.as_slice.ensures.value)
-      (found ∙ paths.file_at (entries known.fields_of-self.files) known.args.path.now)
-
-pub memory-impl-Memory-insert-returns : goal.memory-impl-Memory-insert-returns-goal
-memory-impl-Memory-insert-returns known =
-    let it = rw known.from.ensures.value at (known.insert.ensures.value bridge.default_hasher).1 in
-    rw (known.end-self, known.fields_of-self.is)
-      (paths.assigned known.fields_of-self.files known.borrow-insert.new known.args.path.now it)
-
-pub memory-impl-Memory-remove-returns : goal.memory-impl-Memory-remove-returns-goal
-memory-impl-Memory-remove-returns known =
-    let it = (known.remove.ensures.value bridge.default_hasher).1 in
-    rw (known.end-self, known.fields_of-self.is)
-      (paths.assigned known.fields_of-self.files known.borrow-remove.new known.args.path.now it)

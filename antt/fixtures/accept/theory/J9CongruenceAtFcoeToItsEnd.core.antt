@@ -8,12 +8,3 @@
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
-  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
-
-row : (A : Type 0) (m : ℕ) (n : Path ℕ m m) (i j : 𝕀) (v : Vec A (n @ i)) → [j = 0] →
-  Path (Vec A m) (fcoe i 0 (k. Vec A (n @ k)) v) (fcoe i j (k. Vec A (n @ k)) v)
-row = λ A m n (i j : 𝕀) v. λ [j = 0]. ⟨_⟩ fcoe i 0 (k. Vec A (n @ k)) v

@@ -8,12 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-with-a-motive : ℕ → ℕ
-with-a-motive n = let k = n in elim k as (λ _. ℕ) [ zero ↦ zero | suc j ↦ k ]
-
-the-other-name : ℕ → ℕ
-the-other-name n = let k = n in elim k [ zero ↦ zero | suc j ↦ n ]
-
-p : ℕ → ℕ
-p n = let k = n in elim k [ zero ↦ zero | suc j ↦ k ]

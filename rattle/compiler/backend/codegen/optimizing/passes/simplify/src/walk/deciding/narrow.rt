@@ -22,27 +22,3 @@ use mid_func::operand::{imm, reg};
 /// The operation as one line.
 pub fn un(w: &mut Walk, dest: Dest, op: UnOp, s: Size, src: Reg) -> Operand
     requires { WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) (Operand.Reg src) }
-    ensures {
-        Valued w.old w.new dest
-          (Holding (Operand.Reg src))
-          (word_of (Un_ s op (Operand.Reg src)))
-          result
-    }
-{
-    let k = known::un(op, s, w.t.values.known_of(reg(src)));
-    w.value(dest, Expr::Un { op, s, src }, k)
-}
-
-/// The operand where its low 32 bits are below `n`, and else `n`.
-pub fn at_most(w: &mut Walk, a: Operand, n: u64) -> Operand
-    requires { WalkOk w.old × Live (out_of w.old) a × (n < 2 ^ 32) }
-    ensures { Valued w.old w.new Dest.Fresh (Holding a) (word_of (at_most a n)) result }
-{
-    let below = Test::Int {
-        cond: Cond::Ult,
-        w: Width::W32,
-        lhs: a,
-        rhs: imm(n),
-    };
-    picked::choose(w, below, a, imm(n))
-}

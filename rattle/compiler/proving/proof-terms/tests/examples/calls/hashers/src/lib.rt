@@ -15,19 +15,3 @@ impl Hasher for Seven {
         7
     }
 
-    fn write(&mut self, _bytes: &[u8]) {}
-}
-
-pub struct Sevens;
-
-impl BuildHasher for Sevens {
-    type Hasher = Seven;
-
-    fn build_hasher(&self) -> Seven {
-        Seven
-    }
-
-    fn is_fixed(&self) -> bool {
-        false
-    }
-}

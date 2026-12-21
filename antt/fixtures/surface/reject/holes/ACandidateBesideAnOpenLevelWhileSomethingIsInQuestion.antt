@@ -29,33 +29,3 @@ abbrev parts {ℓ} : {F : ℕ → Type ℓ} {Y : Type ℓ}
 parts t = zero
 
 abbrev behind_a_wrong_part : ℕ
-behind_a_wrong_part = parts (λ x. x, λ n x. x, λ x. open1 (us1 x) zero)
-
--- Beside a hole, and before the task in which `rw` reads its text.
-data I (n : ℕ) : Type 0 where
-  i : I n
-
-data L {ℓ} : Type ℓ where
-  l : L
-
-data Z (n : ℕ) : Type 2 where
-  z : Type 1 → Z n
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (j : 𝕀) → A [ j = 0 ↦ a | j = 1 ↦ b ]
-
-abbrev pick {ℓ} : {A : Type ℓ} → A → A
-pick a = a
-
-abbrev cst2 : {n : ℕ} → I n → ℕ → I n
-cst2 a b = a
-
-abbrev around {ℓ} : {F : ℕ → Type ℓ} (k a : ℕ)
-  → (L {ℓ} → L {1})
-  → ((n : ℕ) → (F n → ℕ) → (let T : Type 2 = elim n as (λ m. pick (Type 2)) [ zero ↦ Z k | suc m ↦ Big ] in T) → ℕ)
-  → (W {ℓ} (F (suc zero)) → I a) → ℕ
-around k a f b e = zero
-
-abbrev in_a_calls_task : (a b : ℕ) → a ≡ b → ℕ
-in_a_calls_task a b p = around ? a (λ x. x) (λ n x. x) (λ x. rw p (cst2 i (open1 (us1 x) zero)))

@@ -16,20 +16,3 @@ macro_rules! tide_types {
         #[derive(Notes)]
         struct $struct {
             /// In centimeters.
-            height: u16,
-        }
-
-        #[derive(Notes)]
-        enum $enum {
-            /// The water rises.
-            Flood,
-        }
-    };
-}
-
-tide_types!(Gauge, Phase);
-
-fn main() {
-    assert!(Gauge::NOTES.contains("centimeters"));
-    assert!(Phase::NOTES.contains("rises"));
-}

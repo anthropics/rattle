@@ -20,25 +20,3 @@ heads a b n =
         → ((e : Id ℕ a b) → P (ap a b e m))
         → (q : Id ℕ (layers m a) (layers m b)) → P q) [
           | zero ↦ λ P k q. k q
-          | suc (m → h) ↦ λ P k q.
-              let x : ℕ = layers m a in
-              let y : ℕ = layers m b in
-              let v : ℕ = suc x in
-              let u : ℕ = suc y in
-              J ℕ v (λ t e. ℕ.NoConfusion {κ} (P q) v t e) (λ c. c refl refl) u q
-                λ e α.
-                  J' (Id ℕ v u) (ℕ.ap_suc x y e) (λ e' _. P e') (h (λ d. P (ℕ.ap_suc x y d)) k e) q
-                    α
-        ]
-
-abbrev pub same {κ} : (n : ℕ) (P : Id ℕ n n → Type κ) → P refl → (q : Id ℕ n n) → P q
-same n = elim n as (λ m. (P : Id ℕ m m → Type κ) → P refl → (q : Id ℕ m m) → P q) [
-  | zero ↦ λ P k q.
-      J ℕ zero (λ t e. ℕ.NoConfusion {κ} (P q) zero t e) (λ c. c refl) zero q
-        λ α. J' (Id ℕ zero zero) refl (λ e' _. P e') k q α
-  | suc (m → h) ↦ λ P k q.
-      J ℕ (suc m) (λ t e. ℕ.NoConfusion {κ} (P q) (suc m) t e) (λ c. c refl refl) (suc m) q
-        λ e α.
-          J' (Id ℕ (suc m) (suc m)) (ℕ.ap_suc m m e) (λ e' _. P e')
-            (h (λ d. P (ℕ.ap_suc m m d)) k e) q α
-]

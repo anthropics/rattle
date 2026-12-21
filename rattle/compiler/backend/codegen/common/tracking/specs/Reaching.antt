@@ -22,26 +22,3 @@ Reaches it Located pointer now regs bytes =
     Public (this it) now pointer.provenance × Located now.tables regs bytes
 
 abbrev pub Prepares :
-    Run
-    → Taken
-    → (from to : Code) → Known
-    → MirState
-    → (tree access : Computation) (Given : Facts) (Located : Tables → Facts) → Pointer
-    → Type 1
-Prepares it taken from to known now tree access Given Located pointer =
-    Reading.Prepares (reader_of it) taken from to known now tree access Given
-      (Reaches it Located pointer)
-
-mod _ (it : Run) (scope : Scope) (from : Code) (place : Place) where
-  abbrev pub FindsPlace :
-      Taken
-      → (to : Code) (Needs : Found → Type 0) (Located : Known → Found → Tables → Facts) → Type 1
-  FindsPlace taken to Needs Located =
-      Reading.FindsPlace (reader_of it) scope from place taken to Needs
-        λ known found. Reaches it (Located known found) found.0
-
-  abbrev pub Aborts : Type 1
-  Aborts = Reading.Aborts (reader_of it) scope from place
-
-abbrev pub HasLayout : Run → Found → Type 0
-HasLayout it = Reading.HasLayout (reader_of it)

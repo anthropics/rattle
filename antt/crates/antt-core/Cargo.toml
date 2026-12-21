@@ -15,19 +15,3 @@ antt-proved = { path = "../../kernels/proved" }
 antt-terms = { path = "../antt-terms" }
 antt-text = { path = "../antt-text" }
 mimalloc.workspace = true
-
-[dev-dependencies]
-# for tests/with_elab alone
-antt-elab = { path = "../antt-elab" }
-
-# Named for this crate, so that no two packages have a target of one name.
-[[test]]
-name = "antt_core_alone"
-path = "tests/core/main.rs"
-
-[[test]]
-name = "antt_core_with_elab"
-path = "tests/with_elab/main.rs"
-
-[lints]
-workspace = true

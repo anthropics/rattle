@@ -31,35 +31,3 @@ pub fn read_input() -> Option<Vec<u8>>
     ensures io { elim result [ Some input ↦ specs.Moved io.new input [] × ReadAll io.new | None ↦ ¬ NoneFailed io.new ] }
 {
     let mut buffer = Vec::zeroed(2 * ROOM);
-    let mut filled = 0;
-    loop {
-        if buffer.len() - filled < ROOM {
-            buffer.extend_zeroed(filled.max(LEAST_GROWTH));
-            continue;
-        }
-        let Ok(count) = io::read(INPUT, &mut buffer[filled..]) else {
-            return None
-        };
-        if count == 0 {
-            buffer.truncate(filled);
-            return Some(buffer);
-        }
-        filled += count;
-    }
-}
-
-/// Gives the exit status. A write may take only some of the bytes.
-pub fn write_output(output: &[u8]) -> u8
-    requires io { specs.Moved io.old (bytes_in 0 io.old) [] × ReadAll io.old }
-    always io { Own (OnCourse λ read wrote. (read ≡ bytes_in 0 io.old) × (wrote ≡ output.now)) io.log }
-    ensures io { Exits (λ read wrote. (result ≡ 0) × (read ≡ bytes_in 0 io.old) × (wrote ≡ output.now)) io.new result }
-{
-    let mut waiting = output;
-    while waiting.len() > 0 {
-        let Ok(count) = io::write(OUTPUT, waiting) else {
-            return CALL_FAILED
-        };
-        waiting = &waiting[count..];
-    }
-    DONE
-}

@@ -4,9 +4,3 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- The twin of ElimOnARecursiveFieldInABoundary.antt with a written motive.
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data F : Type 0 where
-  base : ℕ → F
-  glue : (n : ℕ) (x : F) (i : 𝕀) → F [ i = 0 ↦ base (elim x as (λ _. ℕ) [ base b ↦ b ]) | i = 1 ↦ x ]

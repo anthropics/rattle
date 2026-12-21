@@ -32,36 +32,3 @@ pub fn has_just_one(one: &HashSet<u32>, other: &HashSet<u32>, key: u32) -> bool
 }
 
 pub fn is_within(part: &HashSet<u32>, whole: &HashSet<u32>, key: u32) -> bool
-    ensures { result ≡ true }
-{
-    !part.is_subset(whole) || !part.contains(&key) || whole.contains(&key)
-}
-
-pub fn is_within_itself(set: &HashSet<u32>) -> bool
-    ensures { result ≡ true }
-{
-    set.is_superset(set)
-}
-
-pub fn is_apart(one: &HashSet<u32>, other: &HashSet<u32>, key: u32) -> bool
-    ensures { result ≡ true }
-{
-    !one.is_disjoint(other) || !one.contains(&key) || !other.contains(&key)
-}
-
-pub fn first_is_shared(one: &HashSet<u32>, other: &HashSet<u32>) -> bool
-    ensures { result ≡ true }
-{
-    match one.intersection(other).next() {
-        Some(key) => one.contains(key) && other.contains(key),
-        None => true,
-    }
-}
-
-pub fn mixed(one: &HashSet<u32>, other: &HashSet<u32>) -> u32 {
-    let mut mixed = 0;
-    for key in one.symmetric_difference(other) {
-        mixed ^= *key;
-    }
-    mixed
-}

@@ -18,23 +18,3 @@ pub fn build<level l, N: Neighbors>(
     unit: &Unit,
     neighbors: &N,
     proved: &[Unit],
-    main: ItemId,
-    limits: CompilationConfig,
-    config: RuntimeConfig,
-    pool: &Pool,
-) -> Result<Vec<u8>, BuildError>
-where
-    l >= 1,
-    logic l
-    ensures {
-        IfOk result (λ bytes. IsBuiltFrom limits config (map code_of proved.now) main bytes)
-    }
-{
-    let piece = compile_piece(unit, neighbors)?;
-    let mut pieces = Vec::new();
-    pieces.push(piece);
-
-    let linked: Linked = link_pieces(pieces, main, limits, config, pool)?;
-    let bytes = executable_for(proved, main, limits, &linked)?;
-    Ok(bytes.to_vec())
-}

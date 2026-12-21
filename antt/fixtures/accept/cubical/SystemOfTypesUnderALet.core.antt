@@ -11,15 +11,3 @@ codomain : (X : Type 0) → X → (let y : Type 1 = Type 0 in [⊤ ↦ X])
 codomain = λ X x. x
 
 -- the system mentions the bound variable
-uses : (X : Type 0) → (let Y : Type 0 = X in [⊤ ↦ Y]) → X
-uses = λ X x. x
-
-nested : (X : Type 0) → (let y : Type 1 = Type 0 in let z : Type 1 = y in [⊤ ↦ X]) → X
-nested = λ X x. x
-
--- a system of pretypes
-pretypes : (X : Type 0) (φ : 𝔽) → (let y : Type 1 = Type 0 in [⊤ ↦ [φ] → X]) → [φ] → X
-pretypes = λ X (φ : 𝔽) u. u
-
-ascription : (X : Type 0) → X → X
-ascription = λ X x. the (let y : Type 1 = Type 0 in [⊤ ↦ X]) x

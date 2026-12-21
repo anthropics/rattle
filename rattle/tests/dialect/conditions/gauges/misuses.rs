@@ -9,14 +9,3 @@ fn lists_variants(unit: Unit) {
 
 fn lists_fields(reading: Reading) {
     let Reading { level } = reading;
-}
-
-fn builds() -> Reading { Reading { level: 1, ..Reading::default() } }
-
-fn builds_unit() -> Fault { Fault::Stuck }
-
-fn builds_tuple() -> Fault { Fault::Leaking(1) }
-
-fn passes_constructor() -> Option<Fault> { Some(1).map(Fault::Leaking) }
-
-fn matches_tuple(fault: Fault) -> bool { matches!(fault, Fault::Leaking(_)) }

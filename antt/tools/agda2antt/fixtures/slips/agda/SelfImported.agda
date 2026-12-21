@@ -9,14 +9,3 @@ module SelfImported where
 open import Base
 open import SelfImportedDep
 
-record R : Set where
-  field
-    a : ℕ
-    b : ℕ
-
-g : ℕ → R
-R.a (g y) = zero
-R.b (g y) = self.a
-
-g-it : R.b (g zero) ≡ suc (suc zero)
-g-it = refl

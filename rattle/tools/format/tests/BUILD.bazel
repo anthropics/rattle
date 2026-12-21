@@ -16,20 +16,3 @@ rattle_library(
         "//compiler/syntax",
         "//tools/format",
         "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "format_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":format_tests.tests",
-)
-
-rattle_test(
-    name = "format_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":format_tests",
-    proved = False,
-)

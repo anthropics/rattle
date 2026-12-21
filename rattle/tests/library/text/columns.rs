@@ -7,12 +7,3 @@ macro_rules! here {
 
 fn main() {
     let column = column!();
-    println!("{} {}", column, column!());
-    println!("é→ {}", here!());
-    let ("é", wide) = ("é", std::column!()) else { return };
-    println!("{wide} {}", line!());
-    println!(
-        "{}",
-            ::core::column!()
-    );
-}

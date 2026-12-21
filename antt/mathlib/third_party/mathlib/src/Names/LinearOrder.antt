@@ -17,22 +17,3 @@ pub from mathlib.Order.Heyting.Basic.LinearOrder use to_biheyting_algebra
 pub from mathlib.Order.Lattice.LinearOrder use to_lattice
 pub from mathlib.Order.Std.LinearOrder use OfStdArgs, of_std
 pub from mathlib.Order.SuccPred.LinearLocallyFinite.LinearOrder use
-    IsSuccArchimedean-iff_IsPredArchimedean, is_pred_archimedean_of_is_succ_archimedean,
-    is_succ_archimedean_of_is_pred_archimedean
-pub from mathlib.Order.SupClosed.LinearOrder use inf_closed, is_sublattice, sup_closed
-pub from mathlib.Topology.Instances.Discrete.LinearOrder use
-    bot-TopologicalSpace-eq-preorder_topology
-pub from mathlib.Topology.Order.Lattice.LinearOrder use topological_lattice
-pub from mathlib.Topology.Order.MonotoneConvergence.LinearOrder use
-    inf_convergence_class, sup_convergence_class
-pub mod OfStdArgs where
-  pub from mathlib.Order.Std.LinearOrder.OfStdArgs use
-      coded, lawful_order_left_leaning_max, lawful_order_left_leaning_min, of_defaults
-
--- ── rulesets
-pub ruleset unmarked =
-    (mathlib.Order.SuccPred.LinearLocallyFinite.LinearOrder.is_succ_archimedean_of_is_pred_archimedean)
-
-pub ruleset simps = (mathlib.Order.SupClosed.LinearOrder.inf_closed,
-    mathlib.Order.SupClosed.LinearOrder.is_sublattice,
-    mathlib.Order.SupClosed.LinearOrder.sup_closed)

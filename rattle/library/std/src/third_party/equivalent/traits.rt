@@ -14,18 +14,3 @@ pub trait LooseEquivalent<K>: Copy + LooseHash {
 #[lang = "loose_comparable"]
 pub trait LooseComparable<K>: Copy {
     fn compare(&self, key: &K) -> Ordering;
-}
-
-impl<T: LooseHash + LooseEq, K: Borrow<T>> LooseEquivalent<K> for &T {
-    #[inline]
-    fn equivalent(&self, key: &K) -> bool {
-        T::eq(*self, K::borrow(key))
-    }
-}
-
-impl<T: LooseOrd, K: Borrow<T>> LooseComparable<K> for &T {
-    #[inline]
-    fn compare(&self, key: &K) -> Ordering {
-        T::cmp(*self, K::borrow(key))
-    }
-}

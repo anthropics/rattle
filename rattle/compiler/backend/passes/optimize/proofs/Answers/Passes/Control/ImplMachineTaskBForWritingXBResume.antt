@@ -21,25 +21,3 @@ view it = (it.control.old, it.out.old)
 
 abbrev names : Writing → Control × Writer
 names it = (it.control.new, it.out.new)
-
-abbrev holding : Writing → Control → Writer → Writing
-holding it control out = record {
-  control = record it.control { old = control };
-  out = record it.out { old = out };
-}
-
-pub passes-control-impl-Machine-Task-b-for-Writing-x-b-resume-returns :
-    goal.passes-control-impl-Machine-Task-b-for-Writing-x-b-resume-returns-goal
-passes-control-impl-Machine-Task-b-for-Writing-x-b-resume-returns known = record {
-  goes =
-      let it = in_pieces pieces in
-      let old = view known.args.self.old in
-      let new : Control × Writer = (known.borrow-resume-2.new, known.borrow-resume.new) in
-      rw (ended_at known.args.self known.end-self) (
-        goes_on_borrowed view names (lifted it) known.args.frame known.args.self.old
-          known.args.value (holding known.args.self.old new.0 new.1) known.resume.result refl
-          (goes_on_lifted it known.args.frame old known.args.value new _ (
-            goes_on_if_ends pieces known.args.frame old known.args.value new _
-              known.resume.ensures.value)));
-  shrinks = grind_qf;
-}

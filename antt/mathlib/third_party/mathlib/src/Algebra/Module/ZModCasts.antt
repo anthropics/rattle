@@ -23,27 +23,3 @@ from mathlib.Algebra.Ring.Defs use
     Semiring-to_monoid, distrib_of_semiring
 from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
 from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
-from mathlib.Data.ZMod.Defs use ZMod, ZMod-comm_ring, ZMod-unwrap-cast
-from mathlib.Prelude.Base use ℤ, ⇓, ◌•◌
-
-pub mod MulAction where
-  abbrev pub via_z_mod {ℓ} : {α : Type ℓ} (x : MulAction ℤ α) → MulAction (ZMod 0) α
-  via_z_mod x = record {
-    to_semigroup_action = record {
-      to_smul = record { smul = λ a. ◌•◌ ⦃i = x.to_semigroup_action.to_smul⦄ (⇓ a) };
-      mul_smul' = unfold ZMod in x.to_semigroup_action.mul_smul';
-    };
-    one_smul' = unfold ZMod in x.one_smul';
-  }
-
-pub mod Module where
-  abbrev pub via_z_mod {ℓ} : {α : Type ℓ} ⦃gα : AddCommGroup α⦄ (x : Module ℤ α) → Module (ZMod 0) α
-  via_z_mod x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = MulAction.via_z_mod x.to_distrib_mul_action.to_mul_action;
-      smul_zero' = unfold ZMod in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold ZMod in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold ZMod in x.add_smul';
-    zero_smul' = unfold ZMod in x.zero_smul';
-  }

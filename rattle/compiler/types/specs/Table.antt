@@ -17,22 +17,3 @@ AreBelow limit types = IsTrue (are_below limit types)
 
 -- Every table's invariant. So no type contains itself.
 abbrev pub ChildrenComeFirst : List Node → Type 0
-ChildrenComeFirst all =
-    (index : ℕ) (node : Node) → get_elem? all index ≡ Some node → AreBelow index node.children
-
-abbrev pub Has : Table → Ty → Type 0
-Has table ty = ty.index < length table.entries
-
-abbrev pub entries_needed : Option Ty → ℕ
-entries_needed (Some ty) = ty.index + 1
-entries_needed None = 0
-
--- It has the type, if there is one.
-abbrev pub HasAny : Table → Option Ty → Type 0
-HasAny table ty = entries_needed ty ≤ length table.entries
-
--- No reader goes past the end, so any default will do.
-unfoldable pub node_at : Table → Ty → Node
-node_at table ty =
-    get_or (get_elem? (nodes table) ty.index)
-      (record { head = Head.Never; lifetimes = []; children = [] })

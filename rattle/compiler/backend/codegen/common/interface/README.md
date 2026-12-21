@@ -11,16 +11,3 @@
 - **Shared generic code has a wrapper,** which is part of lowering's half.
 
 ## Reading order
-
-| Read | What it has |
-|---|---|
-| `Compiled` | The theorem, and what each half ensures |
-| `Instance` | What the code asks of its table, and finds there |
-| `Names`, `Held`, `Frame`, `Boundary` | What a graph's numbers mean, the bytes that Mid may touch, the stack, and the states at calls |
-| `Emitted` | The back end's half |
-| `Lowered` | Lowering's half |
-
-## Limits
-
-- A function's frame can't grow while it runs, so the variables of a `with_witness` have no place.
-- The theorem doesn't bound the stack. It allows an abort wherever MIR asks for stack or tables. The back end's half allows one only as a function starts, or in place of a call of a function.

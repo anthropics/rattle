@@ -12,16 +12,3 @@ from std.Path use ◌≡◌
 
 abbrev pub small_vec-impl-Inline-T-copy_of :
     (generics : _) → goal.small_vec-impl-Inline-T-copy_of-given {0} generics
-small_vec-impl-Inline-T-copy_of generics = record {
-  loop-item = λ now.
-      loops.Counted now.item-iterator-initial now.item-iterator
-        λ item-index. now.copy ≡ take item-index now.args.items.now;
-}
-
-abbrev pub small_vec-impl-SmallVec-T-extend_from_slice :
-    (generics : _) → goal.small_vec-impl-SmallVec-T-extend_from_slice-given {0} generics
-small_vec-impl-SmallVec-T-extend_from_slice generics = record {
-  loop-item = λ now.
-      loops.Counted now.item-iterator-initial now.item-iterator
-        λ item-index. now.self.old ≡ now.args.self.old ++ take item-index now.items.now;
-}

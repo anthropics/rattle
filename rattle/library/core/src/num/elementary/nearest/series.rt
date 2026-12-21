@@ -26,30 +26,3 @@ impl Model for Series {
     ghost Sinh = { specs.series.Sinh };
     ghost Cosh = { specs.series.Cosh };
     ghost Sin = { specs.series.Sin };
-    ghost Cos = { specs.series.Cos };
-    ghost NegCos = { specs.series.NegCos };
-}
-
-impl Series {
-    pub(super) fn has(self, k: u64) -> bool
-        ensures { result ≡ specs.series.has self k }
-    {
-        match self {
-            Series::One => k == 0,
-            Series::Exp => true,
-            Series::ExpM1 => k != 0,
-            Series::Sinh | Series::Sin => k % 2 == 1,
-            Series::Cosh | Series::Cos | Series::NegCos => k % 2 == 0,
-        }
-    }
-
-    pub(super) fn subtracts(self, k: u64) -> bool
-        ensures { result ≡ specs.series.subtracts self k }
-    {
-        match self {
-            Series::Sin | Series::Cos => k % 4 >= 2,
-            Series::NegCos => k % 4 < 2,
-            _ => false,
-        }
-    }
-}

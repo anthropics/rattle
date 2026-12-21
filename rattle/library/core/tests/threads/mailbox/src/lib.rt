@@ -12,16 +12,3 @@ pub unsafe fn send(ready: *const AtomicU32, letter: *mut u8)
 {
     unsafe { *letter = 42 };
     unsafe { (*ready).store(1, Ordering::Release) };
-}
-
-#[total]
-pub unsafe fn receive(ready: *const AtomicU32, letter: *mut u8) -> u8
-    ghost name: { ℕ }
-    requires* { specs.may_receive ready letter name }
-    ensures { result ≡ 42 }
-{
-    if unsafe { (*ready).load(Ordering::Acquire) } == 0 {
-        return 42;
-    }
-    unsafe { *letter }
-}

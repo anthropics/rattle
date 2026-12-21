@@ -8,13 +8,3 @@
 
 pub mod atoms;
 pub mod bytes;
-pub mod checksum;
-pub mod hash;
-pub mod items;
-pub mod made;
-pub mod reads;
-pub mod span;
-pub mod straight;
-pub mod wire;
-
-use antt_appendvec::sha_ni::compress as sha256_by_the_cpu;

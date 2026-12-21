@@ -30,34 +30,3 @@ fn joining(f: &mut Func, repeats: bool) {
     build::start(f, none);
     store(f, Width::W64, at(PLACE, 16), imm(3));
     set(f, word, reg(any));
-    jump(f, none, join);
-    build::start(f, join);
-    store(f, Width::W64, at(PLACE, 24), reg(word));
-    if repeats {
-        branch(f, join, words(Cond::Ne, flag, imm(0)), top, exit);
-    } else {
-        jump(f, join, exit);
-    }
-    build::start(f, exit);
-    done(f, exit);
-}
-
-fn has_havoc(f: &Func) -> bool {
-    for b in 0..f.nblocks {
-        let insts = f.blocks[b].insts;
-        for k in insts.first..insts.first + insts.len {
-            if let Inst::Havoc { .. } = f.insts[k as usize] {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// In a loop it becomes 0, so that no register holds it.
-pub fn cases(r: &mut Run) {
-    for repeats in [false, true] {
-        joining(&mut r.f, repeats);
-        assert!(has_havoc(r.simplified(false)) != repeats);
-    }
-}

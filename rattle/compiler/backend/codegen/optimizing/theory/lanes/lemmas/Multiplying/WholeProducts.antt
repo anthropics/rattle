@@ -18,23 +18,3 @@ from std.Path use sym, ◌∙◌, ◌≡◌
 
 low_lane : (a : ℕ) → a < 2 ^ 32 → lane Width.W32 a 0 ≡ a
 unfolding lane
-low_lane a h = omega
-
-whole_lane : (a : ℕ) → a < 2 ^ 32 → lane Width.W64 a 0 ≡ a
-whole_lane a h = lane_whole a ∙ mod-eq_of_lt omega
-
-pub whole_product : (φ : Floats) (a b : ℕ)
-    → a < 2 ^ 32
-    → b < 2 ^ 32
-    → result φ (LaneOp.Each BinOp.Mul) Width.W64 a b
-      ≡ result φ (LaneOp.Vector VectorOp.MulWide) Width.W32 a b
-unfolding bin
-whole_product φ a b h k =
-    let wide : result φ (LaneOp.Vector VectorOp.MulWide) Width.W32 a b ≡ a * b =
-      mul_wide φ Width.W32 a b ∙ rw (low_lane a h, low_lane b k) in
-    let small : a * b < 2 ^ 64 = rw (← wide) (truncate-lt w64 _) in
-    let whole : result φ (LaneOp.Each BinOp.Mul) Width.W64 a b ≡ a * b =
-      sym (lane_whole _ ∙ mod-eq_of_lt (truncate-lt w64 _))
-      ∙ lane-Each φ BinOp.Mul Width.W64 a b 0 omega
-      ∙ rw (whole_lane a h, whole_lane b k, mod-eq_of_lt small, mod-eq_of_lt small) in
-    whole ∙ sym wide

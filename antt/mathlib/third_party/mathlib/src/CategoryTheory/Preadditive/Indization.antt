@@ -29,33 +29,3 @@ use mathlib.CategoryTheory.Preadditive.Transfer.Preadditive
 from mathlib.Prelude.Base use Coded, El-encodes, U-coded, Π_encodes, ≡_encodes
 from mathlib.Prelude.Category use
     Category-opposite, Functor-category, Functor-coded, ObjectProperty-FullSubcategory-category,
-    ObjectProperty-FullSubcategory-coded, Preadditive, Preadditive-preadditive_has_zero_morphisms,
-    SmallCategory, types, ⌜◌⌝, ◌ᵒᵖᶜ, ◌⥤ᶜ◌
-
-mod Functor where
-  pub mod FullyFaithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use comp
-
-pub mod Ind where
-  pub from mathlib.CategoryTheory.Limits.Indization.Category.Ind use left_exact_functor_equivalence
-
-pub mod Ind where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : SmallCategory C⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃fcC : HasFiniteColimits 𝒞⦄ where
-    instance abbrev pub preadditive : Preadditive (Indᶜ 𝒞)
-    preadditive =
-        let instance ifcC = HasFiniteBiproducts.of_HasFiniteCoproducts ⦃𝒞 = 𝒞⦄ in
-        Preadditive.of_fully_faithful (
-          Functor.FullyFaithful.comp
-            (Equivalence.fully_faithful_functor (
-              Equivalence.trans (left_exact_functor_equivalence C) (
-                Equivalence.symm (
-                  AddCommGrpCat.left_exact_functor_forget_equivalence (𝒞 ᵒᵖᶜ)
-                    ⦃fbC = HasFiniteBiproducts.of_HasFiniteCoproducts⦄))))
-            (ObjectProperty.fully_faithful_ι (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ AddCommGrpCat ⌝)
-              (left_exact_functor (𝒞 ᵒᵖᶜ) ⌜ AddCommGrpCat ⌝)))
-
-    instance pub has_finite_biproducts : HasFiniteBiproducts (Indᶜ 𝒞)
-    has_finite_biproducts = HasFiniteBiproducts.of_HasFiniteCoproducts
-
-pub from Ind use preadditive as Ind-preadditive, has_finite_biproducts as Ind-has_finite_biproducts

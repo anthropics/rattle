@@ -33,37 +33,3 @@ pub aligned_for_less : (n less more : ℕ)
     → n % more ≡ 0
     → n % less ≡ 0
 aligned_for_less n less more is_less is_more below aligned = mod-eq-zero_of_dvd less (
-    dvd_trans less (power_divides less more (is_power less is_less) (is_power more is_more) below)
-      (dvd_of_mod-eq-zero more aligned))
-
-pub divides_more :
-    (less more : ℕ) → IsAlignment less → IsAlignment more → less ≤ more → more % less ≡ 0
-divides_more less more is_less is_more below =
-    aligned_for_less more less more is_less is_more below (mod_self more)
-
-pub is_pages : (align : ℕ) → IsAlignment align → 4096 ≤ align → align % 4096 ≡ 0
-is_pages align = divides_more 4096 align (omega, refl)
-
-pub aligned-add : (a b align : ℕ) → a % align ≡ 0 → b % align ≡ 0 → (a + b) % align ≡ 0
-aligned-add a b align first second =
-    mod-eq-zero_of_dvd align
-      (dvd-add align (dvd_of_mod-eq-zero align first) (dvd_of_mod-eq-zero align second))
-
-pub aligned-sub : (a b align : ℕ) → a % align ≡ 0 → b % align ≡ 0 → (a - b) % align ≡ 0
-aligned-sub a b align first second =
-    mod-eq-zero_of_dvd align
-      (dvd-sub align (dvd_of_mod-eq-zero align first) (dvd_of_mod-eq-zero align second))
-
-pub padding_is_less : (address align : ℕ) → 0 < align → padding_at address align < align
-unfolding padding_at
-padding_is_less address align positive = mod-lt (align - address % align) positive
-
-pub padding_aligns :
-    (address align : ℕ) → 0 < align → (address + padding_at address align) % align ≡ 0
-unfolding padding_at
-padding_aligns address align positive =
-    mod-eq-zero_of_dvd align (round_up_is_multiple align positive address)
-
-pub no_padding : (address align : ℕ) → address % align ≡ 0 → padding_at address align ≡ 0
-unfolding padding_at
-no_padding address align aligned = rw (aligned, sub-zero align) (mod_self align)

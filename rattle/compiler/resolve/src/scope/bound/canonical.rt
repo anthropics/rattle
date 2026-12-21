@@ -23,27 +23,3 @@ pub(crate) fn with_bindings_sorted(types: &Inference, list: &[Ty]) -> SmallVec<T
 }
 
 fn count_before(types: &Inference, list: &[Ty], ty: Ty) -> u64
-    requires { HasAll types.now.table list.now × Has types.now.table ty }
-{
-    let mut count = 0u64;
-    for &other in list {
-        count = count.saturating_add(u64::from(precedes(types, other, ty)));
-    }
-    count
-}
-
-/// The arguments come first. Bindings go by their parts' indices, from the outermost supertrait's on.
-fn precedes(types: &Inference, first: Ty, second: Ty) -> bool
-    requires { HasBoth types.now.table first second }
-{
-    let (mut left, mut right) = (first, second);
-    while let Head::Binding(later) = types.head(right) {
-        match types.head(left) {
-            Head::Binding(index) if index == later => {}
-            Head::Binding(index) => return index < later,
-            _ => return true,
-        }
-        (left, right) = (types.child(left, 0), types.child(right, 0));
-    }
-    false
-}

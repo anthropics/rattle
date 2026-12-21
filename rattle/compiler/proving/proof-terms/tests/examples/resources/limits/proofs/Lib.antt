@@ -22,27 +22,3 @@ discard _ = record { drop-value-allowed = λ _ _ _ does. does; returns = λ _. t
 
 pub impl-Quiet-for-Seven-get {𝓁} : needs.impl-Quiet-for-Seven-get-needs {𝓁}
 impl-Quiet-for-Seven-get = record { returns = λ _. tt }
-
-pub by_dyn {𝓁} : needs.by_dyn-needs {𝓁}
-by_dyn = record { get-requires = λ _. tt; get-allowed = λ _ _ _ does. does; returns = λ _. tt }
-
-pub makes_dyn {𝓁} : needs.makes_dyn-needs {𝓁}
-makes_dyn = record {
-  as_dyn-get = λ _ _ _ _ asked. record {
-    requires = record { lower = asked };
-    ensures = λ _ given. given;
-    allowed = λ _ _ does. does;
-  };
-  by_dyn-requires = λ _. tt;
-}
-
-pub by_box {𝓁} : needs.by_box-needs {𝓁}
-by_box = record { job-allowed = λ _ _ _ _. tt; returns = λ _. tt }
-
-pub under_lock {𝓁} : needs.under_lock-needs {𝓁}
-under_lock = record {
-  lock-allowed = grind auto;
-  unlock-releases = λ _. refl;
-  unlock-allowed = grind auto;
-  returns = λ _. tt;
-}

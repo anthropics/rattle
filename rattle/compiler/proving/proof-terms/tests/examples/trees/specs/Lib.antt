@@ -8,12 +8,3 @@ from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 
 pub record Chain : Type 0 where
-  pub first : ℕ
-  pub rest : List ℕ
-
-abbrev pub listed : Option Chain → List ℕ
-listed none = []
-listed (some it) = it.first ∷ it.rest
-
-abbrev pub chain : (value : ℕ) (next : Option Chain) → Chain
-chain value next = record { first = value; rest = listed next }

@@ -10,14 +10,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 infixr 5 ◌∷◌
-data List (A : Type 0) : Type 0 where
-  [] : List A
-  ◌∷◌ : A → List A → List A
-
-data Pw : List ℕ → Type 0 where
-  pn : Pw []
-  pc : {a : ℕ} {l : List ℕ} → ℕ → Pw l → Pw (a ∷ l)
-
-abbrev sum : {l : List ℕ} → Pw l → Pw l → ℕ
-sum {l = []} pn pn = zero
-sum {l = a ∷ l} (pc h p) (pc h' p') = suc (sum p p')

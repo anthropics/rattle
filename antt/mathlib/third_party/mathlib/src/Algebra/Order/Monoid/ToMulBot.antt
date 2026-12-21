@@ -34,39 +34,3 @@ pub mod WithZero where
     unfoldable pub to_mul_bot : α ᵐ⁰ ≃* Multiplicative (WithBot α)
     unfolding DFunLike.coe Multiplicative WithBot.map₂ WithZero
     to_mul_bot = MulEquiv.refl (α ᵐ⁰)
-
-    pub to_mul_bot-zero : ⟦ to_mul_bot ⟧ 𝟘 ≡ Multiplicative.of_add· ⊥ₒ
-    unfolding MulEquiv.refl WithBot WithBot.coded WithZero to_mul_bot coded
-    to_mul_bot-zero = refl
-
-    pub to_mul_bot-coe : (x : Multiplicative α)
-        → ⟦ to_mul_bot ⟧ (WithZero.coe x) ≡ Multiplicative.of_add· (↑⊥ (Multiplicative.to_add· x))
-    unfolding MulEquiv.refl WithBot WithBot.coded WithBot.some WithZero to_mul_bot coded
-        WithZero.coe
-    to_mul_bot-coe x = refl
-
-    pub to_mul_bot_symm_bot : ⟦ MulEquiv.symm to_mul_bot ⟧ (Multiplicative.of_add· ⊥ₒ) ≡ 𝟘
-    unfolding DFunLike.coe MulEquiv.refl MulEquiv.symm to_mul_bot
-    to_mul_bot_symm_bot = refl
-
-    pub to_mul_bot-coe-of_add : (x : α)
-        → ⟦ MulEquiv.symm to_mul_bot ⟧ (Multiplicative.of_add· (↑⊥ x))
-          ≡ WithZero.coe (Multiplicative.of_add· x)
-    unfolding DFunLike.coe MulEquiv.refl MulEquiv.symm WithBot.some to_mul_bot WithZero.coe
-    to_mul_bot-coe-of_add x = refl
-
-    pub to_mul_bot-StrictMono : ⦃oα : Preorder α⦄ → StrictMono ⟦ to_mul_bot ⟧
-    unfolding DFunLike.coe MulEquiv.refl Multiplicative WithZero to_mul_bot
-    to_mul_bot-StrictMono = StrictMono.fold λ a b h. h
-
-    pub to_mul_bot-le : ⦃oα : Preorder α⦄ (a b : α ᵐ⁰) → ⟦ to_mul_bot ⟧ a ≤ ⟦ to_mul_bot ⟧ b ↔ a ≤ b
-    unfolding DFunLike.coe MulEquiv.refl Multiplicative WithBot.Leᵖ WithZero to_mul_bot
-    to_mul_bot-le a b = Iff.rfl
-
-    pub to_mul_bot-lt : ⦃oα : Preorder α⦄ (a b : α ᵐ⁰) → ⟦ to_mul_bot ⟧ a < ⟦ to_mul_bot ⟧ b ↔ a < b
-    unfolding DFunLike.coe MulEquiv.refl Multiplicative WithBot.Ltᵖ WithZero to_mul_bot
-    to_mul_bot-lt a b = Iff.rfl
-
--- ── rulesets
-pub ruleset simps = (WithZero.to_mul_bot-le, WithZero.to_mul_bot-zero, WithZero.to_mul_bot-lt,
-    WithZero.to_mul_bot-coe, WithZero.to_mul_bot_symm_bot, WithZero.to_mul_bot-coe-of_add)

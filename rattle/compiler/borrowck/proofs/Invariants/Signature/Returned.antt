@@ -30,34 +30,3 @@ signature-returned-impl-Limits-add = record {
         λ shorter-at. Unit;
 }
 
-abbrev pub signature-returned-impl-Scratch-choose :
-    goal.signature-returned-impl-Scratch-choose-given {0}
-signature-returned-impl-Scratch-choose = record {
-  loop-owner = λ now. loops.Counted now.owner-iterator-initial now.owner-iterator λ owner-index.
-      KeepsFault now.relations-initial.old.tables now.relations.old.tables
-      × (now.tested.old.items.now ≡ now.tested-initial.old.items.now);
-}
-
-abbrev pub signature-returned-impl-Scratch-find_limits :
-    goal.signature-returned-impl-Scratch-find_limits-given {0}
-signature-returned-impl-Scratch-find_limits = record {
-  loop-order = λ now.
-      (now.order ≡ now.order-initial)
-      × All (InheritsFrom now.inherited) now.closures
-      × KeepsFault now.self-initial.old.walk.relations.tables now.self.old.walk.relations.tables;
-}
-
-abbrev pub signature-returned-impl-Scratch-first_broken_promise :
-    goal.signature-returned-impl-Scratch-first_broken_promise-given {0}
-signature-returned-impl-Scratch-first_broken_promise = record {
-  loop-owner = λ now. loops.Counted now.owner-iterator-initial now.owner-iterator λ owner-index.
-      KeepsFault now.relations-initial.old.tables now.relations.old.tables
-      × (now.tested.old.items.now ≡ now.tested-initial.old.items.now);
-}
-
-abbrev pub signature-returned-uses_a_promise : goal.signature-returned-uses_a_promise-given {0}
-signature-returned-uses_a_promise = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

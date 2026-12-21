@@ -23,27 +23,3 @@ pub fn under(m: &mut M, g: &G, cx: T, phi: T, ty: T, a: T, b: T) -> bool {
     }
     let all = cof::clauses(m, cx, phi);
     let mut k = 0;
-    while k < len(all) {
-        if !knot::eq(m, g, kid(all, k), ty, a, b) {
-            return false;
-        }
-        k += 1;
-    }
-    true
-}
-
-/// Two lines in `ty`, or with none of types, are equal where φ holds.
-pub fn lines(m: &mut M, g: &G, cx: T, phi: T, ty: T, a: T, b: T) -> bool {
-    let dom = mk0(m, DIMT, 0);
-    let z = fvar(m, above(above(above(above(top(cx), phi), ty), a), b), dom);
-    let x = app(m, a, z);
-    let y = app(m, b, z);
-    under(m, g, cx, phi, ty, x, y)
-}
-
-/// A type that is given, and is no HOW.
-#[inline(always)]
-pub fn given(ty: T) -> T {
-    assert!(tag(ty) != HOW);
-    ty
-}

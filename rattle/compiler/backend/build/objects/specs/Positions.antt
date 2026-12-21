@@ -25,29 +25,3 @@ abbrev pub LeadBelow : ℕ → Map ℕ ℕ → Type 0
 LeadBelow count map = (id position : ℕ) → get eqb map id ≡ some position → position < count
 
 abbrev pub StartPieces : ℕ → List ℕ → Type 0
-StartPieces count starts =
-    (index any : ℕ)
-    → index < length starts
-    → (get_or starts index any ≡ index * SCANNED_ITEMS_PER_TASK)
-      × (index * SCANNED_ITEMS_PER_TASK < count)
-
-abbrev pub AreStarts : ℕ → List ℕ → Type 0
-AreStarts count starts = (count ≤ length starts * SCANNED_ITEMS_PER_TASK) × StartPieces count starts
-
-abbrev pub IsPiece : (count start : ℕ) → Uses → Type 0
-IsPiece count start it =
-    (length it.items ≡ min SCANNED_ITEMS_PER_TASK (count - start)) × AreBelow count it.positions
-
-abbrev pub Cover : ℕ → List Uses → Type 0
-Cover count pieces =
-    (position : ℕ)
-    → position < count
-    → (position / SCANNED_ITEMS_PER_TASK < length pieces)
-      × ((any : Uses)
-          → let piece = get_or pieces (position / SCANNED_ITEMS_PER_TASK) any in
-            (position % SCANNED_ITEMS_PER_TASK < length piece.items)
-            × AreBelow count piece.positions)
-
-abbrev pub IsFound : ℕ → Found → Type 0
-IsFound count (Found.Order it) = AreBelow count it
-IsFound _ _ = Unit

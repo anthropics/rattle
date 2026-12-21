@@ -16,21 +16,3 @@ fn divide(x: u8, y: u8) -> u8
     if y == 0 {
         process::abort();
     }
-    x / y
-}
-
-/// This calls `divide` by its second triple.
-fn positive(y: u8) -> u8
-    ensures { 0 < result }
-{
-    divide(1, y);
-    y
-}
-
-/// This calls it by its first.
-#[total]
-fn main() -> u8
-    ensures { result ≡ 7 }
-{
-    divide(42, 6)
-}

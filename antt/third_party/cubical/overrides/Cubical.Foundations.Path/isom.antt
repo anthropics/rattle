@@ -15,20 +15,3 @@ abbrev pub isom {ℓ ℓ'} :
         ((y : A) → (p : ◌≡◌ {ℓ} {A = A} x y) → P y p)
 isom {A = A} {x = x} P = record {
   fun = λ d y p. J {ℓ, ℓ'} {A = A} {x = x} P d {y = y} p;
-  inv = λ f. f x (refl {ℓ} {A = A} {x = x});
-  right_inv = λ f.
-      fun_ext {ℓ, ℓ ⊔ ℓ'} {A = A} {B = λ y i. (p : ◌≡◌ {ℓ} {A = A} x y) → P y p}
-        {f = λ y p. J {ℓ, ℓ'} {A = A} {x = x} P (f x (refl {ℓ} {A = A} {x = x})) {y = y} p} {g = f}
-        (λ y.
-          fun_ext {ℓ, ℓ'} {A = ◌≡◌ {ℓ} {A = A} x y} {B = λ p i. P y p}
-            {f = λ p. J {ℓ, ℓ'} {A = A} {x = x} P (f x (refl {ℓ} {A = A} {x = x})) {y = y} p}
-            {g = f y}
-            (λ p.
-              J {ℓ, ℓ'} {A = A} {x = x}
-                (λ y' t.
-                  ◌≡◌ {ℓ'} {A = P y' t}
-                    (J {ℓ, ℓ'} {A = A} {x = x} P (f x (refl {ℓ} {A = A} {x = x})) {y = y'} t)
-                    (f y' t))
-                (J_refl {ℓ, ℓ'} {A = A} {x = x} P (f x (refl {ℓ} {A = A} {x = x}))) {y = y} p));
-  left_inv = J_refl {ℓ, ℓ'} {A = A} {x = x} P;
-}

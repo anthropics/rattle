@@ -13,18 +13,3 @@ from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.Values use IsPlace, field_pointer, first_value, values_in
 from RattleSpecs.Threads {𝓁} use fthread_cell
 from std.Option use none
-
-abbrev pub content_in : (cell : Value) → Value
-content_in v = first_value (values_in (first_value (values_in v)))
-
--- Its owner has a T, on any thread. Behind a `&`, only the thread that holds the `&` can open it.
-abbrev pub definition : ⦃D : Declarations⦄ → Concrete → Name → Definition
-definition c T = record {
-  owned = λ _ v. fsome Model λ m. fown T m (content_in v);
-  lent = λ β _ p.
-      let content = field_pointer c 0 0 p in
-      fgiven (IsPlace c p) (
-        fhere λ thread.
-          fthread_cell thread content.address (fborrow β (fsome Model λ m. fplace T m content)));
-  pinned = none;
-}

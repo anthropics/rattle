@@ -26,30 +26,3 @@ pub view-types-impl-Path-a-node-returns : goal.view-types-impl-Path-a-node-retur
 view-types-impl-Path-a-node-returns known =
     (refl, opened known.args.self.node (Role.of Sort.path) known.ranges.self-invariant.is_sound)
 
-pub view-types-impl-Path-a-segments-returns-clause-nonempty :
-    goal.view-types-impl-Path-a-segments-returns-clause-nonempty-goal
-view-types-impl-Path-a-segments-returns-clause-nonempty known =
-    let it = known.node-node.result in
-    subst
-      (λ node.
-        0 < length (
-          segments_in (node_at node).form (node_at node).token (leaf_text node) (children_of node)))
-      known.node-node.ensures.value.0
-      (has_a_segment (node_at it).form (node_at it).token (leaf_text it) (children_of it)
-        known.node-node.ensures.value.1.1)
-
-pub view-types-impl-Type-a-node-returns : goal.view-types-impl-Type-a-node-returns-goal
-view-types-impl-Type-a-node-returns known =
-    (refl, opened known.args.self.node (Role.of Sort.type) known.ranges.self-invariant.is_sound)
-
-pub view-types-impl-View-a-for-Path-a-of-invariant_of-result :
-    goal.view-types-impl-View-a-for-Path-a-of-invariant_of-result-goal
-view-types-impl-View-a-for-Path-a-of-invariant_of-result known =
-    let plays : Plays known.args.node (Role.of Sort.path) = assumption in
-    record { is_sound = sealed known.args.node (Role.of Sort.path) plays }
-
-pub view-types-impl-View-a-for-Type-a-of-invariant_of-result :
-    goal.view-types-impl-View-a-for-Type-a-of-invariant_of-result-goal
-view-types-impl-View-a-for-Type-a-of-invariant_of-result known =
-    let plays : Plays known.args.node (Role.of Sort.type) = assumption in
-    record { is_sound = sealed known.args.node (Role.of Sort.type) plays }

@@ -35,39 +35,3 @@ def inWindow (page : VirtualApic) : (q : Req) → Option (ApicUse × Prog q.Ans)
     (.ask (.virt (.isRam ((fromWindow page loc).headD 0))) fun _ =>
       .ask (.load (fromWindow page loc)) fun v => .ret (Bits.zext _ v))
   | .store kind bytes => windowUse bytes.loc false true
-    (Prog.request (.store kind (bytes.map fun x => (x.1 % pageBytes + page, x.2))))
-  | .rmw who loc f => windowUse loc true true
-    (.ask (.rmw who (fromWindow page loc) fun x => Bits.zext _ (f (Bits.zext _ x)))
-      fun v => .ret (Bits.zext _ v))
-  | _ => none
-
-/-- Each access is put to `admit`. A fault after a write is not modelled. -/
-def redirected (page : VirtualApic) (admit : ApicUse → Prog Unit)
-    (uses : List ApicUse) : Prog α → Prog (α × List ApicUse)
-  | .ret a => .ret (a, uses)
-  | .exit x => .exit (if uses.any (·.writes) then .stuck .system else x)
-  | .ask (.translate la acc) k =>
-    .ask (.translate la acc) fun a =>
-      match offRegister (toWindow a) with
-      | true => .exit (.stuck .system)
-      | false => redirected page admit uses (k (toWindow a))
-  | .ask q k =>
-    match inWindow page q with
-    | some x => (admit x.1).bind fun _ => x.2.bind fun a =>
-      redirected page admit (uses ++ [x.1]) (k a)
-    | none => .ask q fun a => redirected page admit uses (k a)
-
-/-- Run an instruction whose accesses to the controller go to `page`, and return them. -/
-def throughApicPage (page : VirtualApic) (admit : ApicUse → Sem Unit)
-    (m : Sem Unit) : Sem (List ApicUse) := do
-  let prog ← detach do
-    watchingAccesses .debugTrapsInexact m
-    regs
-  let c ← cpu
-  let r ← regs
-  let ask := fun x => ((admit x).run c r).bind fun _ => .ret ()
-  let x ← lift (redirected page ask [] prog)
-  modifyRegs fun _ => x.1
-  pure x.2
-
-end X86.Virt

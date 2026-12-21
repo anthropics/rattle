@@ -14,18 +14,3 @@ pub record R : Type 0 where
 
 -- @generated self-a
 abbrev pub self-a : ℕ
-self-a = suc (suc zero)
-
--- @generated g
-abbrev pub g : (x : ℕ) → R
-g y = record { a = self'-a ; b = self'-b }
-  where
-  self'-a : ℕ
-  self'-a = zero
-  self'-b : ℕ
-  self'-b = self-a
-
--- @generated g-it
-abbrev pub g-it : Base⋅.◌≡◌ {A = ℕ} (g zero).b (suc (suc zero))
-g-it = refl
-

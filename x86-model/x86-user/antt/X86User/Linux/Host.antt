@@ -33,38 +33,3 @@ pub record Host : Type 0 where
 
 unfoldable pub boot : (h : Host) → Boot
 boot h = record {
-  settings = h.settings;
-  la57 = h.la57;
-  vdsoFile = h.vdsoFile;
-  xfeatures = if h.osxsave then Xcr0-toBits h.xcr0 else 0 # 64;
-  fsgsbase = h.fsgsbase;
-}
-
-unfoldable pub vdsoSymbol : (image : File) (call : Sysno) → Option Nat
-vdsoSymbol image call =
-    Option.bind (List.lookup call vdsoNames) λ name. Elf.findSymbol image (vdsoPrefix ++ name)
-
--- The first symbol of its name gives each entry, inside the image. No two calls share one.
-unfoldable pub Vdso-valid : (v : Vdso) → Bool
-Vdso-valid v =
-    pageBytes ≤ᵇ (Vdso-image v).size
-    && List.all v.entries λ y.
-      vdsoSymbol (Vdso-image v) y.1 == some y.0
-      && y.0 <ᵇ (Vdso-image v).size
-      && List.lookup y.0 v.entries == some y.1
-
--- The hosts of which docs/CLAIM.md speaks.
-pub record Valid (h : Host) (e : Evidence) : Type 0 where
-  pub config : UserConfig.Valid h.config e
-  pub settings : Settings.valid h.settings ≡ true
-  -- Linux aligns mappings if CPUID shows this family.
-  pub notFamily15h : (j : Fin (suc h.lastCore))
-      → (h.cfg.cpu j).vendor ≡ Vendor.amd
-      → AmdMsr.family (h.cfg.cpu j) ≢ 0x15
-  pub vdso : Option.all Vdso-valid h.vdsoFile ≡ true
-  -- Without RDTSC, no clock of the vDSO is listed.
-  pub clocks :
-      h.rdtsc ≡ false
-      → (v : Vdso) (y : Nat × Sysno) → h.vdsoFile ≡ some v
-      → y ∈ v.entries
-      → (y.1 ≡ getcpu) ⊎ (y.1 ≡ getrandom)

@@ -31,36 +31,3 @@ impl<#[may_dangle] T> Remains<T> {
         ensures { self.new ≡ [] }
         ensures drops { specs.vec.All self.old T-Drop.dropped }
         total_if { specs.vec.All self.old (T-Drop.drop-total_if this-call) }
-        panics_only_if { specs.vec.Any self.old (λ value. T-Drop.drop-allows this-call value panic) }
-        spec defaults {
-            record { ends = λ bounds _ x _. (bounds.0).0 x; panics = λ cause. inl (inl (cause.1, cause.3)) }
-        }
-    {
-        let mut left = self.len;
-        while left > 0 {
-            left -= 1;
-            let _entry = self.next();
-        }
-    }
-
-    #[inline]
-    pub(super) fn len(&self) -> usize
-        ensures { result ≡ length self.now }
-    {
-        self.len
-    }
-
-    #[inline]
-    pub(crate) fn next(&mut self) -> Option<T>
-        ensures {
-            elim result [ None ↦ (self.old ≡ []) × (self.new ≡ []) | Some first ↦ self.old ≡ first ∷ self.new ]
-        }
-    {
-        if self.len == 0 {
-            return None;
-        }
-        let Some(slot) = self.cursor.next(&self.table) else { return None };
-        self.len -= 1;
-        Some(self.slots.take(slot))
-    }
-}

@@ -19,23 +19,3 @@ pub record Paging : Type 0 where
   pub inGuest : Bool
   pub guest : GuestSpace
 
--- Paging of 32-bit addresses through 8-byte entries.
-unfoldable pub usesPae : (r : Paging) → Bool
-usesPae r = r.cr0.pg && r.cr4.pae && ! r.efer.lma
-
--- The current address space.
-unfoldable pub pcid : (r : Paging) → Bits 12
-pcid r = if r.cr4.pcide then r.cr3.low else 0 # 12
-
--- The index of the memory type of the root page table.
-unfoldable pub rootType : (r : Paging) → Nat
-rootType r = if r.cr4.pcide || usesPae r then 0 else Bits.toNat (Cr3-cacheBits r.cr3)
-
-unfoldable pub space : (r : Paging) → Option GuestSpace
-space r = if r.inGuest then some r.guest else none
-
-unfoldable pub nested : (r : Paging) → Option NestedPaging
-nested r = Option.bind (space r) λ x. x.nested
-
-unfoldable pub usesNpt : (r : Paging) → Bool
-usesNpt r = elim (nested r) [ some (NestedPaging.npt _ _) ↦ true | _ ↦ false ]

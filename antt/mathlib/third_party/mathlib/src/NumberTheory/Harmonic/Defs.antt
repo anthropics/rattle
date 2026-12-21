@@ -18,22 +18,3 @@ mod Finset where
   unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
   unfoldable pub from mathlib.Data.Finset.Range.Finset use range
 mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
-
--- The nth-harmonic number defined as a finset sum of consecutive reciprocals.
-unfoldable pub harmonic : ℕ → ℚ
-harmonic n = ∑∈ (Finset.range n) λ i. (ℕ↑ (i + 1)) ⁻¹
-
-pub harmonic-zero : harmonic 0 ≡ # 0
-unfolding Finset.range Finset.sum List.foldr List.range List.range-loop Multiset.foldr Multiset.map
-    Multiset.range Multiset.sum harmonic
-harmonic-zero = refl
-
-pub harmonic-succ : (n : ℕ) → harmonic (n + 1) ≡ harmonic n + (ℕ↑ (n + 1)) ⁻¹
-unfolding harmonic
-harmonic-succ n = simp Finset.sum-range-succ
-
--- ── rulesets
-pub ruleset simps = (harmonic-succ, harmonic-zero)

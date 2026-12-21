@@ -12,17 +12,3 @@ from RattleLemmas.Proofs.Rules use bounds, common_steps
 from std.Logic use inl, inr
 
 pub checks-mentions-add-returns : goal.checks-mentions-add-returns-goal
-checks-mentions-add-returns known = elim known.match-found.branch [
-  | inl way ↦
-      rw (way.in-Some.is, way.push.ensures.value)
-        (record { adds = of_mentions-push known.args.out.old way.in-Some.field-0 })
-  | inr way ↦ search bounds
-]
-
-pub checks-mentions-add_leaf-returns : goal.checks-mentions-add_leaf-returns-goal
-checks-mentions-add_leaf-returns known = elim known.match-leaf.branch [
-  | inl way ↦ grind (usual, common_steps)
-  | inr (inl way) ↦ grind (usual, common_steps)
-  | inr (inr way) ↦
-      rw way.end-out (adds_no_leaf (statement_of known.args.leaf) grind_qf known.requires)
-]

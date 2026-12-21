@@ -31,36 +31,3 @@ pub mod Equiv where
 
   pub bool_not_symm_apply : (x : Bool) → ⟦ symm bool_not ⟧ x ≡ Bool.not x
   unfolding DFunLike.coe bool_not Involutive.to_perm
-  bool_not_symm_apply x = refl
-
-  pub bool_not_apply : (x : Bool) → ⟦ bool_not ⟧ x ≡ Bool.not x
-  unfolding DFunLike.coe bool_not Involutive.to_perm
-  bool_not_apply x = refl
-
-pub mod Bool where
-  pub not-Bijective : Bijective not
-  unfolding DFunLike.coe Equiv.bool_not Involutive.to_perm
-  not-Bijective = Equiv.bijective Equiv.bool_not
-
-  pub not-Injective : Injective not
-  unfolding DFunLike.coe Equiv.bool_not Involutive.to_perm
-  not-Injective = Equiv.injective Equiv.bool_not
-
-  pub not-Surjective : Surjective not
-  unfolding DFunLike.coe Equiv.bool_not Involutive.to_perm
-  not-Surjective = Equiv.surjective Equiv.bool_not
-
-  pub not-LeftInverse : LeftInverse not not
-  not-LeftInverse = enc not-not
-
-  pub not-RightInverse : RightInverse not not
-  not-RightInverse = enc not-not
-
-  pub not-HasLeftInverse : HasLeftInverse not
-  not-HasLeftInverse = HasLeftInverse.fold (∣ (not, not-LeftInverse) ∣₁)
-
-  pub not-HasRightInverse : HasRightInverse not
-  not-HasRightInverse = HasRightInverse.fold (∣ (not, not-RightInverse) ∣₁)
-
--- ── rulesets
-pub ruleset simps = (Equiv.bool_not_symm_apply, Equiv.bool_not_apply)

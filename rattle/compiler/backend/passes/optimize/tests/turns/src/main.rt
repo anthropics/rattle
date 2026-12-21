@@ -35,39 +35,3 @@ fn main() {
     let crates = vec![Bodies::new(vec![grow, start], Vec::new(), Vec::new())];
     let library = Library::new(&crates, CompilationConfig::default());
     let (crate_id, pool) = (ItemId::root("app"), Pool::new(1));
-    let optimized = optimize(crate_id, &crates[0], &library, Budget::large(), &pool);
-    let is_few = optimized.functions().len() < 64;
-    println!("fewer than 64 instances: {is_few}");
-}
-
-/// It calls `grow` with each list of arguments, and is never inlined.
-fn function(
-    name: &str,
-    parameter_count: u32,
-    terms: &TermBuf,
-    calls: &[[GenericArg; 3]],
-) -> Defined {
-    let (crate_id, mut body) = (ItemId::root("app"), BodyBuf::new());
-    for arguments in calls {
-        let callee = FunctionRef::Function(crate_id.child("grow"), List::new(arguments));
-        body.push(&Statement::Call(0, callee, List::empty()));
-    }
-    body.push(&Statement::Return(Operand::Constant(Ty::Unit, 0)));
-    let packed = PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count,
-            terms: terms.as_list(),
-        },
-        parameters: List::empty(),
-        result: Ty::Unit,
-        variables: List::new(&[Ty::Unit]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    });
-    Defined {
-        id: crate_id.child(name),
-        name: Name::new(name),
-        header: None,
-        source: Some(Source::new(packed, Hint::NEVER)),
-    }
-}

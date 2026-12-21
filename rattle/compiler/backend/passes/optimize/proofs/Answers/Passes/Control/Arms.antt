@@ -28,33 +28,3 @@ passes-control-arms-impl-Arms-write-returns-clause-writes known =
     elim known.match-open_arms.branch [
       | inl way ↦
           let it = known.args.original.now in
-          let done = texts known.args.self.bodies in
-          let taken = way.take-hoisted.ensures in
-          let branch = rw way.test.ensures.value at way.write_branch.ensures.value in
-          writes_both (text way.borrow-take-in-Only.new)
-            (new_branch (operand_of it.test) it (texts way.borrow-take.new))
-            (body_of way.take-hoisted.result) branch way.append.ensures.value
-          ∙ (λ i.
-              after_writing
-                (append (new_branch (operand_of it.test) it (taken.left i)) (taken.taken i))
-                (body_of (taken.out i)))
-          ∙ ap (λ which. after_writing (written_branch it done which) (text known.args.out.old))
-              (sym way.in-Only.is)
-      | inr (inl way) ↦ grind_qf
-      | inr (inr way) ↦ grind_qf
-    ]
-
-pub passes-control-arms-take-returns-clause-taken :
-    goal.passes-control-arms-take-returns-clause-taken-goal
-passes-control-arms-take-returns-clause-taken known = grind (usual, elements)
-
-pub passes-control-arms-take-returns-clause-left :
-    goal.passes-control-arms-take-returns-clause-left-goal
-passes-control-arms-take-returns-clause-left known =
-    let empty =
-      ap body_of known.replace.ensures.unnamed-2
-      ∙ ap body_of known.close-empty.ensures.inner
-      ∙ known.open-outer.ensures.inner in
-    simp (← known.deref_mut.ensures.after, known.deref_mut.ensures.before, known.end-value)
-      (map-set body_of known.args.arms.old known.args.index known.borrow-replace.new
-        ∙ ap (set (texts known.args.arms.old) known.args.index) empty)

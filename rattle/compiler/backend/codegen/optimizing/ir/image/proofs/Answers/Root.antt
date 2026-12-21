@@ -34,39 +34,3 @@ impl-Image-place-loop-at-preserved known =
               refl));
     })
 
-pub put32-returns : goal.put32-returns-goal
-unfolding bytes_of
-put32-returns known =
-    let same_0 = sym (
-      bridge.element_is known.args.bytes.old known.args.at known.element-bytes.value 0
-        known.element-bytes.is) in
-    let same_1 = sym (
-      bridge.element_is (set known.args.bytes.old known.args.at (bit_and known.args.bits 255))
-        (known.args.at + 1) known.element-bytes-2.value 0 known.element-bytes-2.is) in
-    let same_2 = sym (
-      bridge.element_is
-        (set (set known.args.bytes.old known.args.at (bit_and known.args.bits 255))
-          (known.args.at + 1) (bit_and (known.args.bits / (2 ^ 8)) 255))
-        (known.args.at + 2) known.element-bytes-3.value 0 known.element-bytes-3.is) in
-    let same_3 = sym (
-      bridge.element_is
-        (set
-          (set (set known.args.bytes.old known.args.at (bit_and known.args.bits 255))
-            (known.args.at + 1) (bit_and (known.args.bits / (2 ^ 8)) 255))
-          (known.args.at + 2) (bit_and (known.args.bits / (2 ^ 16)) 255))
-        (known.args.at + 3) known.element-bytes-4.value 0 known.element-bytes-4.is) in
-    let v = known.args.bits in
-    let at = known.args.at in
-    let whole : v / 1 ≡ v = omega in
-    let one : at + 1 ≡ suc at = omega in
-    let two : at + 2 ≡ suc (suc at) = omega in
-    let three : at + 3 ≡ suc (suc (suc at)) = omega in
-    bridge.but known.element-bytes.value (
-      simp (same_0, same_1, same_2, same_3, known.end-bytes)
-        (rw (whole, bit_and-two-pow-sub-one 8 v, bit_and-two-pow-sub-one 8 (v / 256),
-              bit_and-two-pow-sub-one 8 (v / 65536), bit_and-two-pow-sub-one 8 (v / 16777216), one,
-              two, three)
-            (overwrite-eq-append
-              (v % 256 ∷ v / 256 % 256 ∷ v / 65536 % 256 ∷ v / 16777216 % 256 ∷ [])
-              known.args.bytes.old at known.requires),
-          refl))

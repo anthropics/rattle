@@ -11,16 +11,3 @@ rattle_library(
     logic = "//compiler:front_logic",
     threads = 4,
     deps = [
-        "//compiler/backend/codegen/optimizing/ir/mid",
-        "//compiler/backend/codegen/optimizing/run:wide_run",
-        "//compiler/backend/codegen/optimizing/theory/middle/simplify:simplify_theory",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "idle_theory_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":idle_theory",
-)

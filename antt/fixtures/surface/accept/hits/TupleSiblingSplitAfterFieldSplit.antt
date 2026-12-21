@@ -15,19 +15,3 @@ data S¹ : Type 0 where
   base : S¹
   loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
 data Sq (A : Type 0) : Type 0 where
-  p0 : A → Sq A
-  sqc : (a : A) (i j : 𝕀) → Sq A [ i = 0 ↦ p0 a | i = 1 ↦ p0 a | j = 0 ↦ p0 a | j = 1 ↦ p0 a ]
-data T2 : Type 0 where
-  pt : T2
-  lp : (i : 𝕀) → T2 [ i = 0 ↦ pt | i = 1 ↦ pt ]
-
-abbrev f : ((Sq ℕ) × S¹) → T2
-f (p0 x0 , base) = pt
-f (p0 x0 , loop j) = lp j
-f (sqc zero k l , base) = pt
-f (sqc zero k l , loop j) = lp j
-f (sqc (suc m) k l , base) = pt
-f (sqc (suc m) k l , loop j) = lp j
-
-abbrev probe : (k l j : 𝕀) → T2
-probe k l j = f (sqc (suc zero) k l , loop j)

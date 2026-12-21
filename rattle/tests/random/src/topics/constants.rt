@@ -24,29 +24,3 @@ impl:
     impl A<$argument> for u8 { fn a(&self) -> (T, u32) { ($value, $N) } }
     impl<const N: T> A<N> for u16 {}
     impl<const M: usize> B for S<$argument, M> { fn b(&self) -> u32 { show(&M); $N } }
-    impl<const N: T> B for S<N, $length> { fn b(&self) -> u32 { show(&N); $N } }
-    impl<const M: usize> S<$argument, M> { pub fn b(&self) -> u32 { $N } }
-    impl<const N: T, const M: usize> S<N, M> { pub const D: (T, usize) = (N, M + 1); pub fn n(&self) -> T { N } }
-function:
-    pub fn ~<const N: T, const M: usize>() { $use-parameter*6 $below_~*1 }
-below_g:
-below_f: g::<$parameter,$parameter_length>();
-parameter: N N N {N} $argument
-parameter_length: M M $length
-argument_length: $length
-run:
-    f::<$argument,$length>(); $nothing*0 f::<$argument,$length>(); $use-argument*4
-use: h::<$~>(); show(&make::<$~,$~_length>().$method()); show(&make::<$~,$~_length>().$method()); show(&S::<$~,$~_length>::D); show(&A::<$~>::a(&1$small_type)); show(&[7u8;$~_length]); show(&std::mem::size_of::<S<$~,$~_length>>());
-    show(&(|| -> T { $~ })());
-    show(&<$small_type as A<$~>>::C);
-    { let v: S<$~> = make(); show(&v.$method()); }
-    { let v: S = make(); show(&v.$method()); }
-    { let mut v = make(); v = make::<$~, $~_length>(); show(&v.$method()); }
-    { let v = make::<$~, _>(); let _: &[Loud; $~_length] = &v.0; show(&v.$method()); }
-    show(&(&make::<@~, $~_length>() as &dyn A<@~>).a());
-    show(&(Box::new(make::<$~, $~_length>()) as Box<dyn B>).b());
-    { let p: fn() = h::<$~>; p(); }
-    { let v: T = $~; show(&(v < $value, v as i128, matches!(v, K))); }
-method: a b b n
-small_type: u8 u16
-";

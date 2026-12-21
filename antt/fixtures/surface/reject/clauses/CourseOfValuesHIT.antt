@@ -9,14 +9,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data C : Type 0 where
-  pt : C
-  nx : C → C
-  lp : (i : 𝕀) → C [ i = 0 ↦ pt | i = 1 ↦ pt ]
-
-abbrev cnt : C → ℕ
-cnt pt = zero
-cnt (nx pt) = zero
-cnt (nx (nx c)) = suc (cnt c)
-cnt (nx (lp i)) = zero
-cnt (lp i) = zero

@@ -35,39 +35,3 @@ fn reshape_maps(f: &mut Func, spare: &mut Func, s: &mut Scratch, step: u32) -> b
     }
 }
 
-/// Turns the branches of short inner loops into selects, so that `vector` may take the loops. A
-/// step that changes nothing costs no rebuild, and a round in which none changes anything ends the
-/// work.
-pub fn flatten_map_loops(
-    f: &mut Func,
-    spare: &mut Func,
-    s: &mut Scratch,
-    eq: &mut Equations,
-    effort: Effort,
-) -> Result<(), Stopped>
-    requires { Ready_ f.old spare.old s.old × StateOk eq.old.state × Analyzed s.old.analyses f.old }
-    ensures {
-        Stepped f.old f.new spare.new s.new
-        × StateOk eq.new.state
-        × Fresh f.new s.new
-        × IfOk result (λ _. Analyzed s.new.analyses f.new)
-    }
-{
-    if !effort.vectorizes || mid_func::lanes::is_empty(&s.walk.lanes) {
-        return Ok(());
-    }
-    steps::maps::free_singles(f, spare, s);
-    let mut idle = 0;
-    for step in 0..MAP_STEPS {
-        if reshape_maps(f, spare, s, step) {
-            settle_loops(f, spare, s, eq)?;
-            idle = 0;
-        } else {
-            idle += 1;
-            if idle == MAP_ROUND {
-                return Ok(());
-            }
-        }
-    }
-    Ok(())
-}

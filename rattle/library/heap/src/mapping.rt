@@ -23,28 +23,3 @@ pub unsafe fn release(start: *mut u8, size: usize)
 pub unsafe fn map(spare: *mut *mut u8, size: usize) -> *mut u8
     requires* { specs.spare spare size }
     ensures* { specs.unless_failed result (specs.mapping result size) }
-{
-    unsafe {
-        let kept = operations::swap(spare, 0 as *mut u8);
-        if operations::addr(kept) != 0 {
-            return kept;
-        }
-        let first = fresh(size);
-        if operations::addr(first) != 0 {
-            return first;
-        }
-        fresh(size)
-    }
-}
-
-pub unsafe fn unmap(spare: *mut *mut u8, start: *mut u8, size: usize)
-    requires* { specs.spare spare size }
-    requires* { specs.mapping start size }
-{
-    unsafe {
-        let older = operations::swap(spare, start);
-        if operations::addr(older) != 0 {
-            release(older, size);
-        }
-    }
-}

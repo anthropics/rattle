@@ -15,20 +15,3 @@ from std.Path use ◌≡◌
 
 -- A tree's types, items and closures are known.
 abbrev pub Agree : Knowledge → Ids → Type 0
-Agree known ids =
-    (ids.items ≡ known.items)
-    × (ids.terms ≤ known.terms)
-    × (size ids.sizes Column.closures ≡ known.closures)
-
-abbrev pub HasCells : Ids → List (Option Pattern) → Type 0
-HasCells ids = All λ cell. IfSome cell (HasPattern ids)
-
-abbrev pub HasSimpleRow : Ids → SimpleRow → Type 0
-HasSimpleRow ids row = HasCells ids row.rest × IfSome row.next (HasPattern ids)
-
-abbrev pub HasSplit : Knowledge → Ids → Split → Type 0
-HasSplit known ids it =
-    All (HasSimpleRow ids) it.rows × HasTy known it.ty × HasTys known it.other_types
-
-abbrev pub HasPair : Ids → Pair → Type 0
-HasPair ids it = HasPattern ids it.left × HasPattern ids it.right

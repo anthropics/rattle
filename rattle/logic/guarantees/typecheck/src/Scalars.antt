@@ -33,38 +33,3 @@ one_of is_wide (scalar ty) = cast_value (resolved is_wide ty) (int u8 (pos 1))
 one_of _ _ = none
 
 abbrev pub type_of : Value → Option Ty
-type_of (bool _) = some bool
-type_of (int ty _) = some (int ty)
-type_of (float format _) = some (float format)
-type_of (maybe_nan format _) = some (maybe_nan format)
-type_of _ = none
-
-abbrev pub with_bits : Ty → Option Ty
-with_bits (maybe_nan format) = some (float format)
-with_bits _ = none
-
--- An operation, given the type that it should make, takes these operands and makes that type.
-abbrev pub computes : (operands : List Open) (result : Open) → (Ty → List Value → Option Ty) → Bool
-computes operands (scalar result) operation =
-    all
-      (λ is_wide.
-        let wanted = resolved is_wide result in
-        holds_of (bind (traverse (one_of is_wide) operands) (operation wanted))
-          λ made. same (scalar made) (scalar wanted))
-      [ false, true ]
-computes _ _ _ = false
-
-abbrev pub is_integer : Open → Bool
-is_integer (scalar (int _)) = true
-is_integer (scalar usize) = true
-is_integer (scalar isize) = true
-is_integer _ = false
-
-abbrev pub is_pointer : Open → Bool
-is_pointer (scalar raw_pointer) = true
-is_pointer (scalar non_null) = true
-is_pointer _ = false
-
--- The two pointer types have the same values, except that making a null `non_null` faults.
-abbrev pub goes_into : (own wanted : Open) → Bool
-goes_into own wanted = same own wanted || is_pointer own && is_pointer wanted

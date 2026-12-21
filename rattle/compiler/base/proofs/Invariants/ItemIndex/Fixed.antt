@@ -16,20 +16,3 @@ abbrev pub item_index-fixed-impl-FixedIndex-add :
 item_index-fixed-impl-FixedIndex-add = record {
   loop-attempt = λ now.
       loops.Ranged now.attempt-initial
-        (λ at. now.attempt-initial ≤ now.attempt-end → at ≤ now.attempt-end) now.attempt
-        λ attempt-at.
-          (length now.self.old.slots ≡ now.count)
-          × (now.self.old ≡ now.args.self.old)
-          × HasPassed now.self.old now.id attempt-at;
-}
-
-abbrev pub item_index-fixed-impl-FixedIndex-get :
-    goal.item_index-fixed-impl-FixedIndex-get-given {0}
-item_index-fixed-impl-FixedIndex-get = record {
-  loop-attempt = λ now.
-      loops.Ranged now.attempt-initial
-        (λ at. now.attempt-initial ≤ now.attempt-end → at ≤ now.attempt-end) now.attempt
-        λ attempt-at.
-          position_in now.self.now now.id
-          ≡ search_from now.self.now now.id attempt-at (length now.self.now.slots - attempt-at);
-}

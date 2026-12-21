@@ -12,16 +12,3 @@ from Rattle.x64_backend.specs.Lemmas.Inner use starts
 from Rattle.x64_backend.specs.Lemmas.Thunks use has_terms
 from Rattle.x64_backend.specs.Thunks use typed
 from std.Path use refl
-
-pub thunks-find_own_table-returns-then-instantiates-clause-appends :
-    goal.thunks-find_own_table-returns-then-instantiates-clause-appends-goal
-thunks-find_own_table-returns-then-instantiates-clause-appends known = λ plan starts _ suits.
-    rw known.if-instantiates.is (
-      given (has_terms plan known.args.function.now (known.requires known.if-instantiates.is)) (
-        given (suits known.if-instantiates.is) (
-          (rw known.in_ok-find_own_table.is at known.find_own_table.ensures).appends
-            (typed plan known.args.function.now) refl starts)))
-
-pub thunks-find_own_table-returns-clause-appends :
-    goal.thunks-find_own_table-returns-clause-appends-goal
-thunks-find_own_table-returns-clause-appends known = grind (usual, appending)

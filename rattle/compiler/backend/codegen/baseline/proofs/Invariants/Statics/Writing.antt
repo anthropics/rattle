@@ -22,27 +22,3 @@ statics-writing-impl-Writer-go_on = record {
         (last : Writer)
         → Finishes (shapes_of now.layouts.now) (holder_of now.tables.now) now.self.old last
             now.aggregate.old
-        → Finishes (shapes_of now.layouts.now) (holder_of now.tables.now) now.args.self.old last
-            now.args.aggregate.old;
-  };
-}
-
-abbrev pub statics-writing-impl-Writer-write : goal.statics-writing-impl-Writer-write-given {0}
-statics-writing-impl-Writer-write = record {
-  loop-begun = λ now. record {
-    fields : All (λ (it : Aggregate). HasFields now.layouts.now it.shape) now.begun;
-    writes :
-        (last : Writer)
-        → FinishesAll (shapes_of now.layouts.now) (holder_of now.tables.now) now.self.old last
-            now.begun
-        → Writes (shapes_of now.layouts.now) (holder_of now.tables.now) now.args.self.old last
-            (constant_of now.args.constant.now) now.args.offset;
-  };
-}
-
-abbrev pub statics-writing-is_zero : goal.statics-writing-is_zero-given {0}
-statics-writing-is_zero = record {
-  loop-part = λ now.
-      AreZero (shapes_of now.layouts.now) (parts_left now.part-iterator)
-      → IsZero (shapes_of now.layouts.now) (constant_of now.args.constant.now);
-}

@@ -17,22 +17,3 @@ fn things(all: &[u8]) -> impl Iterator {
 fn outlives_its_source() {
     let all = vec![1];
     let first = things(&all).next();
-    drop(all);
-    drop(first);
-}
-
-trait Gives {
-    type Item;
-}
-
-impl<'a> Gives for &'a u8 {
-    type Item = &'a u8;
-}
-
-fn inner_breaks_promise(number: &u8) -> impl Gives<Item = impl Copy + 'static> {
-    number
-}
-
-fn second_breaks_promise<T: Copy>(it: T) -> (impl Copy, impl Copy + 'static) {
-    (it, it)
-}

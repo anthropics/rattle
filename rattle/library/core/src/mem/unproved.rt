@@ -17,21 +17,3 @@ impl<T> MaybeUninit<T> {
         room
     }
 
-    #[inline]
-    pub const unsafe fn assume_init_read(&self) -> T {
-        unsafe { intrinsics::load(self.as_ptr()) }
-    }
-}
-
-impl<T> ManuallyDrop<T> {
-    pub unsafe fn take(slot: &mut Self) -> T {
-        unsafe { intrinsics::load::<T>(&**slot) }
-    }
-
-    pub unsafe fn drop(slot: &mut Self)
-    where
-        T: Drop,
-    {
-        unsafe { intrinsics::drop_in_place::<T>(&mut **slot) }
-    }
-}

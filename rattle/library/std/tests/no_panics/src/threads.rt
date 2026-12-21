@@ -22,27 +22,3 @@ pub fn workers() -> u32 {
         scope.spawn(|| barrier.wait().is_leader());
         let worker = scope.spawn(|| *cell.get_or_init(|| 1u32));
         barrier.wait();
-        worker.join()
-    })
-}
-
-#[partial]
-pub fn detaches() {
-    thread::spawn(|| 1u32);
-}
-
-#[partial]
-pub fn built(bytes: Vec<u8>) -> usize {
-    match thread::Builder::new().stack_size(1 << 20).spawn(move || bytes.len()) {
-        Ok(handle) => handle.join(),
-        Err(_) => 0,
-    }
-}
-
-#[partial]
-pub fn built_in_scope(bytes: &[u8]) -> usize {
-    thread::scope(|scope| match thread::Builder::new().spawn_scoped(scope, || bytes.len()) {
-        Ok(handle) => handle.join(),
-        Err(_) => 0,
-    })
-}

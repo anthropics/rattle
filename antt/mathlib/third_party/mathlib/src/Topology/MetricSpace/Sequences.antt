@@ -27,32 +27,3 @@ use mathlib.Topology.Sequences.IsSeqCompact
 
 mod Bornology where
   pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
-
-  pub mod IsBounded where
-    pub from mathlib.Topology.MetricSpace.Bounded.Bornology.IsBounded use IsCompact-closure
-
-mod Set where
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
-
-pub mod Tendsto where
-  -- A version of **Bolzano-Weierstrass**: in a proper metric space (e.g. ℝⁿ), every bounded
-  -- sequence has a converging subsequence. This version assumes only that the sequence is
-  -- frequently in some bounded set.
-  pub subseq_of_Frequently-IsBounded {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoMetricSpace X⦄ ⦃proX : ProperSpace X⦄ {s : Set X}
-      (hs : Bornology.IsBounded s) {x : ℕ → X} (hx : ∃ᶠ at_top λ (n : ℕ). x n ∈ᵖ s)
-      → ∃ λ (a : X). a ∈ closure s × ∃ λ (φ : ℕ → ℕ). StrictMono φ × Tendsto (x ∘ φ) at_top (𝓝 a)
-  unfolding ◌≤ᵖ◌
-  subseq_of_Frequently-IsBounded hs {x} hx =
-      let hcs = IsCompact.is_seq_compact (Bornology.IsBounded.IsCompact-closure hs) in
-      let hu' = Frequently.mono hx λ x'. Set.Subset.unfold subset-closure (x x') in
-      IsSeqCompact.subseq_of_Frequently_in hcs hu'
-
-  -- A version of **Bolzano-Weierstrass**: in a proper metric space (e.g. ℝⁿ), every bounded
-  -- sequence has a converging subsequence.
-  pub subseq_of_IsBounded {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoMetricSpace X⦄ ⦃proX : ProperSpace X⦄ {s : Set X}
-      (hs : Bornology.IsBounded s) {x : ℕ → X} (hx : (n : ℕ) → x n ∈ s)
-      → ∃ λ (a : X). a ∈ closure s × ∃ λ (φ : ℕ → ℕ). StrictMono φ × Tendsto (x ∘ φ) at_top (𝓝 a)
-  subseq_of_IsBounded hs hx = subseq_of_Frequently-IsBounded hs (Frequently.of_forall hx)

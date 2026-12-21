@@ -5,10 +5,3 @@ from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil,
 
 abbrev pub rotR : {n : ℕ} → Avl (suc (suc n)) → ℕ → Avl n → Ins (suc (suc n))
 rotR {n = zero} (node lh a x b) y c = same (node eq a x (node eq b y c))
-rotR {n = suc m} (node lh a x b) y c = same (node eq a x (node eq b y c))
-rotR {n = zero} (node eq a x b) y c = grew (node rh a x (node lh b y c))
-rotR {n = suc m} (node eq a x b) y c = grew (node rh a x (node lh b y c))
-rotR {n = suc m} (node rh a x (node lh b z d)) y c = same (node eq (node eq a x b) z (node rh d y c))
-rotR {n = zero} (node rh a x (node eq b z d)) y c = same (node eq (node eq a x b) z (node eq d y c))
-rotR {n = suc m} (node rh a x (node eq b z d)) y c = same (node eq (node eq a x b) z (node eq d y c))
-rotR {n = suc m} (node rh a x (node rh b z d)) y c = same (node eq (node lh a x b) z (node eq d y c))

@@ -25,30 +25,3 @@ pub mod Equiv where
 
     pub xor_apply : (a x : α) → ⟦ xor a ⟧ x ≡ a ^^^ x
     unfolding DFunLike.coe xor
-    xor_apply a x = refl
-
-    pub xor_symm : {a : α} → symm (xor a) ≡ xor a
-    unfolding xor
-    xor_symm = refl
-
-    pub xor-Involutive : (a : α) → Involutive ⟦ xor a ⟧
-    unfolding DFunLike.coe xor
-    xor-Involutive a = xor_right_Involutive a
-
-    pub xor-zero : xor 𝟘 ≡ 𝟙
-    xor-zero = ext λ x. unfold mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe xor in zero-xor x
-
-    pub xor-eq-one_iff : {a : α} → xor a ≡ 𝟙 ↔ a ≡ 𝟘
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe xor
-    xor-eq-one_iff = Iff.trans (Iff.symm coe_inj) xor_left_eq-id_iff
-
-    pub IsFixedPt-xor : {a b : α} → IsFixedPt ⟦ xor a ⟧ b ↔ a ≡ 𝟘
-    unfolding DFunLike.coe xor
-    IsFixedPt-xor = IsFixedPt.xor_left_iff
-
-    pub xor_trans_xor : {a b : α} → trans (xor b) (xor a) ≡ xor (a ^^^ b)
-    xor_trans_xor {a} {b} = ext λ x. unfold DFunLike.coe xor trans in sym (xor_assoc a b x)
-
--- ── rulesets
-pub ruleset simps =
-    (Equiv.xor-zero, Equiv.xor_symm, Equiv.xor-eq-one_iff, Equiv.xor_trans_xor, Equiv.xor_apply)

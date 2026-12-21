@@ -9,14 +9,3 @@ unfoldable pub ◌+◌ : N → N → N
 z + n = n
 s m + n = s (m + n)
 
-unfoldable pub pow2 : N → N
-pow2 z = s z
-pow2 (s n) = pow2 n + pow2 n
-
--- n times s, by a loop that must run to its end before it shows a constructor
-unfoldable pub loop : N → N → N
-loop z x = x
-loop (s n) x = loop n (s x)
-
-unfoldable pub prod : N → N
-prod x = loop (pow2 14) x

@@ -18,22 +18,3 @@ computes : IsScalar 97 ≡ Unit
 computes = rfl
 
 -- (the upper end, 1114111 and 1114112: crates/antt/tests/native_text_law.rs. The reference checker computes `compare` by its clauses, a
--- layer for each unit, so numbers of that size are no text for a fixture)
-the-ends : (IsScalar 0 ≡ Unit) × (IsScalar 55295 ≡ Unit) × (IsScalar 57344 ≡ Unit)
-the-ends = (rfl, rfl, rfl)
-
-no-surrogate : (IsScalar 55296 ≡ ⊥) × (IsScalar 57343 ≡ ⊥)
-no-surrogate = (rfl, rfl)
-
-any-proof : (p : IsScalar 97) → char 97 p ≡ "a"
-any-proof p = rfl
-
-under-a-hypothesis : IsScalar 55296 → Char
-under-a-hypothesis p = char 55296 p
-
-its-number : (p : IsScalar 55296) → code (under-a-hypothesis p) ≡ 55296
-unfolding under-a-hypothesis
-its-number p = rfl
-
-of-a-variable : (n : ℕ) → (p : IsScalar n) → code (char n p) ≡ n
-of-a-variable n p = rfl

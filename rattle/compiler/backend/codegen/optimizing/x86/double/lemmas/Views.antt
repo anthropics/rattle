@@ -31,35 +31,3 @@ pub before-out : (t : Tables) (x : ℕ) → t.nold ≤ x → (view_of t).before 
 unfolding view_of
 before-out t x h = rw (not-below x t.nold h)
 
-pub before-row : (t : Tables) (x : ℕ)
-    → x < t.nold
-    → get_or t.before_at x 0 ≡ t.stamp
-    → (view_of t).before x
-      ≡ record { low = get_or t.before x unknown; high = get_or t.above x unknown }
-unfolding view_of
-before-row t x h e = rw (below x t.nold h, stamped _ _ e)
-
-pub before-entry : (t : Tables) (x : ℕ)
-    → x < t.nold
-    → (get_or t.before_at x 0 ≡ t.stamp → ⊥)
-    → (view_of t).before x ≡ record { low = old_value (plan_of t) t.block x; high = unknown }
-unfolding view_of
-before-entry t x h e = rw (below x t.nold h, not-stamped _ _ e)
-
-pub after-out : (t : Tables) (x : ℕ) → t.nnew ≤ x → (view_of t).after x ≡ nothing
-unfolding view_of
-after-out t x h = rw (not-below x t.nnew h)
-
-pub after-row : (t : Tables) (x : ℕ)
-    → x < t.nnew
-    → get_or t.after_at x 0 ≡ t.stamp
-    → (view_of t).after x ≡ get_or t.after x nothing
-unfolding view_of
-after-row t x h e = rw (below x t.nnew h, stamped _ _ e)
-
-pub after-start : (t : Tables) (x : ℕ)
-    → x < t.nnew
-    → (get_or t.after_at x 0 ≡ t.stamp → ⊥)
-    → (view_of t).after x ≡ seat_start (plan_of t) t.block x ((plan_of t).of x)
-unfolding view_of
-after-start t x h e = rw (below x t.nnew h, not-stamped _ _ e)

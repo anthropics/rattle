@@ -15,19 +15,3 @@ pub mod Subtype where
     pub forall {κ} :
         {q : Subtype p → Type κ} → ((x : Subtype p) → q x) ↔ ((a : α) (b : El (p a)) → q (a, b))
     forall = search
-
-    pub forallᵖ :
-        {q : Subtype p → Ω} → ∀ᵖ (λ (x : Subtype p). q x) ≡ ∀₂ᵖ λ (a : α) (b : El (p a)). q (a, b)
-    forallᵖ {q} = eqv ⦃b = Π_encodes ⦃a = λ _. Π_proof_encodes⦄⦄ (forall {q = λ a. El (q a)})
-
-    pub exists {κ} : {q : Subtype p → Type κ}
-        → ∃ (λ (x : Subtype p). q x) ↔ ∃₂ λ (a : α) (b : El (p a)). q (a, b)
-    exists = (λ h. ∥∥₁_map h λ (x, hx). (x.0, ∣ (x.1, hx) ∣₁),
-        λ h. obtain h λ a hb. obtain hb λ b hq. ∣ (mk a b, hq) ∣₁)
-
-    pub existsᵖ :
-        {q : Subtype p → Ω} → ∃ᵖ (λ (x : Subtype p). q x) ≡ ∃₂ᵖ λ (a : α) (b : El (p a)). q (a, b)
-    existsᵖ {q} = eqv (exists {q = λ a. El (q a)})
-
--- ── rulesets
-pub ruleset simps = (Subtype.forall, Subtype.forallᵖ, Subtype.exists, Subtype.existsᵖ)

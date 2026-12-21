@@ -9,13 +9,3 @@ macro_rules! or_none {
     ($name:literal) => {
         option_env!($name).unwrap_or("none")
     };
-}
-
-#[unconfined]
-fn main() {
-    println!("{GREETING}");
-    println!(concat!("[", env!("EMPTY", "it is set"), "]"));
-    println!("{:?} {:?}", option_env!("EMPTY"), option_env!("PATH"));
-    println!("{} {}", or_none!("GREETING"), or_none!("HOME"));
-    println!("{}", env!(concat!("GREE", "TING")));
-}

@@ -29,33 +29,3 @@ turn-impl-Turn-is_carried = record {
 
 abbrev pub turn-impl-Turn-is_in_order : goal.turn-impl-Turn-is_in_order-given {0}
 turn-impl-Turn-is_in_order = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. (j : ℕ) → j < k-at → Free now.f.now now.self.now now.row (listed_at now.list.old j);
-}
-
-abbrev pub turn-impl-Turn-origin : goal.turn-impl-Turn-origin-given {0}
-turn-impl-Turn-origin = record {
-  loop-row = λ now.
-      (now.row ≤ now.self.now.insts.len) × Alike now.f.now now.self.now now.now now.now-initial;
-  loop-row-measure = λ now. now.row;
-}
-
-abbrev pub turn-impl-Turn-writer_from : goal.turn-impl-Turn-writer_from-given {0}
-turn-impl-Turn-writer_from = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          (now.from ≤ row-at)
-          × ((v : ℕ)
-              → now.from ≤ v
-              → v < row-at
-              → writes_at now.f.now now.self.now now.r.id v ≡ false);
-}
-
-abbrev pub turn-is_plain : goal.turn-is_plain-given {0}
-turn-is_plain = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}

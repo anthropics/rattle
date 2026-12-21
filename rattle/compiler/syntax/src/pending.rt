@@ -33,37 +33,3 @@ impl<T: Drop> Pending<T> {
     #[inline(always)]
     pub(crate) fn push(&mut self, item: T)
         ensures { self.new ≡ item ∷ self.old }
-    {
-        self.items.push(item);
-    }
-
-    #[inline(always)]
-    pub(crate) fn pop(&mut self) -> Option<T>
-        ensures items { self.old ≡ option_to_list result ++ self.new }
-        ensures variant { IsSome result ↔ (0 < length self.old) }
-    {
-        self.items.pop()
-    }
-}
-
-impl<T: Copy> Pending<T> {
-    /// Empties the stack, but keeps its memory.
-    pub(crate) fn emptied(mut self) -> Self
-        ensures { result ≡ [] }
-    {
-        self.items.clear();
-        self.items.reserve(limits::USUAL_TASKS);
-        self
-    }
-
-    #[inline(always)]
-    pub(crate) fn push_all(&mut self, items: &[T])
-        ensures { self.new ≡ items.now ++ self.old }
-    {
-        let mut left = items;
-        while let Some((last, front)) = left.split_last() {
-            self.push(*last);
-            left = front;
-        }
-    }
-}

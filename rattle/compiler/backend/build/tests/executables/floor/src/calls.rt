@@ -23,27 +23,3 @@ impl Calls {
                 Statement::Block(inner)
                 | Statement::Loop(inner)
                 | Statement::WithStorage(_, _, inner)
-                | Statement::WithWitness(_, _, _, _, inner) => self.add(inner),
-                Statement::Cond(_, on_true, on_false) => {
-                    self.add(on_true);
-                    self.add(on_false);
-                }
-                Statement::Switch(_, arms, otherwise) => {
-                    for arm in arms {
-                        self.add(arm.body.clone());
-                    }
-                    self.add(otherwise);
-                }
-                _ => {}
-            }
-        }
-    }
-}
-
-fn is_shared(callee: &FunctionRef<'_>) -> bool {
-    match callee {
-        FunctionRef::Function(_, arguments) => arguments.len() > 0,
-        FunctionRef::Method(..) => true,
-        _ => false,
-    }
-}

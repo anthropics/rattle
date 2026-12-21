@@ -9,14 +9,3 @@ program_test(
     optimize_too = True,
     status = 10,
 )
-
-logic_test(
-    name = "wrong_test",
-    size = "large",
-    compiler = "//bazel:rattle",
-    data = glob(["*/*"]) + [
-        "//library/core:core_files",
-        "//tests/prover:steps.sh",
-    ],
-    program = "wrong.sh",
-)

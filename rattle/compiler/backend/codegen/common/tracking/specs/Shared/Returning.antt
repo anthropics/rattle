@@ -17,21 +17,3 @@ from RattleLanguage.Syntax use Operand
 from RattleLanguage.Value use Value
 from RattleMachine.Thread use Computation
 from std.Bool use true
-from std.Option use some
-from std.Path use ◌≡◌
-
-pub record Returns (it : Run) (taken : Taken) (from : Code) (source : Operand) (static : Loans)
-    : Type 1 where
-  pub returns :
-      (points : Points (meaning it.graph)) (tree : Computation) (scope : Scope) (known : Known)
-      (now : MirState) (value : Value)
-      → (scope.depth ≤ taken.depth) × (taken.depth ≤ it.call.scene.area)
-      → AreAmong static known.loans
-      → IsSettled it scope known now
-      → read it.context known.locals source ≡ some value
-      → has_type it.context value it.call.function.result ≡ true
-      → ((last : Code) (later : MirState)
-          → IsLater it known now known later
-          → IsSettled it scope known later
-          → At it points tree later last (Gives it later last value))
-      → At it points tree now from (Shows it known now)

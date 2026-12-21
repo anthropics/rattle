@@ -21,25 +21,3 @@ draft-editing-close_of = record {
       × Nests (between now.ops.now (now.args.start + 1) now.position) now.around;
 }
 
-abbrev pub draft-editing-take_out : draft-editing-take_out-given {0}
-draft-editing-take_out = record {
-  loop-position = λ now.
-      StillNests now.ops-initial.old now.ops.old
-      × Nests now.taken []
-      × IsFrom now.ops.old now.ops-initial.old []
-      × IsFrom now.taken now.ops-initial.old []
-      × (vec_len now.ops.old + vec_len now.taken ≡ vec_len now.ops-initial.old)
-      × (now.limit ≤ vec_len now.ops.old)
-      × (now.args.start ≤ now.position)
-      × (now.args.start ≤ vec_len now.ops.old);
-}
-
-abbrev pub draft-editing-whole_until : draft-editing-whole_until-given {0}
-draft-editing-whole_until = record {
-  loop-position = λ now.
-      (now.args.start ≤ now.end)
-      × (now.end ≤ now.position)
-      × (now.position ≤ now.limit)
-      × Nests (between now.ops.now now.args.start now.position) now.around
-      × Nests (between now.ops.now now.args.start now.end) [];
-}

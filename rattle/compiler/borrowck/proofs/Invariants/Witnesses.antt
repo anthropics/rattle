@@ -25,30 +25,3 @@ from Rattle.types.specs.Checks.Kinds use part_shows
 from std.Option use some as Some
 from std.Path use ◌≡◌
 
-abbrev pub witnesses-copy_opened : goal.witnesses-copy_opened-given {0}
-witnesses-copy_opened = record {
-  loop-rest = λ now.
-      Grows now.relations-initial.old.tables now.relations.old.tables
-      × (now.rest.end ≡ now.rest-initial.end);
-}
-
-abbrev pub witnesses-fixed_in : goal.witnesses-fixed_in-given {0}
-witnesses-fixed_in = record {
-  loop-rest = λ now.
-      let old = now.relations-initial.old.tables in
-      record {
-        grows : Grows old now.relations.old.tables;
-        end : now.rest.end ≡ now.rest-initial.end;
-        start : now.rest-initial.start ≤ now.rest.start;
-        fixes :
-            (outer inner : ℕ)
-            → part_shows (world old) outer now.supertrait ≡ Some inner
-            → AllFix (world old) old.rows outer now.rest-initial.start now.rest-initial.end
-            → AllFix (world old) old.rows inner now.start old.arguments
-            → AllFix (world old) now.relations.old.tables.rows inner now.start
-                now.relations.old.tables.arguments;
-      };
-}
-
-abbrev pub witnesses-type_as_shown : goal.witnesses-type_as_shown-given {0}
-witnesses-type_as_shown = record { loop-fixed = λ now. now.fixed.end ≡ now.fixed-initial.end }

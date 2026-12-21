@@ -17,21 +17,3 @@ fn changes_its_own(mut count: u8) {
     drop(call());
 }
 
-fn only_reads(name: String) {
-    let call = async move || name.len();
-    drop(call());
-}
-
-fn outlives() -> impl Future<Output = usize> {
-    let name = String::new();
-    let call = async || name.len();
-    call()
-}
-
-fn calls_twice(mut count: u8) {
-    let mut call = async || count += 1;
-    drop(call());
-    drop(call());
-}
-
-fn main() {}

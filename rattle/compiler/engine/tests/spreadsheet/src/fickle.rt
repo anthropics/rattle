@@ -29,34 +29,3 @@ impl Rules for Copier {
     #[total]
     fn is_unchanged(_key: Key, old: &u32, new: &u32) -> bool {
         *old == *new
-    }
-}
-
-impl Queries<Copier> for Copier {
-    ghost uses = { λ _ _. ⊥ };
-
-    fn run(queries: &Copier, key: Key, reader: &mut Reader<'_, Copier>) -> Result<u32, Pending<Key>>
-        panics_only_if { ⊥ }
-    {
-        let source = if key == Key::Shown(queries.0) {
-            Key::Shown(queries.0 ^ 1)
-        } else {
-            Key::Typed(0)
-        };
-        Ok(*reader.get(source)?)
-    }
-}
-
-#[test]
-#[partial]
-fn a_cycle_through_an_old_read_is_no_cycle() {
-    let mut sheet = Engine::<Copier>::new(Mode::Incremental);
-
-    // The second time, cell 1 waits for cell 0, whose old reads say that it waits for cell 1.
-    for copier in 0..2u32 {
-        sheet.set(Key::Typed(0), copier);
-        let goals = [Key::Shown(copier)];
-        assert!(engine::build(&mut sheet, &Copier(copier), &goals, &Pool::new(1)).is_ok());
-        assert!(sheet.get(Key::Shown(copier)).copied() == Some(copier));
-    }
-}

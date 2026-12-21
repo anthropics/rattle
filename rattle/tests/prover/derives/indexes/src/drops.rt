@@ -14,18 +14,3 @@ pub struct Early<T> {
 #[derive(Drop)]
 pub struct Edge<T> {
     pub weight: T,
-    pub from: Id<Early<T>>,
-    pub to: Id<Late<T>>,
-}
-
-#[derive(Drop)]
-pub struct Late<T> {
-    pub value: T,
-    pub edge: Edge<T>,
-}
-
-pub fn give_back(early: Early<&mut u8>)
-    ensures { early.value.new ≡ early.value.old }
-{
-    drop(early)
-}

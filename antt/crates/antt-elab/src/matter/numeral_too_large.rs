@@ -14,19 +14,3 @@ pub enum Finding in NumeralTooLarge {
         /// the type that it is checked against
         at: ShownTerm,
         most: u64,
-    },
-}
-}
-
-impl Worded for Finding {
-    fn word(&self, to: &mut Wording) {
-        let Finding::WrittenOutInConstructors { digits, at, most } = self;
-        to.words("the numeral `")
-            .quoted(digits)
-            .words("` is too large for `")
-            .term(at)
-            .words("`, where a numeral is written out as that many constructors: the most is ")
-            .number(*most)
-            .words("; compute a larger number from smaller ones, or use the native numbers, `Prim.Native.Nat`");
-    }
-}

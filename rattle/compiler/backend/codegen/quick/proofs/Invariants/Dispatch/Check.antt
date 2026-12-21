@@ -26,31 +26,3 @@ dispatch-check-exit = record {
         λ step-at.
           exit (search_of now.plan.now now.chain) now.number
           ≡ exit_from (search_of now.plan.now now.chain) now.number (now.chain.len - step-at)
-              now.index;
-}
-
-abbrev pub dispatch-check-find_stops : goal.dispatch-check-find_stops-given {0}
-dispatch-check-find_stops = record {
-  loop-position = λ now.
-      AreStops now.b.now now.plan.now now.stops.old
-      × IsOnPath (search_of now.plan.now now.chain) (program_of now.b.now) now.position;
-}
-
-abbrev pub dispatch-check-lead_to_stops : goal.dispatch-check-lead_to_stops-given {0}
-dispatch-check-lead_to_stops = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (index : ℕ) → index < index-at → LeadsToStop now.plan.now now.chain now.stops.now index;
-}
-
-abbrev pub dispatch-check-may_insert : goal.dispatch-check-may_insert-given {0}
-dispatch-check-may_insert = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at.
-          AreStops now.b.now now.plan.now now.stops.old
-          × ((position : ℕ) → position < position-at → IsRight now.b.now now.plan.now position);
-}

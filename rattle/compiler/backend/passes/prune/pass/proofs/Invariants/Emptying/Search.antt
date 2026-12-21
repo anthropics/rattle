@@ -8,13 +8,3 @@ use Rattle.pruning.crate.given {𝓁} as goal
 from native.List use length
 
 abbrev pub emptying-search-impl-Search-offer : goal.emptying-search-impl-Search-offer-given {0}
-emptying-search-impl-Search-offer = record {
-  loop-method = λ now. Unit;
-  loop-method-measure = λ now. length now.method-iterator;
-}
-
-abbrev pub emptying-search-read_one : goal.emptying-search-read_one-given {0}
-emptying-search-read_one = record {
-  loop-statement = λ now. Unit;
-  loop-statement-measure = λ now. length (all_left now.statement-iterator);
-}

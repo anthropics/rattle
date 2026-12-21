@@ -5,10 +5,3 @@
 -- (docs/kernel/hits.md, "This stage", Faces). r and s are dimensions, and x is a field of type Two. "The grammar is
 -- checked syntactically first", so this is no typing error. Twin: accept/hits/FaceCoercedFromAFieldAsDimensionTwin.
 
-data Two : Type 0 where
-  a : Two
-  b : Two
-
-data Ix : (x : Two) → Type 0 where
-  mk : Ix a
-  ln : (x : Two) → (i : 𝕀) → Ix a [i = 0 ↦ fcoe x 1 (z. Ix a) mk]

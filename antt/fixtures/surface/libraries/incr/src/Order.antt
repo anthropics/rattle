@@ -9,14 +9,3 @@
 -- order settled the solution too, `one` or `idg one`.)
 from incr.Base use ℕ, one
 
-abbrev idf : ℕ → ℕ
-idf n = n
-
-abbrev idg : ℕ → ℕ
-idg n = n
-
-abbrev keep : (n : ℕ) → Id ℕ (idf n) (idg one) → ℕ
-keep n p = n
-
-abbrev picked : ℕ
-picked = keep _ refl

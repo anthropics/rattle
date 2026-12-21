@@ -11,16 +11,3 @@ macro_rules! traits {
             impl $name for u8 {
                 fn run(&self) {}
             }
-        )*
-    };
-}
-
-traits!(A B C D E F G H I J K L M N O P Q);
-
-fn sixteen(byte: &u8) -> &(dyn A + B + C + D + E + F + G + H + I + J + K + L + M + N + O + P) {
-    byte
-}
-
-fn seventeen(byte: &u8) -> &(dyn A + B + C + D + E + F + G + H + I + J + K + L + M + N + O + P + Q) {
-    byte
-}

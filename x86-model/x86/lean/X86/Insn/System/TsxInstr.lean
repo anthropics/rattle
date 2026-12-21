@@ -14,18 +14,3 @@ XTEST. -/
 namespace X86.Insn
 open Sem
 
-def TsxInstr.run : TsxInstr → Sem Unit
-  | .xbegin offset => do
-    let r ← regs
-    let disabled ← MsrSwitch.anyApplies MsrSwitch.transactionsAbort
-    stuckUnless (disabled || (← cpu).has .rtmAlwaysAborts)
-    jump (r.addressWidth.wrap (r.rip + offset))
-    writeGpr .b32 .rax 0#32
-    whenShown .xbeginResetsTracker (setTracker .idle)
-  | .xabort _ | .xsusldtrk | .xresldtrk => pure ()
-  | .xend => gp
-  | .xtest => do
-    let elided ← showsIf .lockElided ((← cpu).has .hle)
-    setOnlyFlag .zf (!elided)
-
-end X86.Insn

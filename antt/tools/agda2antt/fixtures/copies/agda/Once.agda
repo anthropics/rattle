@@ -19,23 +19,3 @@ p = mkPair zero (suc zero)
 
 fst-swap : Pair.fst (swap p) ≡ suc zero
 fst-swap = refl
-
-copat : Pair
-Pair.fst copat = zero
-Pair.snd copat = suc zero
-
-copat-is-p : first copat ≡ first p
-copat-is-p = refl
-
-tail : List → List
-tail []       = []
-tail (x ∷ xs) = xs
-
-consFn : ℕ → List → List
-consFn = _∷_
-
-v : Vec Bool (suc zero)
-v = cons zero true nil
-
-heads-v : Pair.snd (heads v) ≡ zero
-heads-v = refl

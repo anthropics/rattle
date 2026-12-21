@@ -18,23 +18,3 @@ checker-patterns-slices-first_rest = record {
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
 }
-
-abbrev pub checker-patterns-slices-impl-Checker-src-byte_string_pattern :
-    goal.checker-patterns-slices-impl-Checker-src-byte_string_pattern-given {0}
-checker-patterns-slices-impl-Checker-src-byte_string_pattern = record {
-  loop-byte = λ now. loops.Counted now.byte-iterator-initial now.byte-iterator λ byte-index.
-      Grows now.self-initial.old.cx now.self.old.cx
-      × All (HasSubpattern now.self.old.cx) now.elements;
-}
-
-abbrev pub checker-patterns-slices-impl-Checker-src-next_element_pattern :
-    goal.checker-patterns-slices-impl-Checker-src-next_element_pattern-given {0}
-checker-patterns-slices-impl-Checker-src-next_element_pattern = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.self-initial.old.cx now.self.old.cx
-          × HasElements now.self.old.cx now.elements
-          × (now.elements.written ≡ now.elements-initial.written);
-}

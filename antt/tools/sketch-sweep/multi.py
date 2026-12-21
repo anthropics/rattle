@@ -27,32 +27,3 @@ def holes_of(source):
     if "𝕀" not in source:
         return []
     text = paste_back.Text(source)
-    if text.pairs is None:
-        return None
-    spans = []
-    clauses = [c for c, _, _ in paste_back.every_clause(paste_back.outline(text))]
-    for clause in sorted(clauses, key=lambda c: c.lo):
-        if clause.equals + 1 >= clause.body_end:
-            continue
-        first, last = text.toks[clause.equals + 1], text.toks[clause.body_end - 1]
-        if first is last and first.text.startswith("?"):
-            continue  # a hole already
-        spans.append((text.toks[clause.lo].line + 1, first.start, last.end))
-
-    def punched(which):
-        out = source
-        for _, lo, hi in sorted((spans[k] for k in which), key=lambda s: -s[1]):
-            out = out[:lo] + "?" + out[hi:]
-        return out
-
-    found = []
-    for i in range(len(spans)):
-        for k, which in enumerate(((i, i + 1), (i, i + 2), (i, i + 1, i + 2))):
-            if which[-1] < len(spans):
-                found.append((spans[i][0] * 10 + k, punched(which)))
-    return found
-
-
-if __name__ == "__main__":
-    sweep.holes_of = holes_of
-    sys.exit(sweep.main(sys.argv[1:]))

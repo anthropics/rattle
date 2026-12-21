@@ -33,37 +33,3 @@ impl Used {
             declarations: Vec::new(),
             generic_functions: Vec::new(),
             reached: HashSet::new(),
-        };
-        let tested = &mut session.passes.marks.new_tested(session.items());
-        while let Some(id) = pending.pop() {
-            if !earlier.contains(&id)
-                && used.reached.insert(id)
-                && used
-                    .add(session, foreign, tested, id, &mut pending)
-                    .is_err()
-            {
-                return Err(ill_formed(session));
-            }
-        }
-        Ok(used)
-    }
-
-    fn add(
-        &mut self,
-        session: &Session,
-        foreign: &ForeignHeaders,
-        tested: &mut Tested<'_>,
-        id: ItemId,
-        pending: &mut Vec<ItemId>,
-    ) -> Result<(), IllFormed> {
-        let imported = &session.imported;
-        if let Some(declaration) = imported.declaration(id) {
-            self.declarations.push(id);
-            add_of_declaration(&declaration.item().get(), pending);
-        } else if let Some(header) = foreign.get(&session.passes, tested, imported, id)? {
-            self.generic_functions.push(id);
-            add_terms(header.item().get().generics.terms.clone(), pending);
-        }
-        Ok(())
-    }
-}

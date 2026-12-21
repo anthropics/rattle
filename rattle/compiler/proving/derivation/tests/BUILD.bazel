@@ -16,21 +16,3 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/proving/derivation",
         "//compiler/proving/derivation/tests/pipeline",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "derivation_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":derivation_tests.tests",
-)
-
-rattle_test(
-    name = "derivation_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":derivation_tests",
-    proved = False,
-)

@@ -14,18 +14,3 @@ impl Lasting for Borrowed<'static> {}
 
 struct Shared<T: Lasting>(T);
 
-unsafe impl<T: Lasting> Sync for Shared<T> {}
-
-struct Holder<'a>(Shared<Borrowed<'a>>);
-
-struct Group(Simd<u8, 16>);
-
-fn share<T: Sync>(_: &T) {}
-
-fn refused(holder: &Holder<'_>) {
-    share(holder)
-}
-
-fn accepted(group: &Group) {
-    share(group)
-}

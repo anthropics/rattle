@@ -14,19 +14,3 @@ from Rattle.simplify.types use
 from Rattle.wide_run.specs.Run use Floats
 from std.Option use Option
 from std.Path use ◌≡◌
-
--- a chain of the operation may be joined from either end
-abbrev pub Associates : LaneOp → Type 0
-Associates op =
-    (φ : Floats) (u : Width) (a b c : ℕ)
-    → result φ op u (result φ op u a b) c ≡ result φ op u a (result φ op u b c)
-
--- the line is (onto op x) op y
-abbrev pub ChainOf : Walk → Line → Option Chain → Type 0
-ChainOf w l Option.none = Unit {0}
-ChainOf w l (Option.some c) =
-    (c.y ≡ l.rhs)
-    × Under_scope w l.lhs c.onto
-    × Under_scope w l.lhs c.x
-    × Wherever w (Holding l.lhs) λ area ρ m.
-      operand ρ l.lhs ≡ result m.space.floats l.op l.w (operand ρ c.onto) (operand ρ c.x)

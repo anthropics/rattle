@@ -5,9 +5,3 @@
 -- The type of `y` has one element, which is the constant of another form (docs/elaborator/s3 §3.1).
 pub data N : Type 0 where
   z : N
-
-hid : N → N
-hid n = n
-
-abbrev pub x : N
-x = let y : N [ 0 = 0 ↦ unfold hid in hid z ] = unfold hid in z in y

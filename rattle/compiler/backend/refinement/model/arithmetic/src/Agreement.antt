@@ -15,19 +15,3 @@ from std.Path use ◌≡◌
 -- Ours needn't wrap, since joining lanes truncates each.
 abbrev pub Agrees : {n m : ℕ} → (Bits n → Bits m) → (ℕ → ℕ) → Type 0
 Agrees {n} {m} theirs ours = (x : Bits n) → toNat (theirs x) ≡ ours (toNat x) % 2 ^ m
-
-abbrev pub Agrees2 : {n : ℕ} → (Bits n → Bits n → Bits n) → (ℕ → ℕ → ℕ) → Type 0
-Agrees2 {n} theirs ours = (x : Bits n) → Agrees (theirs x) (ours (toNat x))
-
-abbrev pub Agrees3 : {n : ℕ} → (Bits n → Bits n → Bits n → Bits n) → (ℕ → ℕ → ℕ → ℕ) → Type 0
-Agrees3 {n} theirs ours = (x : Bits n) → Agrees2 (theirs x) (ours (toNat x))
-
--- On lanes of `n` bits, the packed operation is this function of their numbers.
-abbrev pub Computes : (n : ℕ) → PackedOp → (ℕ → ℕ → ℕ) → Type 0
-Computes n op = Agrees2 λ (x y : Bits n). PackedOp-apply x y op
-
--- A comparison fills its lane with the answer.
-abbrev pub Compares : Width → IntPredicate → (ℕ → ℕ → Bool) → Type 0
-Compares w predicate test =
-    Agrees2 (λ (x y : Bits (bits w)). filled (bits w) (IntPredicate-holds x y predicate))
-      λ a b. ones_if w (test a b)

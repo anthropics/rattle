@@ -16,20 +16,3 @@ impl Drop for L {
 struct G<X>(X);
 impl<X: Drop> Drop for G<X> {
     fn drop(&mut self) {
-        say(6);
-    }
-}
-struct N;
-enum E {
-    A(N),
-    B(L),
-}
-fn main() -> u8 {
-    t();
-    0
-}
-fn t() {
-    let b = Box::new((L(1), 2u8));
-    let x = b.0;
-    say(9);
-}

@@ -26,30 +26,3 @@ mod _ (context : Context) (locals : Locals) where
     pub offset : ℕ
     pub has_layout : HasLayout context.declarations outer.1
     pub is_at : field_at context.declarations outer.1 variant index ≡ some (offset, found.1)
-    pub has_pointer : found.0 ≡ offset_by outer.0 offset
-
-  -- The place has this address and type.
-  abbrev pub Locates : Place → Pointer × Concrete → Type 0
-  Locates (deref source ty) found =
-      (Expressions.read context locals source ≡ some (ptr found.0))
-      × (concrete context ty ≡ some found.1)
-  Locates (field_of place variant index) found =
-      (outer : Pointer × Concrete) × Locates place outer × IsField outer variant index found
-  Locates (element_of place source) found =
-      (outer : Pointer × Concrete) × (index : ℕ) × (element : Concrete) × (count : ℕ) × Locates
-        place outer
-      × (bind (Expressions.read context locals source) (as_usize context) ≡ some index)
-      × IsArrayOf outer.1 element count
-      × IsField outer 0 index found
-  Locates (further place source) found =
-      (outer : Pointer × Concrete) × (count : ℤ) × (layout : Layout) × Locates place outer
-      × (bind (Expressions.read context locals source) (as_word context) ≡ some count)
-      × (layout_of context.declarations outer.1 ≡ some layout)
-      × (found.0 ≡ moved_by context outer.0 (count *ℤ pos layout.size))
-      × (found.1 ≡ outer.1)
-  Locates (unaligned place) found = Locates place found
-
-  pub record LacksLayout (ty : Ty) : Type 0 where
-    pub own : Concrete
-    pub is_concrete : concrete context ty ≡ some own
-    pub has_none : layout_of context.declarations own ≡ none

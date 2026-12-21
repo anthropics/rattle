@@ -12,17 +12,3 @@ mod _ {u ℓ} {PROP : Type u} (𝔅 : BiClass {u, ℓ} PROP) where
   open 𝔅.base use Entails as ◌⊢◌, sep as ◌∗◌, wand as ◌-∗◌
 
   infix 20 ◌⊢◌
-  infixr 35 ◌∗◌
-  infixr 25 ◌-∗◌
-  from seplogic.Bi.ClassNotation 𝔅 use ◌⨾◌, □?
-
-  pub «mod» : {e : PROP} {Φ : Type ℓ} (p p' : Bool) (A A' : PROP) {Q Q' : PROP}
-      → ElimModal 𝔅 Φ p p' A A' Q Q'
-      → e ∗ □? p' A' ⊢ Q'
-      → Φ
-      → e ∗ □? p A ⊢ Q
-  «mod» {e} {Φ} p p' A A' {Q} {Q'} he h1 hΦ =
-      (sep_comm 𝔅 {P = e} {Q = □? p A}).mp
-      ⨾ sep_mono_right 𝔅 {P = □? p A} {Q = e} {Q' = □? p' A' -∗ Q'}
-          (wand_intro 𝔅 {P = e} {Q = □? p' A'} {R = Q'} h1)
-      ⨾ he hΦ

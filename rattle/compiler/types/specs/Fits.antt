@@ -29,34 +29,3 @@ mod _ (table : Table) where
   FitsGenerics it =
       HasBounds table it.parameters × HasOutlives it.outlives × HasIndexed table it.defaults
 
-  abbrev pub FitsKind : ItemKind → Type 0
-  FitsKind it =
-      HasAny table (type_of it)
-      × HasAny table (header_of it)
-      × HasParts table (parts_of it)
-      × HasIndexed table (witnesses_of it)
-      × HasVariants (variants_of it)
-      × HasAll table (other_bounds_of it)
-      × HasIndexed table (discriminants_of it)
-
-abbrev pub Fits : Header → Type 0
-Fits item = FitsGenerics item.table item.generics × FitsKind item.table item.kind
-
-abbrev pub HaveSameTypes : (a b : ItemKind) → Type 0
-HaveSameTypes a b =
-    (sort_of a ≡ sort_of b)
-    × (type_of a ≡ type_of b)
-    × (header_of a ≡ header_of b)
-    × (parts_of a ≡ parts_of b)
-    × (witnesses_of a ≡ witnesses_of b)
-    × (variants_of a ≡ variants_of b)
-    × (other_bounds_of a ≡ other_bounds_of b)
-    × (discriminants_of a ≡ discriminants_of b)
-
--- What an edit keeps.
-abbrev pub IsVersion : (old new : Header) → Type 0
-IsVersion old new =
-    (new.path.id ≡ old.path.id)
-    × (new.table ≡ old.table)
-    × (new.generics.parameters ≡ old.generics.parameters)
-    × HaveSameTypes old.kind new.kind

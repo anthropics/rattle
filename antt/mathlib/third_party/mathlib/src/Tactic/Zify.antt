@@ -14,19 +14,3 @@ from mathlib.Base.Codes use ℕ_coded
 use mathlib.Data.Int.Cast.Basic.Nat
 from mathlib.Data.Int.Cast.Defs use
     AddGroupWithOne, AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Basic use Nat-preorder
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_nat_cast
-from mathlib.Order.Defs.PartialOrder use le_of_lt
-from mathlib.Prelude.Base use Coded, sym, ℕ, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌≡◌
-pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use of_nat-ltᵖ
-
-pub mod Zify where
-  pub Nat-cast-sub_of_lt {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddGroupWithOne R⦄ {m n : ℕ} (h : m < n)
-      → ℕ↑ {R = R} (n - m) ≡ ℕ↑ n - ℕ↑ m
-  Nat-cast-sub_of_lt h = search (Nat.cast-sub, le_of_lt)
-
-pub mod Int where
-  pub of_nat-lt-prop_ext_lt : {n m : ℕ} → n <ᵖ m ≡ ↑ℤ n <ᵖ ↑ℤ m
-  of_nat-lt-prop_ext_lt = sym of_nat-ltᵖ

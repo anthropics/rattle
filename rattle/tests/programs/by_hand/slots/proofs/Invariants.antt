@@ -19,23 +19,3 @@ from std.Path use refl, sym, ◌≡◌
 stays_empty : {A B : Type 0} (f : Model → A) (g : Model → B) (π : Ends) (ms : List Model) (i : ℕ)
     → get_elem? (map (decode (λ _. f) π) ms) i ≡ some none
     → get_elem? (map (decode (λ _. g) π) ms) i ≡ some none
-stays_empty _ _ _ [] _ e = absurd (none-ne-some none e)
-stays_empty _ _ _ (number _ ∷ _) zero _ = refl
-stays_empty f _ _ (pair m _ ∷ _) zero e =
-    absurd (none-ne-some (f m) (sym (some-injective (some (f m)) none e)))
-stays_empty f g π (_ ∷ rest) (suc i) e = stays_empty f g π rest i e
-
-pub Stack-is_parametric : Stack-is_parametric-goal
-Stack-is_parametric _ _ π read _ =
-    (λ it. record {
-      lower = record {
-        packed = (it.lower.packed.0,
-            λ i low high e. it.lower.packed.1 i low high (stays_empty read read_code π _ i e));
-      };
-    },
-      λ it. record {
-        lower = record {
-          packed = (it.lower.packed.0,
-              λ i low high e. it.lower.packed.1 i low high (stays_empty read_code read π _ i e));
-        };
-      })

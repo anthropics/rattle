@@ -34,39 +34,3 @@ pub record IsAt (env : Environment) (regs : Regs) (memory : Contents) (instructi
     (next : ℕ) : Type 0 where
   pub bytes : List Byte
   pub decodes : Decodes env.cpu bytes instruction
-  pub ends : next ≡ toNat regs.rip + length bytes
-  pub mem : ℕ → ℕ
-  pub has_bytes : HasBytes env mem memory
-  pub is_code : IsCode env mem (toNat regs.rip) bytes
-
-abbrev pub after_fetch : Regs → (next : Bits 64) → Regs
-after_fetch regs next = record regs {
-  user.rip = next;
-  user.systemFlags.rf = false;
-  hidden.interruptShadow = InterruptShadow.none;
-}
-
--- The tree only translates addresses and fetches code, until `rest` is left or a page is out. Each
--- of our logics can skip such a part, so we follow the model through a fetch just once.
-pub data TreeLeadsTo {A : Type 0} (env : Environment) (memory : Contents) (rest : Prog A)
-    : Prog A → Type 0 where
-  arrives : {tree : Prog A} → tree ≡ rest → TreeLeadsTo env memory rest tree
-  pages : {address : Bits 64} {kind : AccessKind} {cause : PageFaultCause}
-      → permits kind (env.permissions (toNat address)) ≡ true
-      → env.MayPage
-      → TreeLeadsTo env memory rest
-          (Prog.exit (Exit.raise (Exception.pageFault address (user_access kind) cause)))
-  translates : {address : Bits 64} {access : Access} {next : Translation → Prog A}
-      → Allows env.space (Req.translate address access)
-      → ((found : Translation)
-          → env.space.Translates address access found
-          → TreeLeadsTo env memory rest (next found))
-      → TreeLeadsTo env memory rest (Prog.ask (Req.translate address access) next)
-  fetches : {places : Loc} {next : Option (List Byte) → Prog A}
-      → Allows env.space (Req.fetch places)
-      → TreeLeadsTo env memory rest (next (some (map (Table.get memory) places)))
-      → TreeLeadsTo env memory rest (Prog.ask (Req.fetch places) next)
-
-pub record LeadsTo {A : Type 0} (env : Environment) (memory : Contents) (action : Sem A)
-    (regs : Regs) (rest : Sem A) (after : Regs) : Type 0 where
-  pub out : TreeLeadsTo env memory (rest (context_of env) after) (action (context_of env) regs)

@@ -7,11 +7,3 @@ fn plain() {
     let r#other = 1;
 }
 
-fn of_contracts() {
-    let ghost = 1;
-    let r#ghost = ghost;
-}
-
-fn of_paths() {
-    let r#self = 1;
-}

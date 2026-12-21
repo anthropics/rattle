@@ -35,39 +35,3 @@ fn orders_coerce(bytes: &[u8], text: &str) {
 /// The closure's parameter keeps its argument's type.
 fn orders_coerce_a_closures_result(text: &str) {
     fn if_thin<T>(it: T) -> T {
-        assert!(size_of::<T>() == size_of::<&u8>());
-        it
-    }
-    let pass = |it| if_thin(it);
-    assert!(text < pass(&String::from("z")));
-}
-
-/// `Even` has no order, so it doesn't hide the right operand's type.
-fn orders_expect_their_type(number: u8) {
-    assert!(number < [1u8, 9].into_iter().fold(0, |sum, it| sum.wrapping_add(it)));
-}
-
-fn branch_has_another_type(number: u8) {
-    assert!(number == if number > 0 { Even } else { return });
-}
-
-fn bounds_coerce() {
-    let keys: Range<&[u8]> = b"a"..b"bc";
-    assert!(keys.end.len() == 2);
-}
-
-/// A macro writes these when it repeats nothing.
-fn empty_lists() {
-    let (..) = ();
-    assert!(Some(1).map::<>(|it| it + 1) == Some(2));
-}
-
-fn main() {
-    types_come_later();
-    orders_coerce(b"abc", "abc");
-    orders_coerce_a_closures_result("abc");
-    orders_expect_their_type(2);
-    branch_has_another_type(2);
-    bounds_coerce();
-    empty_lists();
-}

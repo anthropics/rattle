@@ -9,14 +9,3 @@
 -- alike in the neighbor's clauses, `w (suc zero) base` and `w (suc (suc n)) base = w n base`.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-
-abbrev w : ℕ → S¹ → ℕ
-w zero s = zero
-w (suc x) base = zero
-w (suc zero) (loop i) = zero
-w (suc (suc n)) (loop i) = w n (loop i)

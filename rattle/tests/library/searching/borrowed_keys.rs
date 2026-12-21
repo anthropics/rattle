@@ -7,12 +7,3 @@ fn main() {
     let names = ["ant", "bee", "cat", "dog"].map(|name| (name.to_string(), name.len()));
     for name in ["bee", "cow"] {
         println!("{:?}", names.binary_search_by_key(&name, |entry| entry.0.as_str()));
-    }
-
-    let mut last = None;
-    let found = names[..1].binary_search_by(|entry| {
-        last = Some(&entry.0);
-        entry.1.cmp(&3)
-    });
-    println!("{found:?} {last:?}");
-}

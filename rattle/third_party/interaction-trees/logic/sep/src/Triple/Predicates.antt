@@ -16,20 +16,3 @@ mod _ (program : Program) where
   solution invocation = (interp_calls program) (trigger (inr invocation))
 
 mod _ {A : Type 0} where
-  pub data HasPathTo (result : A) : Root A → Type 0 where
-    here : HasPathTo result (ret result)
-    through : (parent child : Root A)
-        → HasChild parent child
-        → HasPathTo result child
-        → HasPathTo result parent
-
-  -- A clause may say this, but the machine need not take that path.
-  abbrev pub MayReturn : Tree Op A → A → Type 0
-  MayReturn run result = HasPathTo result (root run)
-
-  abbrev pub ReturnsOnly : Tree Op A → (A → Type 0) → Type 0
-  ReturnsOnly run Allowed = (result : A) → MayReturn run result → Allowed result
-
-  -- A thread that it starts has a tree of its own, so this says nothing of that one.
-  abbrev pub PerformsOnly : Tree Op A → (Builtin → Type 0) → Type 0
-  PerformsOnly run Allowed = (o : Builtin) → MayPerform run o → IsFree o ⊎ Allowed o

@@ -16,20 +16,3 @@ error: a lifetime may not live long enough
 
 error: a lifetime may not live long enough
   --> long_chains.rt:51:50
-   |
-51 | fn bad_kept<'a, 'b>(x: Deep<'a, 'b>) -> &'b u8 { x.keep() }
-   |                                                  ^^^^^^^^
-
-error: a lifetime may not live long enough
-  --> long_chains.rt:56:5
-   |
-56 |     x.iter().rev().rev().chain(y.iter().rev().rev()).rev().rev()
-   |     ^^^^^^^^
-
-error: a lifetime may not live long enough
-  --> long_chains.rt:56:32
-   |
-56 |     x.iter().rev().rev().chain(y.iter().rev().rev()).rev().rev()
-   |                                ^^^^^^^^
-
-found 5 errors

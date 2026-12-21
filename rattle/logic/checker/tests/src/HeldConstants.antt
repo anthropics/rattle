@@ -30,35 +30,3 @@ from std.Path use refl, ◌≡◌
 abbrev byte : Ty
 byte = Ty.int u8
 
-abbrev cells : Static
-cells = record {
-  id = 20;
-  terms = [];
-  type = Ty.array byte 2;
-  writable = false;
-  initial = aggregate_constant (Ty.array byte 2) 0 (
-      next_constant (scalar_constant byte 4) (next_constant (scalar_constant byte 5) no_constants));
-}
-
-abbrev pointer : Static
-pointer = record cells { id = 21; type = Ty.non_null; initial = static_constant 20 0 }
-
-abbrev held : Declarations → Holding
-held _ = record {
-  type = Ref [] (Array (Scalar byte) 2);
-  Is = λ m _. m ≡ listed [ number 4, number 5 ];
-}
-
-abbrev uses : List Use
-uses = [ has_arrays, has_ref_slices, has_mut_slices, static_use (read_only_item cells),
-    read_only_use cells, static_use (constant_item pointer held), read_only_use pointer ]
-
-holds : ⦃R : Resources⦄ ⦃S : Setting⦄ (G : Basics) (callees : ℕ)
-    → UsesHold G callees uses
-    → CanStart (constant_item pointer held)
-holds G callees hold =
-    holds_it ⦃B = G.runtime.builtins⦄ (only_uses G callees uses hold) pointer held
-      (reference_reading ⦃B = G.runtime.builtins⦄ cells refl refl (
-        array_reading ⦃B = G.runtime.builtins⦄ 10 2 (refl, (refl, refl)) refl
-          (scalar_reading ⦃B = G.runtime.builtins⦄ refl)))
-      refl refl λ _. refl

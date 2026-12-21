@@ -13,18 +13,3 @@ from Rattle.stack.types use step-Step as Step
 
 abbrev pub walk-rewriting-leaves :
     ⦃hidden-0 : body-BodyBuf-read-Hidden⦄ ⦃hidden-1 : buffers-ArmBuf-read-Hidden⦄ (generics : _)
-    → goal.walk-rewriting-leaves-given {0} generics
-walk-rewriting-leaves generics = record {
-  loop-body = λ now.
-      Goes
-        (steps (record {
-          rewriting = generics.R-Rewriter.rewriting;
-          table = generics.R-Rewriter.table;
-          scoping = generics.R-Rewriter.scoping;
-          exits = generics.R-Rewriter.exits;
-          reading = generics.R-Rewriter.reading;
-          typing = generics.R-Rewriter.typing;
-        }))
-        (now.args.rewriter.old, now.args.out.old) (Task.Body now.args.body now.args.nesting)
-        (now.rewriter.old, now.out.old) (Step.Tail (Task.Body now.body now.args.nesting));
-}

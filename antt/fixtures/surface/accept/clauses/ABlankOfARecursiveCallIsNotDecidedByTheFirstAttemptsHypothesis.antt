@@ -11,15 +11,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 data R (a c : ℕ) (e : Id ℕ a c) : Type 0 where
-  rr : ℕ → R a c e
-
-idn : ℕ → ℕ
-idn x = x
-
-data W : ℕ → Type 0 where
-  leaf : W (suc zero)
-  node : {n : ℕ} → W (suc n) → W (suc (suc n))
-
-abbrev g : (h : (x : ℕ) → Id ℕ x (idn x)) → (a c : ℕ) → {e : Id ℕ a c} → W (suc a) → R a c e
-g h a c {e = refl} leaf = rr c
-g h a c {e = refl} (node {n = k} w) = let r : R k (idn k) (h k) = g h _ (idn k) w in rr zero

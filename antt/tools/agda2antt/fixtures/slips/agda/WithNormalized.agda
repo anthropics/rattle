@@ -25,30 +25,3 @@ even? (suc (suc n)) = even? n
 
 data Ev : ℕ → Set where
   ez  : Ev zero
-  ess : {n : ℕ} → Ev n → Ev (suc (suc n))
-
--- the name: 'Same k' is 'k ≡ k'
-Same : ℕ → Set
-Same n = n ≡ n
-
-module _ (k : ℕ) (s : Same k) where
-  -- the two branches differ, and each calls 'pick' back on the field of the clause's pattern
-  pick : {n : ℕ} → Ev n → ℕ → ℕ
-  pick ez      a = plus k (dbl a)
-  pick (ess e) a with even? a
-  ... | true  = pick e (suc a)
-  ... | false = suc (pick e (suc (suc a)))
-
-one two three four : ℕ
-one   = suc zero
-two   = suc one
-three = suc two
-four  = suc three
-
--- k = 1, a = 0 (even): pick (ess ez) 1; 1 is odd: suc (pick ez 3) = suc (1 + 6) = 8
--- k = 1, a = 1 (odd): suc (pick (ess ez) 3); 3 is odd: suc (suc (pick ez 5)) = 2 + (1 + 10) = 13
-pick-it : pick one refl (ess (ess ez)) zero ≡ dbl four
-pick-it = refl
-
-pick-it′ : pick one refl (ess (ess ez)) one ≡ suc (dbl (plus four two))
-pick-it′ = refl

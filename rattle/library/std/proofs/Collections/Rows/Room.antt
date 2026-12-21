@@ -29,33 +29,3 @@ collections-btree_map-room-transfer-returns-clause-keeps _ it =
       (grind,
       λ i early.
         grind ((spliced args.target.old args.to target.0.new target.1.new i omega).0 early)))
-
--- ---- Moving the entries that precede an index
-
-pub collections-btree_map-room-open_front-returns-clause-keys :
-    needs.collections-btree_map-room-open_front-returns-clause-keys-goal
-collections-btree_map-room-open_front-returns-clause-keys _ it =
-    let moved = it.move_start.ensures.keys in
-    (λ i. grind (it.lower.ensures.keys i, moved (i + 1)),
-      λ i. grind (it.lower.ensures.rest.0 i, moved i))
-
-pub collections-btree_map-room-close-returns-clause-keys :
-    needs.collections-btree_map-room-close-returns-clause-keys-goal
-collections-btree_map-room-close-returns-clause-keys _ it =
-    let moved = it.move_start.ensures.keys in
-    (λ i. grind (it.raise.ensures.keys (i + 1), moved i),
-      λ i. grind (it.raise.ensures.rest.0 (i + 1), moved i))
-
-pub collections-btree_map-room-open_front-returns-clause-values :
-    needs.collections-btree_map-room-open_front-returns-clause-values-goal
-collections-btree_map-room-open_front-returns-clause-values _ it =
-    let moved = it.move_start.ensures.values in
-    (λ i. grind (it.lower.ensures.values i, moved (i + 1)),
-      λ i. grind (it.lower.ensures.rest.1 i, moved i))
-
-pub collections-btree_map-room-close-returns-clause-values :
-    needs.collections-btree_map-room-close-returns-clause-values-goal
-collections-btree_map-room-close-returns-clause-values _ it =
-    let moved = it.move_start.ensures.values in
-    (λ i. grind (it.raise.ensures.values (i + 1), moved i),
-      λ i. grind (it.raise.ensures.rest.1 (i + 1), moved i))

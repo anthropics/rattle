@@ -13,18 +13,3 @@ fn main() {
     let reader = lock.read().unwrap();
     let sum = thread::scope(|scope| scope.spawn(|| reader.iter().sum::<u32>()).join().unwrap());
     drop(reader);
-    let mut writer = lock.write().unwrap();
-    writer.push(sum);
-    let len = thread::scope(|scope| scope.spawn(|| writer.len()).join().unwrap());
-    println!("{sum} {len}");
-
-    thread::scope(|scope| {
-        for _ in 0..8 {
-            scope.spawn(|| assert_eq!(TABLE[2], 7));
-        }
-    });
-    println!("{} {:?}", MADE.load(Relaxed), *TABLE);
-
-    let unused = String::from("dropped with its closure");
-    drop(LazyLock::new(move || unused.len()));
-}

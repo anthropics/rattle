@@ -16,21 +16,3 @@ pub from mathlib.Data.FinEnum.FinEnum use
     up-equiv_symm
 unfoldable pub from mathlib.Data.FinEnum.FinEnum use to_list
 pub from mathlib.Data.FinEnum.Option.FinEnum use
-    fin_enum_option_last, insert_none, rec_empty_option_of_card-eq-zero,
-    rec_empty_option_of_card-pos, rec_on_empty_option
-unfoldable pub from mathlib.Data.FinEnum.Option.FinEnum use rec_empty_option
-pub mod Finset where
-  pub from mathlib.Data.FinEnum.FinEnum.Finset use fin_enum, mem-enum
-  unfoldable pub from mathlib.Data.FinEnum.FinEnum.Finset use enum
-pub mod PSigma where
-  pub from mathlib.Data.FinEnum.FinEnum.PSigma use
-      fin_enum, fin_enum_prop_left, fin_enum_prop_prop, fin_enum_prop_right
-
--- ── rulesets
-pub ruleset simps = (mathlib.Data.FinEnum.FinEnum.Finset.mem-enum,
-    mathlib.Data.FinEnum.FinEnum.Nodup-to_list, mathlib.Data.FinEnum.FinEnum.card-Fin,
-    mathlib.Data.FinEnum.FinEnum.card-ULift, mathlib.Data.FinEnum.FinEnum.card-empty,
-    mathlib.Data.FinEnum.FinEnum.card-pempty, mathlib.Data.FinEnum.FinEnum.card-punit,
-    mathlib.Data.FinEnum.FinEnum.down-equiv_symm, mathlib.Data.FinEnum.FinEnum.equiv-down,
-    mathlib.Data.FinEnum.FinEnum.equiv-up, mathlib.Data.FinEnum.FinEnum.mem-to_list,
-    mathlib.Data.FinEnum.FinEnum.mem-to_listᵖ, mathlib.Data.FinEnum.FinEnum.up-equiv_symm)

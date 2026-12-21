@@ -29,33 +29,3 @@ passes-control-impl-Control-b-repeat-returns known =
     (record {
       inside = search rules;
       ways =
-          in_new_loop known.args.around known.args.inner known.requires.ways
-            known.add_top-top.ensures.adds known.add_top-top.ensures.route
-            known.add_scope-scope.ensures.adds known.add_scope-scope.ensures.stored
-            opens.opens.grows opens.opens.leads;
-    },
-      λ inside _ it. ((_, it.emits.stays ∙ opens.opens.leads),
-        λ new _ (closed, never).
-          rw (never, closed.control)
-            (record {
-              emits =
-                  closes_loop known.args.around (body_of known.args.inner.body)
-                    known.add_top-top.result known.add_scope-scope.result inside.0 inside.1 new.1
-                    known.open-outer.result closed.others closed.has_exit
-                    (adds_both added known.add_scope-scope.ensures.adds.adds)
-                    (opens.opens, ap body_of opens.outer) it.emits closed.pops closed.points
-                    closed.closes;
-              scoped = λ count before given.
-                  let with_top = (known.add_top-top.ensures.scoped count before.points tt).0 in
-                  let with_scope = (known.add_scope-scope.ensures.scoped count with_top tt).0 in
-                  let opened =
-                    opens.scoped count (record { points = with_scope; out = before.out }) tt in
-                  let within = (it.scoped count opened.0 given.1).0 in
-                  (record {
-                    points = within.points;
-                    out =
-                        after_statement count (loop (text inside.1)) _ closed.closes
-                          (loop_below count _ within.out) (rw opens.outer before.out);
-                  },
-                    tt);
-            })))

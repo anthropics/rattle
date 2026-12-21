@@ -13,18 +13,3 @@
 "line\u{a}end" = Type "\u{5c}"
 
 -- a binder, a label and a projection
-id : (A : Type 0) → A → A
-id = λ A "\u{0}". "\u{0}"
-
-R : Type 1
-R = {"\u{200b}" : Type 0; z : "\u{200b}"}
-
-w : (r : R) → r."\u{200b}"
-w = λ r. r.z
-
--- no binder that cannot be named answers to the empty name
-two : Type 1
-two = (x y : "") → ""
-
-refl : (A : Type 0) ("" : A) → Path A "" ""
-refl = λ A "". ⟨i⟩ ""

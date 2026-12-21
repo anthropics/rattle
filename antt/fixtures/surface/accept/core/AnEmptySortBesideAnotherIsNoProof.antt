@@ -14,18 +14,3 @@ record Magma (A : Type 0) : Type 0 where
 
 left : Void → Void → Void
 left x _ = x
-
-left-comm : (x y : Void) → Path Void (left x y) (left y x)
-left-comm = elim [ ]
-
-instance abbrev voids : Magma Void
-voids = record { mul = left; comm = left-comm }
-
-comm : {A : Type 0} ⦃m : Magma A⦄ (x y : A) → Path A (m.mul x y) (m.mul y x)
-comm ⦃m⦄ = m.comm
-
-by-rw : (P : Void → Type 0) (x y : Void) → Path (Type 0) (P (left x y)) (P (left y x))
-by-rw P x y = rw comm
-
-by-simp : (P : Void → Type 0) (x y : Void) → Path (Type 0) (P (left x y)) (P (left y x))
-by-simp P x y = simp comm

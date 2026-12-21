@@ -12,16 +12,3 @@ from cubical.Cubical.Foundations.Structure use Typ
 -- @generated HSpace
 pub record HSpace {ℓ} (A : Pointed) : Type ℓ where
   pub μ : Typ (λ x. x) A → Typ (λ x'. x') A → Typ (λ x''. x'') A
-  pub μₗ : (x : Typ (λ x. x) A) → ◌≡◌ {A = A.0} (μ (pt A) x) x
-  pub μᵣ : (x : Typ (λ x. x) A) → ◌≡◌ {A = A.0} (μ x (pt A)) x
-  pub μₗᵣ : ◌≡◌ {A = ◌≡◌ {A = A.0} (μ (pt A) (pt A)) (pt A)} (μₗ (pt A)) (μᵣ (pt {ℓ} A))
-
--- @generated AssocHSpace
-pub record AssocHSpace {ℓ} {A : Pointed} (e : HSpace A) : Type ℓ where
-  pub μ_assoc : (x : Typ (λ x. x) A) (y z : Typ (λ x'. x') A)
-      → ◌≡◌ {A = A.0} (e.μ (e.μ x y) z) (e.μ x (e.μ y z))
-  pub μ_assoc_filler : (y z : Typ (λ x. x) A)
-      → PathP
-          (λ i. ◌≡◌ {A = A.0} (e.μ (e.μₗ y i) z) (e.μₗ (e.μ y z) i))
-          (μ_assoc (pt A) y z)
-          (refl {ℓ} {A = A.0} {x = e.μ (e.μₗ y 1) z})

@@ -15,20 +15,3 @@ pub trait Overflow {
 }
 
 macro_rules! overflow {
-    ($Gives:path: $($T:ident)*, |$value:ident| $kind:expr) => {$(
-        impl Overflow for $T {
-            ghost overflow_gives = { $Gives };
-
-            #[inline]
-            fn overflow($value: $T) -> TryFromIntError {
-                TryFromIntError($kind)
-            }
-        }
-    )*};
-}
-
-overflow!(specs::Numbers::Overflow::OfUnsigned: u8 u16 u32 u64 u128 usize, |value| IntErrorKind::PosOverflow);
-overflow!(
-    specs::Numbers::Overflow::OfSigned: i8 i16 i32 i64 i128 isize,
-    |value| if value < 0 { IntErrorKind::NegOverflow } else { IntErrorKind::PosOverflow }
-);

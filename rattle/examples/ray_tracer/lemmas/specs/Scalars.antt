@@ -33,37 +33,3 @@ abbrev pub step :
 step c same it = rule λ (met : it.Needs). Near-step c same (it.near met)
 
 abbrev pub natural : {f : Format} (n : ℕ) → Estimate (of_int f (pos n)) (whole n)
-natural {f} n = rule (Near-int f (pos n) (whole n + 𝟙))
-
--- This has to be told its operands' formulas, and how good the result is to be.
-abbrev pub quotient : (x y size error : ℝ) {f : Format} {a b c : Float} {z : ℝ}
-    → IsQuotient f a b c
-    → Estimate a x
-    → Estimate b y
-    → Estimate c z
-quotient x y size error {f} {c} {z} is h k = step c is (div f (cast f h) (cast f k) size error z)
-
-pub data IsLiteral : Float → Type 0 where
-  written : (m k : ℕ) → IsLiteral (fin false m (pos k))
-
-abbrev pub as_written : (f : Format) {b : Float} → IsLiteral b → (y : ℝ) × Estimate b y
-as_written f (written m k) = (whole (m Nat.* 2 Nat.^ k), literal f _)
-
--- An operator's contract casts each operand to its own format.
-mod _ {f : Format} {a b c : Float} {x y : ℝ} where
-  abbrev pub plus : IsSum f a b c → Estimate a x → Estimate b y → Estimate c (x + y)
-  plus is h k = step c is (add f (cast f h) (cast f k))
-
-  abbrev pub minus : IsDifference f a b c → Estimate a x → Estimate b y → Estimate c (x - y)
-  minus is h k = step c is (sub f (cast f h) (cast f k))
-
-  abbrev pub times : IsProduct f a b c → Estimate a x → Estimate b y → Estimate c (x * y)
-  times is h k = step c is (mul f (cast f h) (cast f k))
-
-  -- Where the code divides by a literal, the spec multiplies by its inverse.
-  abbrev pub over : IsQuotient f a b c → IsLiteral b → Estimate a x → Estimate c (x * y)
-  over is divisor h =
-      quotient x _ (h.size * y) ((h.error + whole 3 * ulp f * h.size) * y * whole 2) {f = f} {a = a}
-        {b = b} is h (as_written f divisor).1
-
-pub ruleset scalars = (given, natural, plus, minus, times, over, written)

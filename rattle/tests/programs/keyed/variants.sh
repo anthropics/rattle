@@ -23,28 +23,3 @@ check_keyed() {
 
     edit $pairs 'let seed = builder.build().key();' 'let seed = 5;'
     fails keyed/app 'guessing the member of a bound with an associated type' Seeded-B-new
-
-    edit $bank 'bank.right += 1;' ''
-    fails keyed/bank 'losing a coin under the lock' pay
-
-    edit keyed/bank/proofs/Invariants.antt 'args.total' '0'
-    fails keyed/bank "picking the impl's own total" run-requires
-
-    edit $bank 'fn main()' 'fn leak(total: u8) -> Bank<Brand> { open::<Brand>(total) } fn main()'
-    fails keyed/bank 'a value that leaves its pick' 'is keyed by'
-
-    local channel=keyed/in_order/src/channel.rt
-
-    edit $channel 'state.queue.push_back(message);' ''
-    fails keyed/in_order 'dropping a message' Sender-T-K-send invariant_of-state
-
-    edit $channel push_back push_front
-    fails keyed/in_order 'reordering messages' Sender-T-K-send invariant_of-state
-
-    local swap='if state.queue.len() == 0 { std::mem::swap(&mut state.sent, &mut state.received); }'
-    edit keyed/channel/src/lib.rt '|state| state.queue.len()' "|state| { $swap state.queue.len() }"
-    fails keyed/channel "changing a mutex's key" wait_while_holding keeps_key
-
-    edit keyed/counting/src/main.rt 'sender.send(1);' 'sender.send(2);'
-    fails keyed/counting 'sending out of order' send-2-requires
-}

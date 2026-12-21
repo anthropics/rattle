@@ -24,28 +24,3 @@ table-impl-Table-fill = record {
       × (now.count ≤ now.k × now.count ≤ 288)
       × get_or now.code.now.first now.bits 0 ≤ now.k;
   symbols-measure = λ now. get_or now.code.first (now.bits + 1) 0 - now.k;
-}
-
-abbrev pub table-fill_root : given.table-fill_root-given
-table-fill_root = record {
-  levels = λ now.
-      Sound (lengths_of now.code.now) now.numbers.first now.numbers.extras.now now.k now.bits
-        now.root.old
-      × now.bits ≤ 11
-      × get_or now.code.now.first (now.bits + 1) 0 ≤ now.k;
-  levels-measure = λ now. 11 - now.bits;
-  symbols = λ now.
-      Sound (lengths_of now.code.now) now.numbers.first now.numbers.extras.now now.k now.bits
-        now.root.old
-      × get_or now.code.now.first now.bits 0 ≤ now.k;
-  symbols-measure = λ now. get_or now.code.first (now.bits + 1) 0 - now.k;
-}
-
-abbrev pub table-fill_slots : given.table-fill_slots-given
-table-fill_slots = record {
-  slots = λ now.
-      Owns now.entry now.args.base now.stride (min now.base 16) now.args.slots.old now.slots.old
-      × (now.base % now.stride ≡ now.args.base)
-      × (now.base + now.stride * now.count ≡ now.args.base + 16);
-  slots-measure = λ now. now.count;
-}

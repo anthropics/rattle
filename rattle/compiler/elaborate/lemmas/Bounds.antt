@@ -33,38 +33,3 @@ bound-take (suc k) (x ∷ xs) need = omega (bound-take k xs need)
 pub bound-get_or : {A : Type 0} (xs : List A) (k : ℕ) (other : A) (need : A → ℕ)
     → k < length xs
     → need (get_or xs k other) ≤ bound xs need
-unfolding bound
-bound-get_or [] k other need h = absurd omega
-bound-get_or (x ∷ xs) zero other need h = omega
-bound-get_or (x ∷ xs) (suc k) other need h = omega (bound-get_or xs k other need omega)
-
-pub bound-set : {A : Type 0} (xs : List A) (k : ℕ) (x : A) (need : A → ℕ)
-    → bound (set xs k x) need ≤ max (need x) (bound xs need)
-unfolding bound
-bound-set [] k x need = omega
-bound-set (y ∷ xs) zero x need = omega
-bound-set (y ∷ xs) (suc k) x need = omega (bound-set xs k x need)
-
-pub bound-drop :
-    {A : Type 0} (k : ℕ) (xs : List A) (need : A → ℕ) → bound (drop k xs) need ≤ bound xs need
-unfolding bound
-bound-drop zero xs need = omega
-bound-drop (suc k) [] need = omega
-bound-drop (suc k) (x ∷ xs) need = omega (bound-drop k xs need)
-
-pub bound-replicate :
-    {A : Type 0} (k : ℕ) (x : A) (need : A → ℕ) → bound (replicate k x) need ≤ need x
-unfolding bound replicate
-bound-replicate zero x need = omega
-bound-replicate (suc k) x need = omega (bound-replicate k x need)
-
-pub bound-element : {A : Type 0} (xs : List A) (k : ℕ) (x : A) (need : A → ℕ)
-    → get_elem? xs k ≡ some x
-    → need x ≤ bound xs need
-unfolding bound
-bound-element [] k x need is = absurd (cc only is)
-bound-element (y ∷ xs) zero x need is = let same : y ≡ x = cc only is in rw (← same) omega
-bound-element (y ∷ xs) (suc k) x need is = omega (bound-element xs k x need is)
-
-pub ruleset bounds = (bound-element, bound-nil, bound-cons, bound-append, bound-take, bound-drop,
-    bound-get_or, bound-set, bound-replicate)

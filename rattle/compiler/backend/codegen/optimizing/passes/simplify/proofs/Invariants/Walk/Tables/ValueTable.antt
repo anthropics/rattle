@@ -27,31 +27,3 @@ walk-tables-value_table-impl-Table-clear = record {
       loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
         λ i-at.
           (0 < now.self.old.nbuckets)
-          × (now.self.old.nbuckets ≤ ENTRIES)
-          × (i-at ≤ now.self.old.nbuckets)
-          × Sized now.self.old
-          × ((x : ℕ) → x < i-at → get_or now.self.old.buckets x 0 ≡ 0)
-          × (now.i-end ≡ now.self.old.nbuckets);
-}
-
-abbrev pub walk-tables-value_table-impl-Table-find_from :
-    goal.walk-tables-value_table-impl-Table-find_from-given {0}
-walk-tables-value_table-impl-Table-find_from = record {
-  loop-link = λ now. Below now.link now.self.now.nentries;
-  loop-link-measure = λ now. now.link % HALF_LINK;
-}
-
-abbrev pub walk-tables-value_table-impl-Table-first_valid :
-    goal.walk-tables-value_table-impl-Table-first_valid-given {0}
-walk-tables-value_table-impl-Table-first_valid = record {
-  loop-link = λ now. Below now.link now.self.now.nentries;
-  loop-link-measure = λ now. now.link % HALF_LINK;
-}
-
-abbrev pub walk-tables-value_table-impl-Table-holds :
-    goal.walk-tables-value_table-impl-Table-holds-given {0}
-walk-tables-value_table-impl-Table-holds = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. Unit;
-}

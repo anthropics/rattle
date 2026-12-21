@@ -17,22 +17,3 @@ source-impl-Reader-a-is_in_dyn_or_fn = record {
   loop-lifetime = λ now.
       loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
 }
-
-abbrev pub source-impl-Reader-a-is_listed : goal.source-impl-Reader-a-is_listed-given {0}
-source-impl-Reader-a-is_listed = record {
-  loop-arm = λ now. loops.Counted now.arm-iterator-initial now.arm-iterator λ arm-index. Unit;
-}
-
-abbrev pub source-impl-Reader-a-may_borrow_uniquely :
-    goal.source-impl-Reader-a-may_borrow_uniquely-given {0}
-source-impl-Reader-a-may_borrow_uniquely = record {
-  loop-walk = λ now. All (HasType (body_in now.self.now)) now.walk;
-}
-
-abbrev pub source-impl-Reader-a-only_unlisted : goal.source-impl-Reader-a-only_unlisted-given {0}
-source-impl-Reader-a-only_unlisted = record {
-  loop-variant = λ now.
-      loops.Ranged now.variant-initial
-        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
-        λ variant-at. Unit;
-}

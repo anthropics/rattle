@@ -14,18 +14,3 @@ case acons: [A : Type 0 , P : A → Type 0 , x₁ : A , xs₄ : List A , p₁ : 
 WALK clause 0: Λ has 10 binders: A₁ P₁ †xs₇ †ys₈ †a₁₃ †a₁₄ ys₉ †a₁₅ †a₁₆ a₁₇
 WALK clause 1: Λ has 16 binders: A₂ P₂ †xs₈ †ys₁₀ †a₁₈ †a₁₉ x₂ xs₉ †f3₁ †f4₁ ys₁₁ †a₂₀ †a₂₁ f3₂ f4₂ a₂₂
 
-=== all-head
-3.8 root: [A : Type 0 , P : A → Type 0 , x : A , xs : List A , a₂₃ : All A P (lcons x xs) ⊢ P x]
-split a₂₃ : All A P (lcons x xs) ; Δ₂ = ()
-case anil: [A : Type 0 , P : A → Type 0 , x : A , xs : List A , q₅ : lnil ≗ lcons x xs ⊢ P x]
-  in hand q₅ : lnil ≗ lcons x xs at List A place [0]
-  Refute (conflict) lnil ≠ lcons; Ξ = ()
-case acons: [A : Type 0 , P : A → Type 0 , x : A , xs : List A , x₃ : A , xs₁₀ : List A , p₂ : P x₃ , r₂ : All A P xs₁₀ , q₆ : lcons x₃ xs₁₀ ≗ lcons x xs ⊢ P x]
-  in hand q₆ : lcons x₃ xs₁₀ ≗ lcons x xs at List A place [0]
-  Heads lcons; parts (q₇ , q₈); Ξ = ()
-  in hand q₇ : x₃ ≗ x at A place [0,"lcons.0"]
-  Field case 2: x₃ ≔ x by J'; Ξ = (xs₁₀ , p₂ , r₂ , q₈) → [A : Type 0 , P : A → Type 0 , x : A , xs : List A , xs₁₂ : List A , p₄ : P x , r₄ : All A P xs₁₂ , q₁₂ : xs₁₂ ≗ xs ⊢ P x]
-  in hand q₁₂ : xs₁₂ ≗ xs at List A place [0,"lcons.1"]
-  Field case 2: xs₁₂ ≔ xs by J'; Ξ = (p₄ , r₄) → [A : Type 0 , P : A → Type 0 , x : A , xs : List A , p₆ : P x , r₆ : All A P xs ⊢ P x]
-  leaf of clause 0: [A : Type 0 , P : A → Type 0 , x : A , xs : List A , p₆ : P x , r₆ : All A P xs ⊢ P x]
-WALK clause 0: Λ has 14 binders: A₃ P₃ x₅ xs₁₄ †a₂₅ †x₆ †xs₁₅ †f3₃ †f4₃ †xs₁₆ †f3₄ †f4₄ f3₅ f4₅

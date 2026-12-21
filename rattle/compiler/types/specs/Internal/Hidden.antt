@@ -23,27 +23,3 @@ from std.Path use ◌≡◌
 -- Those of the trait that it implements, if any.
 abbrev pub trait_parts : Items → (outer : Header) → List Part
 trait_parts items outer =
-    map_or (λ (trait : Header). parts_of trait.kind)
-      (and_then (item_at items) (and_then (trait_in outer.table) (header_of outer.kind))) []
-
-abbrev pub hidden_for : Items → (outer : Header) → Part → Option ℕ
-hidden_for items outer part =
-    map (λ (hidden : Header). hidden.path.id)
-      (and_then (λ family. item_at items (child_id outer.path.id (name_of family)))
-        (and_then (item_at items) (family_in part)))
-
-pub record IsFamilyOf (world : World) (outer : Header) (index : ℕ) (family : Header) : Type 0 where
-  pub listed : get_elem? (parts_of outer.kind) index ≡ Some (Part.Family family.path.id)
-  pub extends : Extends world outer family
-  pub witness : parameter_count outer < parameter_count family
-  pub within : asked_at family (family.generics.inherited - 1) ≡ Some outer.path.id
-  pub once : (other : ℕ)
-      → get_elem? (parts_of outer.kind) other ≡ Some (Part.Family family.path.id)
-      → other ≡ index
-
-abbrev pub AreImplsOfReturned : Items → (ty : ℕ) (impls : List ℕ) → Type 0
-AreImplsOfReturned items ty impls =
-    (index other : ℕ)
-    → index < length impls
-    → (get_or impls index other ≡ child_id ty (returned_impl_name index))
-      × IsSome (child_at (item_at items) ty (returned_impl_name index))

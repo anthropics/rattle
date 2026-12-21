@@ -25,30 +25,3 @@ cylEdge A a i = λ _. inr a
 abbrev cylFace : (A : Type 0) (a : A) (j : 𝕀) → Path {0} (Cyl A) (csq a 1 j) (seg a j)
 cylFace A a j = λ _. seg a j
 
-data K : Type 0 where
-  kpt : K
-  sq : (i j : 𝕀) → K [ i = 0 ↦ kpt | i = 1 ↦ kpt | j = 0 ↦ kpt ]
-
--- the free side, and a corner of it by computation through the i = 0 face
-abbrev openSide : Path {0} K kpt kpt
-openSide = λ i. sq i 1
-
-abbrev openCorner : Path {0} K (sq 0 1) kpt
-openCorner = λ _. kpt
-
-data L : Type 0 where
-  lpt : L
-  ln : (i : 𝕀) → L [ ]
-
-abbrev lnCube : (i : 𝕀) → L [ ]
-lnCube = λ i. ln i
-
-abbrev lnLine : (i : 𝕀) → L
-lnLine = λ i. ln i
-
--- from the cube to the line and back is a λ each way, never a silent coercion
-abbrev cubeToLine : ((i : 𝕀) → L [ ]) → (i : 𝕀) → L
-cubeToLine c = λ i. c i
-
-abbrev lineToCube : ((i : 𝕀) → L) → (i : 𝕀) → L [ ]
-lineToCube f = λ i. f i

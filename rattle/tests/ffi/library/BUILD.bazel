@@ -23,28 +23,3 @@ rattle_exports(
 
 cc_binary(
     name = "c_image",
-    srcs = ["main.c"],
-    tags = ["manual"],
-    deps = [":exports"],
-)
-
-joined_test(
-    name = "c_main",
-    crate = ":library",
-    image = ":c_image",
-)
-
-joined_test(
-    name = "baseline",
-    baseline = True,
-    crate = ":library",
-    image = ":c_image",
-)
-
-joined_test(
-    name = "o3",
-    crate = ":library",
-    image = ":c_image",
-    o3 = True,
-    whole_program = True,
-)

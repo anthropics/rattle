@@ -24,29 +24,3 @@ parts-c n = Second.c
 
 -- @generated parts-b
 abbrev pub parts-b : (n : ℕ) → ℕ
-parts-b n = suc n
-
--- @generated parts-a
-abbrev pub parts-a : (n : ℕ) → ℕ
-parts-a n = n
-
--- @generated parts
-abbrev pub parts : (x : ℕ) → ℕ
-parts n = plus (parts-a n) (plus (parts-b n) (parts-c n))
-
--- @generated parts-is
-abbrev pub parts-is : Base⋅.◌≡◌ {A = ℕ} (parts one) (plus three (plus two two))
-parts-is = refl
-
--- @generated Mark-a
-abbrev pub Mark-a : Tag
-Mark-a = Mark
-
--- @generated Mark-b
-abbrev pub Mark-b : Tag
-Mark-b = Mark-a
-
--- @generated Mark-c
-abbrev pub Mark-c : Tag
-Mark-c = Mark-b
-

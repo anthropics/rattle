@@ -16,20 +16,3 @@ data ℕ : Type 0 where
 data Tree (A : Type 0) : Type 0 | Forest : ℕ → Type 0 where
   node  : A → (n : ℕ) → Forest A n → Tree A
   fnil  : Forest A zero
-  fcons : (n : ℕ) → Tree A → Forest A n → Forest A (suc n)
-
-add : ℕ → ℕ → ℕ
-add = λ m n. elim ℕ {0} (λ _. ℕ) n (λ _ k. suc k) m
-
--- the number of nodes, by the one mutual eliminator (two motives, three methods)
-size : (A : Type 0) → Tree A → ℕ
-size = λ A t. elim Tree {0} A (λ _. ℕ) (λ _ _. ℕ)
-  (λ a n f sf. suc sf)
-  zero
-  (λ n t st f sf. add st sf)
-  t
-
-three : ℕ
-three = size ℕ (node zero (suc (suc zero))
-  (fcons (suc zero) (node zero zero fnil)
-  (fcons zero (node zero zero fnil) fnil)))

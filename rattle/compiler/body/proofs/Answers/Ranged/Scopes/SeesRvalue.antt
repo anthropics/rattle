@@ -25,29 +25,3 @@ ranged-scopes-sees_rvalue-returns known = elim known.after-match-value.branch [
     | inr (inr (inl way_2)) ↦ grind_qf
     | inr (inr (inr (inl way_2))) ↦ grind_qf
     | inr (inr (inr (inr (inl way_2)))) ↦ grind_qf
-    | inr (inr (inr (inr (inr way_2)))) ↦ grind_qf
-  ]
-  | inr (inr (inl way)) ↦ elim way.after-if-sees_operand-in-Binary.branch [
-    | inl way_2 ↦ λ world.
-        rw (way.value-is, way_2.value-is, way.in-Binary.is)
-          (front_passes (IsMarked known.args.marks.now) _ _
-            (rw way_2.if-sees_operand.is at (way.sees_operand-in-Binary.ensures.value world))
-            (rw way_2.if-sees_operand-then-sees_operand.is at
-              (way_2.sees_operand-then-sees_operand.ensures.value world)))
-    | inr way_2 ↦ elim way_2.not-then-sees_operand.branch [
-      | inl way_3 ↦ grind_qf
-      | inr way_3 ↦ λ world.
-          rw (way.value-is, way_2.value-is, way.in-Binary.is)
-            (front_passes (IsMarked known.args.marks.now) _ _
-              (rw way_3.if-sees_operand.is at (way.sees_operand-in-Binary.ensures.value world))
-              (rw way_3.if-sees_operand-then-sees_operand.is at
-                (way_3.sees_operand-then-sees_operand.ensures.value world)))
-    ]
-  ]
-  | inr (inr (inr (inl way))) ↦ grind_qf
-  | inr (inr (inr (inr way))) ↦ elim way.match-value.branch [
-    | inl way_2 ↦ grind_qf
-    | inr (inl way_2) ↦ grind_qf
-    | inr (inr way_2) ↦ grind_qf
-  ]
-]

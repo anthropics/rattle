@@ -6,10 +6,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data L {ℓ} (A : Type ℓ) : Type ℓ where
-  nil : L A
-  cons : A → L A → L A
-
-abbrev len {ℓ} : {A : Type ℓ} → L A → ℕ
-len nil = zero
-len (cons x xs) = suc (len {0} xs)

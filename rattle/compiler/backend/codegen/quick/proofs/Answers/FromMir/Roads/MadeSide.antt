@@ -19,24 +19,3 @@ from_mir-roads-made_side-of_shape-requires known =
 pub from_mir-roads-made_side-returns-clause-meaning :
     goal.from_mir-roads-made_side-returns-clause-meaning-goal
 from_mir-roads-made_side-returns-clause-meaning known =
-    let r = known.args.r.old in
-    bridge.but known.args.r.new (
-      simp known.end-r
-        (local_is_made r known.borrow-of_shape.new _ known.of_shape.result
-            (rw
-              ((simp known.end-r at
-                (bridge.beside known.args.r.new known.shape-shape.ensures.value)).0)
-              at
-              ((simp known.end-r at
-                (bridge.beside known.args.r.new known.of_shape.ensures.meaning)).0))
-            known.args.local known.home.result
-            (got r.homes _
-              ((simp known.end-r at (bridge.beside known.args.r.new known.home.ensures.meaning)).0))
-            refl,
-          refl))
-
-pub from_mir-roads-made_side-returns-clause-exists :
-    goal.from_mir-roads-made_side-returns-clause-exists-goal
-from_mir-roads-made_side-returns-clause-exists known = rw known.end-r (
-    grind_qf only (known.requires.given, known.requires.exist, known.home.ensures.exists,
-      known.shape-shape.ensures.value, known.of_shape.ensures.exists))

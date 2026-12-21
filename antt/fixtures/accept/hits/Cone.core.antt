@@ -13,18 +13,3 @@ id = λ A a. a
 
 data Cone {ℓ} (A : Type ℓ) : Type ℓ where
   inj : A → Cone A
-  pt  : Cone A
-  seg : (a : A) → (i : 𝕀) → Cone A [i = 0 ↦ inj (id {ℓ} A a) | i = 1 ↦ pt]
-
-contract {ℓ} : (A : Type ℓ) (a : A) → Path (Cone {ℓ} A) (inj a) pt
-contract = λ A a. ⟨i⟩ seg {ℓ} A a i
-
-data Unit : Type 0 where
-  tt : Unit
-
--- into Unit-or-so: the recursor at level 1, with Type 0 as the parameter
-squashCone : Cone {1} (Type 0) → Unit
-squashCone = λ c. elim Cone {1, 0} (Type 0) (λ _. Unit) (λ _. tt) tt (λ a. ⟨_⟩ tt) c
-
-tip : Unit
-tip = squashCone (seg {1} (Type 0) Unit 0)

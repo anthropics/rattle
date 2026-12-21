@@ -20,24 +20,3 @@ diamonds-savings-has_slow_float = record {
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at. Unit;
 }
-
-abbrev pub diamonds-savings-moves : goal.diamonds-savings-moves-given {0}
-diamonds-savings-moves = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. now.count ≤ k-at;
-}
-
-abbrev pub diamonds-savings-shared_addresses : goal.diamonds-savings-shared_addresses-given {0}
-diamonds-savings-shared_addresses = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub diamonds-savings-shared_lines : goal.diamonds-savings-shared_lines-given {0}
-diamonds-savings-shared_lines = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}

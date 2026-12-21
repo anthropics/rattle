@@ -6,10 +6,3 @@ Each is now a hole (`README.md`, "WHAT HAS NO PLACE IN ANTT'S TEXT IS A HOLE"), 
 
 - `agda/LeftOut.agda`: levels and the dot. `agda/LeftOutErased.agda`: `@0`, under `--erasure`. `agda/LeftOutTakenApart.agda`: a marked record argument that a clause matches inside.
   Each has declarations marked "whole" beside the others, which have nothing of the kind and must come out with no hole.
-- `agda/LeftOutUse.agda` imports four of the types and names their constructors.
-  Were the constructors undeclared, AnTT would refuse the importing module's `import` line, and with it all its declarations.
-  With the hole inside the declaration the names stay declared. AnTT admits `untouched` and refuses the four that depend on the types (`DependsOnUnadmitted`).
-- `expected/`: the modules as they must be emitted. They are no part of a fixture library, whose modules must all be admitted; a unit test in `src/main.rs` emits the dumps and compares.
-  The same test takes one constructor's entry out of a dump and wants a hole in its line.
-
-`fixtures/redump.sh WORK left-out` makes the dumps again (Agda 2.8.0).

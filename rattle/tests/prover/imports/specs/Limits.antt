@@ -6,10 +6,3 @@ mod Limits ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ, ◌≤◌
 
 pub record Limit : Type 0 where
-  pub most : ℕ
-
-instance abbrev pub by_word : Limit
-by_word = record { most = usize_bits }
-
-abbrev pub Fits : ⦃limit : Limit⦄ → ℕ → Type 0
-Fits ⦃limit⦄ n = n ≤ limit.most

@@ -13,17 +13,3 @@ fn show(text: Cow<'_, CStr>) {
 fn main() {
     let elm = CString::from(c"elm");
     let lent: &CStr = elm.borrow();
-    println!("{lent:?} {}", Cow::from(&elm).as_ptr() == elm.as_ptr());
-
-    show(Cow::from(c"oak"));
-    show(Cow::from(c""));
-    show(Cow::from(&elm));
-    show(Cow::from(elm.clone()));
-    show(Cow::default());
-
-    let mut changed: Cow<'_, CStr> = Cow::from(&elm);
-    println!("{:?}", changed.to_mut());
-    *changed.to_mut() = CString::from(c"oak");
-    show(changed);
-    println!("{elm:?}");
-}

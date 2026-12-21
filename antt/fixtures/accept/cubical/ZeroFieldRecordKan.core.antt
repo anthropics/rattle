@@ -30,35 +30,3 @@ etaTop = λ u v. ⟨_⟩ v
 
 across : (A : 𝕀 → Type 0) (x : RU (A 0)) → RU (A 1)
 across = λ A x. coe 0 1 (i. RU (A i)) x
-
-acrossIsEmpty : (A : 𝕀 → Type 0) (x : RU (A 0)) → Path (RU (A 1)) (across A x) record {}
-acrossIsEmpty = λ A x. ⟨_⟩ record {}
-
-stay : (A : Type 0) (x : RU A) → Path (RU A) (coe 0 1 (_. RU A) x) x
-stay = λ A x. ⟨_⟩ x
-
--- a composite with a genuine (non-true) face, so the componentwise hcom rule itself runs
-composite : (u : S) (p : Path S u u) (j : 𝕀) → S
-composite = λ u p (j : 𝕀). hcom 0 1 S [ j = 0 ↦ z. p @ z ] u
-
-compositeIsEmpty : (u : S) (p : Path S u u) (j : 𝕀) → Path S (composite u p j) record {}
-compositeIsEmpty = λ u p (j : 𝕀). ⟨_⟩ u
-
--- a zero-field record applied to something prints as `RU X`; the empty type applied to by a
--- function prints as `F {}` — both must read back (the printer writes exactly that)
-F : Type 0 → Type 0
-F = λ X. X
-
-FE : Type 0
-FE = F {}
-
-fe : FE
-fe = record {}
-
--- coe at a Σ one of whose components is a parametrized zero-field record, along a varying line:
--- the first component coerces, the second is the empty tuple
-pairAcross : (A : 𝕀 → Type 0) (q : {0 : A 0; 1 : RU (A 0)}) → {0 : A 1; 1 : RU (A 1)}
-pairAcross = λ A q. coe 0 1 (i. {0 : A i; 1 : RU (A i)}) q
-
-pairAcrossSnd : (A : 𝕀 → Type 0) (q : {0 : A 0; 1 : RU (A 0)}) → Path (RU (A 1)) (pairAcross A q).1 record {}
-pairAcrossSnd = λ A q. ⟨_⟩ record {}

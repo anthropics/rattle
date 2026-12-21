@@ -25,29 +25,3 @@ def _trusted_test_impl(ctx):
         for it in info.sources.to_list()
         if it.short_path.split("/src/")[0] in ctx.attr.folders and "/src/Proofs" not in it.short_path
     ]
-    for it in sources:
-        is_listed = it.short_path in ctx.attr.with_proofs
-        lines.append("code {path} | grep -qE \"$name\" {test} {{ echo '{path} {wrong}'; status=1; }}".format(
-            path = it.short_path,
-            test = "||" if is_listed else "&&",
-            wrong = "no longer imports Proofs/" if is_listed else "imports Proofs/",
-        ))
-        lines.append("code {path} | grep -E 'pub[[:blank:]]+(use|from)[[:blank:]]' | grep -E \"$name\" && {{ echo '{path} exports Proofs/'; status=1; }}".format(
-            path = it.short_path,
-        ))
-
-    script = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.write(script, "\n".join(lines + ["exit $status", ""]), is_executable = True)
-    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(sources))]
-
-trusted_test = rule(
-    doc = "Fails if a trusted library depends on a library of lemmas, or if one of its files imports Proofs/.",
-    implementation = _trusted_test_impl,
-    test = True,
-    attrs = {
-        "below": attr.string_list(doc = "The other folders that they may depend on."),
-        "folders": attr.string_list(doc = "The trusted libraries."),
-        "library": attr.label(doc = "The last of them.", providers = [AnttLibraryInfo]),
-        "with_proofs": attr.string_list(doc = "The files that do import Proofs/."),
-    },
-)

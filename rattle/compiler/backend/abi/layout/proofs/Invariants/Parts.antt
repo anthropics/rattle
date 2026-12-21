@@ -27,31 +27,3 @@ parts-impl-Terms-b-advance = record {
     closed : unknowns_in now.nodes.old ≡ unknowns_in now.args.nodes.old;
   };
 }
-
-abbrev pub parts-instantiate :
-    ⦃hidden-0 : id-IdVec-read-Hidden⦄ ⦃hidden-1 : packed-PackedDeclaration-read-Hidden⦄
-    (generics : _)
-    → goal.parts-instantiate-given {0} generics
-parts-instantiate generics = record {
-  loop-terms = λ now. record {
-    step :
-        PartsStep generics.S-Lookup.source now.args.items.old now.items.old now.args.nodes.old
-          now.nodes.old now.args.known.old now.known.old
-          λ m.
-            (values : Types.Environment)
-            → LeadTo m now.terms-initial values
-            → LeadTo m now.terms values;
-    depth : now.terms.depth ≡ now.depth;
-    parts : KnowsParts now.nodes.old now.known.old;
-    known : KnowsAll now.nodes.old now.terms.environment;
-    closed : unknowns_in now.nodes.old ≡ unknowns_in now.args.nodes.old;
-  };
-}
-
-abbrev pub parts-recall : goal.parts-recall-given {0}
-parts-recall = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}

@@ -11,16 +11,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 abbrev ◌>>=◌ : ℕ → (ℕ → ℕ) → ℕ
-◌>>=◌ m f = f m
-
-abbrev ◌>>◌ : ℕ → ℕ → ℕ
-◌>>◌ m n = n
-
-abbrev after : (ℕ → ℕ) → ℕ
-after f = f zero
-
-abbrev right : ℕ
-right = do a ← zero ; after λ r. do suc a ; suc r
-
-abbrev wrong : ℕ
-wrong = do a ← zero ; after λ r. suc a ; suc r

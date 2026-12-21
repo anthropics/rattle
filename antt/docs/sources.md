@@ -16,20 +16,3 @@ Held and read: smalltt, elaboration-zoo, cctt (README, rules.txt — self-descri
 
 *For the M-type of a container (`std.M`):* Benedikt Ahrens, Paolo Capriotti and Régis Spadotti, *Non-wellfounded trees in Homotopy Type Theory* (TLCA 2015), read as text: Lemma 11, Theorem 7, Lemma 14, Definition 16, Theorem 18 and Theorem 21 are cited by those numbers.
 
-*For `port/seplogic`, "the paper" of its comments:* Daniel Gratzer, Mathias Adam Møller and Lars Birkedal, *Idempotent Resources in Separation Logic* (FoSSaCS 2025). Its logic and proof mode follow Iris, through iris-lean (`NOTICE.md`).
-
-*For finitary type formers and their initial algebras:* Michael Abbott, Thorsten Altenkirch and Neil Ghani, *Containers: constructing strictly positive types* (TCS 2005), cited for the notion alone, and not read for these pages.
-
-*For the restructuring of how matches are compiled:* Jesper Cockx, *Dependent pattern matching and proof-relevant unification* (doctoral thesis, KU Leuven, June 2017; 166 pages; `cockx-2017-phd-thesis-dependent-pattern-matching-and-proof-relevant-unification`). Jesper Cockx and Dominique Devriese, *Proof-relevant unification: Dependent pattern matching with only the axioms of your type theory* (57 pages; the copy is dated April 17, 2018, "Under consideration for publication in J. Functional Programming"; `cockx-devriese-2018-proof-relevant-unification`). The pages under `elaborator/matches/` cite both by page. Andrew Slattery and Jonathan Sterling, *Bidirectional Elaborators à la Carte* (arXiv 2607.09564v4, 15 Oct 2026; 45 pages; `slattery-sterling-bidirectional-elaborators-a-la-carte-arxiv2607.09564v4`), read whole, twice; another copy, arXiv v2 of 13 Jul 2026, lies beside it as `bidirectional-elaborators`.
-
-*For the same:* Andrea Vezzosi, Anders Mörtberg and Andreas Abel, *Cubical Agda: A Dependently Typed Programming Language with Univalence and Higher Inductive Types* (Proc. ACM Program. Lang. 3, ICFP, Article 87, August 2019; 29 pages): the ICFP version, not the JFP one of 2021. Its §4, "Higher Inductive Types and Pattern Matching" (pp. 18 to 23 of the file), adapts Cockx and Abel's case trees to higher inductive types; "Fig. 3. The typing rules for case trees." stands in §4.3. Not held: its supplemental material, to which §4.2 refers "for the elaboration judgement". It was read whole, once against the matches specification's sections on faces and once against its equations' steps (the specification cites it).
-
-Not read: the JFP 2021 version of *Cubical Agda*, and github.com/akaposi/hiit-signatures (the Haskell tool computing the derivation from HIIT signatures).
-
-*Cited in comments, for an algorithm, an example or an idea:* Knuth; Bland; Farkas; Gomory; Land and Doig; Lenstra, Lenstra and Lovász; Schnorr and Euchner; Dantzig; Lemke; Aardal, Hurkens and Lenstra; Krishnamoorthy and Pataki; Boutin; van der Corput; Gaschnig; Tarjan; Babai; Korf; Stickel; Tamaki and Sato; Astrachan and Stickel; Miller; Detlefs, Nelson and Saxe; Buchberger; Myers; Lee, Jones and Ben-Amram; Hamin and Jacobs; Kraus; Rijke. Each comment names the work.
-
-*Followed by the tactics, beside those:* congruence closure (Downey, Sethi and Tarjan; Nelson and Oppen) over union-find (Galler and Fischer; Tarjan), with a forest of reasons (Nieuwenhuis and Oliveras); the exchange of equations between procedures (Nelson and Oppen), guided by values (de Moura and Bjørner); backjumping and learning from closed cases (Prosser; Marques-Silva and Sakallah); graphs of goals (Nilsson).
-
----
-
-*For η at an empty type:* Gaëtan Gilbert, Jesper Cockx, Matthieu Sozeau and Nicolas Tabareau, *Definitional Proof-Irrelevance without K* (Proc. ACM Program. Lang. 3, POPL, Article 3, January 2019). Its §3.3 has the strict empty type, which eliminates into any type. Corollary 4.3, compatibility with univalence, goes through Coquand's cubical model. Theorem 4.5, that conversion is decidable, is for the theory without identity types.

@@ -9,13 +9,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
-  vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev pick : ℕ → ℕ → ℕ
-pick a b = a
-
-abbrev fr : {A : Type 0} {n : ℕ} → Vec A n → ℕ
-fr {n = zero} vnil = zero
-fr {n = suc zero} (vcons x vnil) = zero
-fr {n = suc (suc n)} (vcons x (vcons y rest)) = suc (pick (fr rest) (fr (vcons y rest)))

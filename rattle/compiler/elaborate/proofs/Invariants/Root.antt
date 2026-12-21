@@ -22,27 +22,3 @@ add_dyn_calls = record { loop-index = λ now. Extends now.cx-initial.old.types n
 
 abbrev pub add_functions : add_functions-given {0}
 add_functions = record {
-  loop-index = λ now.
-      loops.Counted now.index-iterator-initial now.index-iterator
-        λ index-index. Extends now.cx-initial.old.types now.cx.old.types;
-}
-
-abbrev pub add_impl : add_impl-given {0}
-add_impl = record { loop-supplied = λ now. Extends now.cx-initial.old.types now.cx.old.types }
-
-abbrev pub add_wanted : add_wanted-given {0}
-add_wanted = record { loop-cx = λ now. Extends now.cx-initial.old.types now.cx.old.types }
-
-abbrev pub by_address : by_address-given {0}
-by_address = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub impl-Elaborated-replace_first_items : impl-Elaborated-replace_first_items-given {0}
-impl-Elaborated-replace_first_items = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

@@ -16,20 +16,3 @@ exports_files(["variants.sh"])
         cc_deps = [],
         interpret = False,
         o3 = o3,
-        rust_deps = [],
-        status = 42,
-        whole_program = o3,
-        deps = ["//tests/programs/assuming/numbers"],
-    )
-    for name, o3 in [
-        ("assuming", False),
-        ("assuming.o3", True),
-    ]
-]
-
-alias(
-    name = "image",
-    actual = ":assuming_image",
-    tags = ["manual"],
-    visibility = ["//tests/programs:__pkg__"],
-)

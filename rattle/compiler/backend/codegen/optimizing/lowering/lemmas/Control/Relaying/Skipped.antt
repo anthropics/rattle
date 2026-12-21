@@ -29,33 +29,3 @@ use RattleLanguage.Syntax as Mir
 from native.List use length, length-map
 from std.List use List, map
 from std.Path use ap, refl, sym, ◌∙◌
-
-mod _ (pass : Lowering) (local variant : ℕ) (ty : Mir.Ty) (fields : List Operand) where
-  abbrev sources : List Mir.Operand
-  sources = map operand_of fields
-
-  pub skips_fields :
-      HasVariant pass local variant (length fields)
-      → Bypasses pass pass local (alone local (Mir.construct ty variant sources)) λ _. Unit
-  skips_fields (shape, (written, is_type, has_id), placed) may_write ready = (refl,
-      acts_achieve pass pass _ ready refl (acts_by_writing (no_code pass.out))
-        λ it _ _ _ fits _ hosts (same, _) idle _.
-          let sound = shapes_are_sound fits in
-          let shapes = shapes_of pass.layouts.now in
-          rw same (
-            idling_rule (taken_by pass.out) local
-              (λ locals. evaluate it.context locals (Mir.construct ty variant sources))
-              (λ known. IsBuilt it.context known.locals variant sources)
-              (IsConstructed it (scope_of pass) shapes _ sound local shape variant sources)
-              (omega only, omega only (hosts.has_depth, hosts.has_area))
-              (may_write.0, λ _ _ _ _. rw idle.is_idle tt, may_write.1)
-              (constructs_whole it (scope_of pass) shapes _ sound local shape variant sources
-                (λ own exists.
-                  ap shapes.shape
-                    (sym (found_or _ local own exists) ∙ sym (rw idle.has_types at is_type))
-                  ∙ shape-ty_of (answers_of pass.layouts.now) written
-                  ∙ ap to_maybe has_id)
-                λ index within.
-                  ap is_some (offset_in_shapes _ shape variant index)
-                  ∙ placed index (rw (length-map fields operand_of) at within))
-              λ known _ _. can_give _ _ (constructs it.context known.locals ty variant sources)))

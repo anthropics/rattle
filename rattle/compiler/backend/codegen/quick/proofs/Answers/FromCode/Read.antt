@@ -30,34 +30,3 @@ pub from_code-read-whole-requires-clause-inside :
 from_code-read-whole-requires-clause-inside known = record {
   is_readable = known.readable_code-code.ensures.is_readable;
   is_small = known.store_is_small.ensures.tables;
-  scalars = known.readable_code-code.ensures.scalars;
-  is_latest =
-      known.readable_code-code.ensures.same.2.same.1 ∙ sym known.readable_code-code.ensures.same.0;
-}
-
-pub from_code-read-returns-clause-keeps : goal.from_code-read-returns-clause-keeps-goal
-from_code-read-returns-clause-keeps known = bridge.but known.args.r.new (
-    simp known.end-r
-      (kept_twice known.readable_code-code.ensures.same.2 (
-          (simp known.end-r at
-            (bridge.beside known.args.r.new known.whole.ensures.meaning.is_kept)).0),
-        refl))
-
-pub from_code-read-returns-clause-reads : goal.from_code-read-returns-clause-reads-goal
-from_code-read-returns-clause-reads known = bridge.but known.args.r.new (
-    simp known.end-r
-      (λ succeeded.
-          let (code, shown, _) = known.readable_code-code.ensures.same in
-          rw (← code, ← shown)
-            (is_read_in _ (both known.borrow-whole-2.new known.args.s.new)
-              ((simp known.end-r at (bridge.beside known.args.r.new known.forget.ensures.value)).0)
-              ((simp known.end-r at (bridge.beside known.args.r.new known.whole.ensures.meaning)).0)
-              known.store_is_small.ensures.meaning (known.has_succeeded.ensures.supported succeeded)
-              λ fine. known.has_succeeded.ensures.shaped fine succeeded),
-        refl))
-
-pub from_code-read-returns-clause-exists : goal.from_code-read-returns-clause-exists-goal
-from_code-read-returns-clause-exists known = bridge.but known.args.r.new (
-    simp known.end-r
-      (λ _. (simp known.end-r at (bridge.beside known.args.r.new known.whole.ensures.exists.0)).0,
-        refl))

@@ -24,29 +24,3 @@ fn run() -> io::Result<()> {
         (
             TcpStream,
             TcpListener,
-            UdpSocket,
-            UnixStream,
-            UnixListener,
-            UnixDatagram,
-        ),
-    >();
-    crosses::<(OwnedFd, PipeReader, PipeWriter)>();
-
-    let file = File::open("/dev/null")?;
-    let lent = &file;
-    let by_reference = thread::scope(|scope| scope.spawn(|| rest(lent)).join());
-
-    let file = Arc::new(file);
-    let other = file.clone();
-    let by_count = thread::spawn(move || rest(&other)).join();
-    println!("{by_reference} {by_count}");
-    Ok(())
-}
-
-#[unconfined]
-fn main() -> u8 {
-    match run() {
-        Ok(()) => 0,
-        Err(_) => 1,
-    }
-}

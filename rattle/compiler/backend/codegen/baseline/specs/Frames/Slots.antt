@@ -32,36 +32,3 @@ abbrev pub stack_place : Slot → ℕ
 stack_place (Slot.Stack index) = index
 stack_place _ = 0
 
-abbrev pub taken_from : Slots → Convention.Taken
-taken_from slots = record { words = slots.words; floats = slots.floats; stack = slots.stack }
-
--- The end of `OneWord`, for an open type.
-abbrev pub LoadIfScalar : Plan → (term : ℕ) → Register → Fragment
-LoadIfScalar plan term to = WithLabel λ label.
-    SkipUnlessScalar plan term label
-    ▹ Is (Instruction.Mov to (Source.Mem (above to 0)))
-    ▹ Binds label
-
--- `OpenAnyFrame`, with the size as an argument.
-abbrev pub OpenFrameOf : (size : ℕ) → Fragment
-OpenFrameOf size =
-    StoreWord (below Register.Rsp 8) Register.Rbp
-    ▹ Is (Instruction.Lea Register.Rbp (below Register.Rsp 8))
-    ▹ Is (Instruction.Lea Register.Rax (below Register.Rbp size))
-    ▹ LowerStack Register.Rax
-
--- `PlaceLocal` and `SetUp`, with the number of parameters as an argument.
-abbrev pub PlaceWith : Plan → (parameters local : ℕ) → Fragment
-PlaceWith plan parameters local =
-    let is_copied = ltb local parameters && is_by_address (local_passing plan local) in
-    When is_copied (Is (Instruction.Mov Register.Rsi (Source.Mem (home plan local))))
-    ▹ AllocateIfOpen plan (local_repr plan local) local
-    ▹ When is_copied (Read plan local (above Register.Rsi 0))
-
-abbrev pub SetUpWith : Plan → (parameters local : ℕ) → Fragment
-SetUpWith plan parameters local = cond (is_pooled plan local) (SetUpMember plan local) (
-    cond (is_lent plan local) Nothing
-      (PlaceWith plan parameters local ▹ ReserveRoom plan (local_repr plan local) local))
-
-abbrev pub first_argument : List Argument → Argument
-first_argument arguments = get_or arguments 0 (Argument.Known 0)

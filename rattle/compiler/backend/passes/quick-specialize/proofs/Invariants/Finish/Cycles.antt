@@ -10,14 +10,3 @@ from Rattle.specializer.specs.Internal.Results use Adjusts
 from std.Path use ◌≡◌
 
 abbrev pub finish-cycles-bulkiest : goal.finish-cycles-bulkiest-given {0}
-finish-cycles-bulkiest = record {
-  choosing = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.choosing-end → at ≤ now.choosing-end) now.position
-        λ choosing-at. Unit;
-}
-
-abbrev pub finish-cycles-take_out : goal.finish-cycles-take_out-given {1}
-finish-cycles-take_out = record {
-  marking = λ now. (now.g.old.records ≡ now.args.g.old.records) × Adjusts now.args.g.old now.g.old;
-}

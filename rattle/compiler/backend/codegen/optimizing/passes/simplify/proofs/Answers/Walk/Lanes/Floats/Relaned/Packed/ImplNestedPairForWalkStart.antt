@@ -20,25 +20,3 @@ walk-lanes-floats-relaned-packed-impl-Nested-Pair-for-Walk-start-returns-in-Some
       bridge.but known.args.self.new (
         simp known.end-self
           (lift (
-              Packed-holder known.args.self.old a.low a.high known.in-Some.field-0
-                known.requires.lower.0
-                (rw known.in-Some.is at (
-                  (simp known.end-self at
-                    (bridge.beside known.args.self.new known.holder.ensures.value)).0))),
-            refl));
-  descends =
-      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements));
-}
-
-pub walk-lanes-floats-relaned-packed-impl-Nested-Pair-for-Walk-start-returns-in-Some-2 :
-    goal.walk-lanes-floats-relaned-packed-impl-Nested-Pair-for-Walk-start-returns-in-Some-2-goal
-walk-lanes-floats-relaned-packed-impl-Nested-Pair-for-Walk-start-returns-in-Some-2 known = record {
-  goes = lift (
-      Packed-side _ _ known.args.task.low known.args.task.high known.in-Some-side_by_side.field-0 _
-        (rw known.in-Some-side_by_side.is at known.side_by_side.ensures.value)
-        known.load_at.ensures.value);
-  descends =
-      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements));
-}

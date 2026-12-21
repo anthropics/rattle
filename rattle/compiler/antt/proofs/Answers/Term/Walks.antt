@@ -14,19 +14,3 @@ from RattleLemmas.Proofs.Rules use common_steps
 pub term-walks-impl-Children-T-F-push_onto-returns :
     goal.term-walks-impl-Children-T-F-push_onto-returns-goal
 term-walks-impl-Children-T-F-push_onto-returns generics known = grind (usual, common_steps)
-
-pub term-walks-impl-Iterator-for-Subterms-t-next-loop-self-preserved :
-    ⦃hidden-0 : string-String-read-Hidden⦄ ⦃hidden-1 : item-ItemPath-read-Hidden⦄
-    ⦃hidden-2 : name-Name-read-Hidden⦄
-    → goal.term-walks-impl-Iterator-for-Subterms-t-next-loop-self-preserved-goal
-term-walks-impl-Iterator-for-Subterms-t-next-loop-self-preserved known =
-    let restated-0 = bridge.popped _ known.pop.ensures.last known.pop.ensures.rest in
-    grind (usual, common_steps)
-
-pub term-walks-impl-Iterator-for-Subterms-t-next-returns :
-    ⦃hidden-0 : string-String-read-Hidden⦄ ⦃hidden-1 : item-ItemPath-read-Hidden⦄
-    ⦃hidden-2 : name-Name-read-Hidden⦄
-    → goal.term-walks-impl-Iterator-for-Subterms-t-next-returns-goal
-term-walks-impl-Iterator-for-Subterms-t-next-returns known =
-    let restated-0 = bridge.popped _ known.pop.ensures.last known.pop.ensures.rest in
-    grind (usual, common_steps)

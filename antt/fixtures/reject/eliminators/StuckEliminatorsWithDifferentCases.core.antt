@@ -6,10 +6,3 @@
 -- were they equal, true = false would follow by putting `true` for `b` (E1).
 -- Accepted with the same cases: accept/eliminators/StuckEliminatorsWithDifferentCasesTwin.core.antt.
 
-data Bool : Type 0 where
-  false : Bool
-  true : Bool
-
-bad : (Q : Bool → Type 0) (b : Bool) →
-  Q (elim Bool {0} (λ _. Bool) false true b) → Q (elim Bool {0} (λ _. Bool) true false b)
-bad = λ Q b q. q

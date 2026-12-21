@@ -31,36 +31,3 @@ emptying-check-body_selects = record {
   loop-statement = λ now.
       All (is_selected now.selected.now) (gather outside_bodies (all_left now.statement-iterator))
       → All (is_selected now.selected.now) (by_body (body_of now.args.body));
-  loop-statement-measure = λ now. length (all_left now.statement-iterator);
-}
-
-abbrev pub emptying-check-declarations_follow : goal.emptying-check-declarations_follow-given {0}
-emptying-check-declarations_follow = record {
-  loop-named = λ now. loops.Counted now.named-iterator-initial now.named-iterator λ named-index.
-      Every (DeclarationFollows (is_gone now.waiting.now) (is_selected now.selected.now))
-        (take named-index now.declarations.now);
-}
-
-abbrev pub emptying-check-all_true : goal.emptying-check-all_true-given {0}
-emptying-check-all_true = record {
-  loop-answer = λ now.
-      loops.Counted now.answer-iterator-initial now.answer-iterator
-        λ answer-index. Every IsTrue (take answer-index now.answers.now);
-}
-
-abbrev pub emptying-check-methods_follow : goal.emptying-check-methods_follow-given {0}
-emptying-check-methods_follow = record {
-  loop-methods = λ now.
-      let follow =
-        MethodsFollow (is_gone now.waiting.now) (is_selected now.selected.now)
-          now.args.it.trait_id in
-      follow now.index (map method_of now.methods) → follow 0 (impl_of now.args.it).methods;
-  loop-methods-measure = λ now. length now.methods;
-}
-
-abbrev pub emptying-check-units_follow : goal.emptying-check-units_follow-given {0}
-emptying-check-units_follow = record {
-  loop-unit = λ now. loops.Counted now.unit-iterator-initial now.unit-iterator λ unit-index.
-      Every (UnitFollows (is_gone now.waiting.now) (is_selected now.selected.now))
-        (take unit-index now.units.now);
-}

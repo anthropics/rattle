@@ -15,19 +15,3 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 abbrev one : ℕ
 one = suc zero
 
-abbrev two : ℕ
-two = suc one
-
-abbrev by-simp : (K : (one ≡ two → ℕ) → ℕ) (kc : (y : ℕ) → K (λ _. y) ≡ y) (P : ℕ → Type 0) → P one → P (K (λ p. p 0))
-by-simp K kc P h = simp kc h
-
--- two λs, one under the other
-abbrev nested : (K : (ℕ → one ≡ two → ℕ) → ℕ) (kc : (y : ℕ) → K (λ _ _. y) ≡ y) (P : ℕ → Type 0) → P one → P (K (λ n p. p 0))
-nested K kc P h = simp kc h
-
--- the λ stands under a constructor, whose field's type gives the variable's
-data Box : Type 0 where
-  box : (one ≡ two → ℕ) → Box
-
-abbrev boxed : (K : Box → ℕ) (kc : (y : ℕ) → K (box (λ _. y)) ≡ y) (P : ℕ → Type 0) → P one → P (K (box (λ p. p 0)))
-boxed K kc P h = simp kc h

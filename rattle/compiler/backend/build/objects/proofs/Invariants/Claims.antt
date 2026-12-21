@@ -12,16 +12,3 @@ from RattleLemmas.Tests use IsTrue
 from native.Bool use eqb
 
 abbrev pub claims-impl-Own-a-all : goal.claims-impl-Own-a-all-given {0}
-claims-impl-Own-a-all = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. Unit;
-}
-
-abbrev pub claims-own_but : goal.claims-own_but-given {0}
-claims-own_but = record {
-  all = λ now.
-      loops.Counted now.all-iterator-initial now.all-iterator
-        λ all-index. (id : ℕ) → IsTrue (contains eqb now.left id) → IsOwn now.library.now id;
-  roots = λ now.
-      loops.Counted now.roots-iterator-initial now.roots-iterator
-        λ roots-index. (id : ℕ) → IsTrue (contains eqb now.left id) → IsOwn now.args.library.now id;
-}

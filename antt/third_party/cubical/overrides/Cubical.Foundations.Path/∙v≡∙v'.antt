@@ -21,25 +21,3 @@ abbrev pub ∙v≡∙v' {ℓ} :
             ◌≡◌ {ℓ} {A = A}
               (◌∙◌ {ℓ} {A = A} {x = a₀₀} {y = a₁₀} {z = a₂₀} a₋₀ b₋₀ i)
               (◌∙◌ {ℓ} {A = A} {x = a₀₁} {y = a₁₁} {z = a₂₁} a₋₁ b₋₁ i))
-          a₀₋
-          a₂₋}
-        (◌∙v◌ {ℓ} A a₀₀ a₀₁ a₀₋ a₁₀ a₁₁ a₁₋ a₂₀ a₂₁ a₂₋ a₋₀ a₋₁ b₋₀ b₋₁ p q)
-        (◌∙v'◌ {ℓ} A a₀₀ a₀₁ a₀₋ a₁₀ a₁₁ a₁₋ a₂₀ a₂₁ a₂₋ a₋₀ a₋₁ b₋₀ b₋₁ p q)
-∙v≡∙v' {A = A} a₀₀ a₀₁ {a₀₋ = a₀₋} a₁₀ a₁₁ a₁₋ a₂₀ a₂₁ {a₂₋ = a₂₋} a₋₀ a₋₁ b₋₀ b₋₁ p q l i =
-    com 0 1
-      (k.
-        ◌≡◌ {ℓ} {A = A} (comp_path_filler {ℓ} {A = A} {x = a₀₀} {y = a₁₀} {z = a₂₀} a₋₀ b₋₀ k i)
-          (comp_path_filler {ℓ} {A = A} {x = a₀₁} {y = a₁₁} {z = a₂₁} a₋₁ b₋₁ k i))
-      (p i)
-      [
-        | i = 0 ↦ k. a₀₋
-        | i = 1 ↦ k. q k
-        | l = 0 ↦ k. (λ j. hcom 0 k (p i j) [ i = 0 ↦ _. a₀₋ j | i = 1 ↦ k'. q k' j ])
-        | l = 1 ↦ k.
-            com 0 k
-              (k'.
-                ◌≡◌ {ℓ} {A = A}
-                  (comp_path_filler {ℓ} {A = A} {x = a₀₀} {y = a₁₀} {z = a₂₀} a₋₀ b₋₀ k' i)
-                  (comp_path_filler {ℓ} {A = A} {x = a₀₁} {y = a₁₁} {z = a₂₁} a₋₁ b₋₁ k' i))
-              (p i) [ i = 0 ↦ k'. a₀₋ | i = 1 ↦ k'. q k' ]
-      ]

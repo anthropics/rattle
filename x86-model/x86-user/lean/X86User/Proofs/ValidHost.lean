@@ -29,34 +29,3 @@ theorem plain_config {c e} (few : c < 2 ^ 32) : (plainHost c e).config.Valid e :
   have saves (id) := (fixed id).2.1
   have ids (id) := (fixed id).2.2
   refine ⟨⟨fun _ _ _ => by cases e <;> exact id, fun _ _ n _ _ h => congrArg (·.getD 0#n) h,
-    fun _ => ?_, fun _ => ?_, fun _ _ => id, fun _ _ _ => id,
-    fun _ _ => rfl, fun _ _ _ => plain_beyond,
-    fun _ _ => saves _, fun i j same => ?apart,
-    fun _ => Nat.le_of_eq (wide _), fun j (a : Nat) ram => ?ram⟩, fun _ => ?_,
-    fun _ _ _ => ?_, fun _ _ _ => rfl, fun _ => rfl,
-    fun _ => ⟨fun _ => ?_, fun _ => ?_⟩, nofun, nofun, nofun, nofun, nofun, nofun,
-    fun _ _ => leb_iff.1 ?_⟩
-  case apart =>
-    have : i.val % 2 ^ 32 = j.val % 2 ^ 32 :=
-      congrArg BitVec.toNat ((ids i).symm.trans (same.trans (ids j)))
-    have : (plainHost c e).lastCore = c := rfl
-    omega
-  case ram =>
-    have : a / 4096 < 2 ^ 40 := ltb_iff.1 ram
-    exact (wide j).symm ▸ show a < 2 ^ 52 by omega
-  all_goals rcases e with _ | family <;> (try cases family) <;> kernel_rfl
-
-theorem plain_family (e id) : Insn.AmdMsr.family (plainCpu e id) ≠ 0x15 := by
-  show (plainModel e).field 8 4 + (plainModel e).field 20 8 ≠ _
-  rcases e with _ | family <;> (try cases family) <;> decide
-
-theorem plain_valid {c e} (few : c < 2 ^ 32) : (plainHost c e).Valid e :=
-  ⟨plain_config few, by kernel_rfl, fun _ _ => plain_family _ _, rfl, nofun⟩
-
-theorem validHostExists : Theorems.ValidHostExists := fun c e few =>
-  .intro (plain_valid (e := e) few).settings fun settings good =>
-  ⟨{ plainHost c e with settings }, rfl, rfl, { plain_valid few with settings := good },
-    ⟨(plain_config few).config, fun _ _ h => ⟨0, h⟩⟩,
-    rfl, fun _ => by rcases e with _ | family <;> (try cases family) <;> kernel_rfl⟩
-
-end X86.User

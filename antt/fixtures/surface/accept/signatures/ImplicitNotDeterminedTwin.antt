@@ -26,30 +26,3 @@ infixl 6 ◌+◌
 abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + m = m
 suc n + m = suc (n + m)
-
-abbrev id : {A : Type 0} → A → A
-id x = x
-
-abbrev hd : {A : Type 0} {n : ℕ} → Vec A (suc (zero + n)) → A
-hd (cons x xs) = x
-
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev rfl : {A : Type 0} {a : A} → Path A a a
-rfl = λ {a} i. a
-
-abbrev sym : {A : Type 0} {a b : A} → Path A a b → Path A b a
-sym {a} p = λ i. hcom 0 1 a [ i = 0 ↦ j. p j | i = 1 ↦ j. a ]
-
-abbrev loop : Path ℕ zero zero
-loop = sym rfl
-
-data IsZero : ℕ → Type 0 where
-  isZero : IsZero zero
-
-abbrev fstZ : {p : ℕ × ℕ} → IsZero p.0 → IsZero p.1 → ℕ
-fstZ {p} z w = p.0
-
-abbrev two : ℕ
-two = hd (cons (id (suc (suc (fstZ isZero isZero)))) (cons (loop 0) nil))

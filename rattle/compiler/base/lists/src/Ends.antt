@@ -22,26 +22,3 @@ mod _ {A : Type 0} where
 
   pub length-repeat : (count : ℕ) (a : A) → length (repeat count a) ≡ count
   length-repeat zero _ = refl
-  length-repeat (suc count) a = ap suc (length-repeat count a)
-
-  pub repeat_next : (count : ℕ) (a : A) → repeat count a ++ [ a ] ≡ repeat (suc count) a
-  repeat_next zero _ = refl
-  repeat_next (suc count) a = ap (λ rest. a ∷ rest) (repeat_next count a)
-
-  pub same_ends : (xs ys : List A) (a b : A) → xs ++ [ a ] ≡ ys ++ [ b ] → (xs ≡ ys) × (a ≡ b)
-  same_ends [] [] _ _ same = (refl, cc only same)
-  same_ends [] [ _ ] _ _ never = absurd (cc only never)
-  same_ends [] (_ ∷ _ ∷ _) _ _ never = absurd (cc only never)
-  same_ends [ _ ] [] _ _ never = absurd (cc only never)
-  same_ends (_ ∷ _ ∷ _) [] _ _ never = absurd (cc only never)
-  same_ends (_ ∷ xs) (_ ∷ ys) a b same =
-      let (front, last) = same_ends xs ys a b (cc only same) in (cc only (same, front), last)
-
-  pub length_next : (xs : List A) (a : A) → length (xs ++ [ a ]) ≡ suc (length xs)
-  length_next [] _ = refl
-  length_next (_ ∷ rest) a = omega only (length_next rest a)
-
-  pub map_next :
-      {B : Type 0} (f : A → B) (xs : List A) (a : A) → map f (xs ++ [ a ]) ≡ map f xs ++ [ f a ]
-  map_next _ [] _ = refl
-  map_next f (x ∷ rest) a = ap (λ more. f x ∷ more) (map_next f rest a)

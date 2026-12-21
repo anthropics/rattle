@@ -24,29 +24,3 @@ impl<'a> Get<&'a u8> for Store {
         &self.0
     }
 }
-
-pub struct View<'a>(pub &'a u8);
-
-impl<'a> Get<bool> for View<'a> {
-    fn get<'r>(&'r self, key: bool) -> &'r u8 {
-        self.0
-    }
-}
-
-#[total]
-pub unsafe fn total_with_rows()
-    spec rows { λ _ _. Unit }
-{
-}
-
-#[never_panics]
-pub unsafe fn calm_with_rows()
-    spec rows { λ _ _. Unit }
-{
-}
-
-fn main() -> u8
-    ensures { result ≡ 3 }
-{
-    3
-}

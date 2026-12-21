@@ -28,33 +28,3 @@ pub fold-arithmetic-shift_by-returns-in-Some-clause-meaning :
 fold-arithmetic-shift_by-returns-in-Some-clause-meaning known = λ has.
     let ((keeps, yields), made) = known.constant.ensures.meaning (has_any _ known.args.value has) in
     ((keeps,
-        folds_shift known.args.width known.args.operator known.args.value known.args.count
-          known.in-Some.field-0 _
-          (is_constant known.args.b.old known.args.value _ has
-            (rw known.in-Some.is at known.bits.ensures.value))
-          (λ operator is_operator (wide, few).
-            known.shifted.ensures.value known.if-operator-ne7.is few operator is_operator wide)
-          yields),
-      made)
-
-pub fold-arithmetic-shift_by-returns-then-takes_high_half-clause-meaning :
-    goal.fold-arithmetic-shift_by-returns-then-takes_high_half-clause-meaning-goal
-fold-arithmetic-shift_by-returns-then-takes_high_half-clause-meaning known = λ has.
-    let ((keeps, yields), made) = known.extract.ensures.meaning has in
-    let (how, count) = known.takes_high_half.ensures.value known.if-takes_high_half.is in
-    rw count ((keeps,
-        takes_high_half known.args.width known.args.operator known.args.value how yields),
-      made)
-
-pub fold-arithmetic-shift_by-returns-then-takes_high_half-clause-fine :
-    goal.fold-arithmetic-shift_by-returns-then-takes_high_half-clause-fine-goal
-fold-arithmetic-shift_by-returns-then-takes_high_half-clause-fine known =
-    λ fine (side, _, _). known.extract.ensures.fine fine (side, (omega only, omega only))
-
-pub fold-arithmetic-shift_by-returns-clause-fine :
-    goal.fold-arithmetic-shift_by-returns-clause-fine-goal
-fold-arithmetic-shift_by-returns-clause-fine known = grind usual
-
-pub fold-arithmetic-shift_by-returns-in-Some-clause-fine :
-    goal.fold-arithmetic-shift_by-returns-in-Some-clause-fine-goal
-fold-arithmetic-shift_by-returns-in-Some-clause-fine known = grind usual

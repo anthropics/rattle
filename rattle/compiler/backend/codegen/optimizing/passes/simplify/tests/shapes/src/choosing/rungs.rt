@@ -22,26 +22,3 @@ fn ladder(f: &mut Func, keys: &[(u64, usize)]) {
     let arms = [build::label(f), build::label(f), build::label(f)];
     for &(key, arm) in keys {
         let (cond, w, lhs, rhs) = (Cond::Eq, Width::W8, reg(byte), imm(key));
-        let next = build::label(f);
-        branch(f, from, Test::Int { cond, w, lhs, rhs }, arms[arm], next);
-        build::start(f, next);
-        from = next;
-    }
-    done(f, from);
-    for arm in 0..ARMS {
-        build::start(f, arms[arm]);
-        store(f, Width::W64, at(PLACE, 8 * (arm as i32 + 1)), imm(1));
-        done(f, arms[arm]);
-    }
-}
-
-pub fn cases(r: &mut Run) {
-    ladder(&mut r.f, &[(9, 0), (13, 0), (32, 0)]);
-    assert!(switches(r.simplified(false)) == 1);
-    ladder(&mut r.f, &[(9, 0), (13, 1), (32, 2)]);
-    assert!(switches(r.simplified(false)) == 0);
-    ladder(&mut r.f, &[(9, 0), (100, 0), (200, 0)]);
-    assert!(switches(r.simplified(false)) == 0);
-    ladder(&mut r.f, &[(1, 0), (9, 1), (5, 2), (3, 0), (7, 1)]);
-    assert!(switches(r.simplified(false)) == 1);
-}

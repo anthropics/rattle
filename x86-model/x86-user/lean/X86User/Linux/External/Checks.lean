@@ -26,30 +26,3 @@ def outTime (parts : Nat) : Param := outChecked 16 (fraction 8 parts)
 def timespec : Check := both (range 0 LONG_MAX) (fraction 8 (10 ^ 9))
 
 /-- Linux does not read it again when it goes on after a stop. -/
-def sleepTime : Param := checked timespec (perhaps (inStruct 16))
-
-def itimerspec : Check := twice timespec
-
-/-- Without `TIMER_ABSTIME`. -/
-def relative : Param := flagsBut TIMER_ABSTIME.toNat
-
-/-- A place in a file, which moves. -/
-def position : Param := optional (inout (fixed 8))
-
-def eventCount : Param := checked (range 1 EP_MAX_EVENTS) int
-
-/-- Three bits, but not both `GRND_RANDOM` and `GRND_INSECURE`. -/
-def randomFlags : Check := range 0 (GRND_NONBLOCK.toNat + GRND_INSECURE.toNat)
-
-/-! ## Results and output -/
-
-/-- Zero stands for none that the caller can see. -/
-def processNumber : Check := range 0 (PID_MAX_LIMIT - 1)
-
-/-- Two times. Their seconds may be negative. -/
-def outTimes (parts : Nat) : Param := outChecked 32 (twice (fraction 8 parts))
-
-def outUsage : Param := outChecked 144 (twice (fraction 8 (10 ^ 6)))
-
-end Checks
-end X86.User.Linux

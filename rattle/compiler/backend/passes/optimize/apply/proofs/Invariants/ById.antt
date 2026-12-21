@@ -22,27 +22,3 @@ abbrev pub by_id-add_all :
     → goal.by_id-add_all-given {0} generics
 by_id-add_all generics = record {
   loop-named = λ now.
-      loops.Counted now.named-iterator-initial now.named-iterator λ named-index.
-        ListsMore now.table-initial.old (take named-index now.items.now) now.table.old;
-}
-
-abbrev pub by_id-changed : goal.by_id-changed-given {0}
-by_id-changed = record {
-  loop-rewrite = λ now.
-      loops.Counted now.rewrite-iterator-initial now.rewrite-iterator
-        λ rewrite-index. Lists now.table (all_changed (take rewrite-index now.rewrites.now));
-}
-
-abbrev pub by_id-declarations : goal.by_id-declarations-given {0}
-by_id-declarations = record {
-  loop-unit = λ now.
-      loops.Counted now.unit-iterator-initial now.unit-iterator
-        λ unit-index. Lists now.table (declarations_of (take unit-index now.crates.now));
-}
-
-abbrev pub by_id-functions : goal.by_id-functions-given {0}
-by_id-functions = record {
-  loop-unit = λ now.
-      loops.Counted now.unit-iterator-initial now.unit-iterator
-        λ unit-index. Lists now.table (functions_of (take unit-index now.crates.now));
-}

@@ -28,33 +28,3 @@ ind : (P : (n : ℕ) → Vc n → Type 0)
     → (n : ℕ) (v : Vc n) → P n v
 ind = λ P mnil mcons mtwist n v. elim Vc {0} P mnil mcons mtwist n v
 
-ind-twist : (P : (n : ℕ) → Vc n → Type 0)
-    → (mnil : P zero nil)
-    → (mcons : (n : ℕ) (v : Vc n) (vᴰ : P n v) → P (suc n) (cons n v))
-    → (mtwist : (n : ℕ) (v : Vc n) (vᴰ : P n v) → PathP (i. P (suc n) (twist n v i)) (mcons n v vᴰ) (mcons n v vᴰ))
-    → (n : ℕ) (v : Vc n) (i : 𝕀)
-    → Path (P (suc n) (twist n v i)) (ind P mnil mcons mtwist (suc n) (twist n v i))
-           (mtwist n v (ind P mnil mcons mtwist n v) @ i)
-ind-twist = λ P mnil mcons mtwist n v (i : 𝕀). ⟨_⟩ ind P mnil mcons mtwist (suc n) (twist n v i)
-
--- the VALUE route to the endpoints (fixtures/accept/hits/CachedEndpointAgreesWithFace.core.antt, here across
--- an index): the eliminator applied DIRECTLY to `twist n v i` at a variable i is a neutral path
--- application caching the faces' dependent readings; restricting it afterward under [i = ε] must give
--- `mcons n v vᴰ` with the hypothesis `vᴰ = elim … n v` taken at the field's index n
-cachedEndpoint0 : (P : (n : ℕ) → Vc n → Type 0)
-    → (mnil : P zero nil)
-    → (mcons : (n : ℕ) (v : Vc n) (vᴰ : P n v) → P (suc n) (cons n v))
-    → (mtwist : (n : ℕ) (v : Vc n) (vᴰ : P n v) → PathP (i. P (suc n) (twist n v i)) (mcons n v vᴰ) (mcons n v vᴰ))
-    → (n : ℕ) (v : Vc n) (i : 𝕀) (y : P (suc n) (twist n v i))
-    → Path (P (suc n) (twist n v i)) (elim Vc {0} P mnil mcons mtwist (suc n) (twist n v i)) y
-    → [i = 0] → Path (P (suc n) (cons n v)) (mcons n v (elim Vc {0} P mnil mcons mtwist n v)) y
-cachedEndpoint0 = λ P mnil mcons mtwist n v (i : 𝕀) y α. λ [i = 0]. α
-
-cachedEndpoint1 : (P : (n : ℕ) → Vc n → Type 0)
-    → (mnil : P zero nil)
-    → (mcons : (n : ℕ) (v : Vc n) (vᴰ : P n v) → P (suc n) (cons n v))
-    → (mtwist : (n : ℕ) (v : Vc n) (vᴰ : P n v) → PathP (i. P (suc n) (twist n v i)) (mcons n v vᴰ) (mcons n v vᴰ))
-    → (n : ℕ) (v : Vc n) (i : 𝕀) (y : P (suc n) (twist n v i))
-    → Path (P (suc n) (twist n v i)) (elim Vc {0} P mnil mcons mtwist (suc n) (twist n v i)) y
-    → [i = 1] → Path (P (suc n) (cons n v)) (mcons n v (elim Vc {0} P mnil mcons mtwist n v)) y
-cachedEndpoint1 = λ P mnil mcons mtwist n v (i : 𝕀) y α. λ [i = 1]. α

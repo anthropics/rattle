@@ -27,32 +27,3 @@ def hostRules (r : Regs) : EntryRules :=
        hostIdtrBase].all (v.canonical c),
       (hostTrSelector :: Seg.all.map hostSelector).all fun f => (v.get f).field 0 3 == 0,
       v.get (hostSelector .cs) != 0#64, v.get hostTrSelector != 0#64]),
-   (v.has .loadHostEfer, [efer.lma == long, efer.lme == long]),
-   (long, [cr4.pae, v.hostRipFits r]),
-   (!long, [v.get (hostSelector .ss) != 0#64, !cr4.pcide, !cr4.fred, v.fits 32 hostRip]),
-   (v.has .loadHostCet && long, [v.canonical c hostSsp]),
-   (v.has .loadHostCet && !long, [v.fits 32 hostCet, v.fits 32 hostSsp])]
-
-def sizesAgree (r : Regs) : Bool :=
-  v.has .host64 == r.efer.lma && (r.efer.lma || !v.has .guest64)
-
-/-- The error number of a check that fails. -/
-def entryError (left : Option Vmcs) : Sem (Option Nat) := do
-  let c ← cpu
-  let r ← regs
-  stuckUnless (v.usesOnly c (VmxControl.modelled ++ VmxControl.checkedOnly))
-  whenShownIf .entryTrimsTpr (v.hasVirtualTpr c) (storePhysical (v.virtualTpr + 1) 0#24)
-  let sizesAreHost ← showsIf .sizesAreHostState !v.sizesAgree r
-  let low := v.set secondaryExitControls (v.get secondaryExitControls &&& ~~~high32)
-  let narrow ← showsIf .exitControlsNarrow !v.fits 32 secondaryExitControls
-  let checked := if narrow then low else v
-  EntryCheck.anyFailure
-    [⟨invalidControls,
-      pure (checked.controlRules c ++ v.msrListRules c ++ v.injectionRules c).hold⟩,
-     ⟨invalidControls, v.thresholdReached c left⟩,
-     ⟨if sizesAreHost then invalidHost else invalidControls, pure (v.sizesAgree r)⟩,
-     ⟨invalidHost, pure (v.hostRules c r).hold⟩,
-     ⟨invalidHost, v.loadable c left VmcsRegister.loadedAtExit⟩]
-
-end Vmcs
-end X86

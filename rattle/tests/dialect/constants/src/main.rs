@@ -6,11 +6,3 @@ mod functions;
 mod strings;
 mod tables;
 mod traits;
-
-fn main() {
-    blocks::check();
-    functions::check();
-    strings::check();
-    tables::check();
-    traits::check();
-}

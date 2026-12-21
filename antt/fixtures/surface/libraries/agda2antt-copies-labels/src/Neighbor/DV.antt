@@ -9,13 +9,3 @@ from agda2antt-copies-labels.Neighbor use Fn, R, R-app
 
 -- @generated Inner-app
 abbrev pub Inner-app : (B : Type 0) → (y : R (R B ℕ) (B → ℕ)) → (c : R B ℕ) → (c' : B) → ℕ
-Inner-app B y c = R-app {A = B} {Z = ℕ} c
-
--- @generated Inner-fst0
-abbrev pub Inner-fst0 : {B : Type 0} → (y : R (R B ℕ) (B → ℕ)) → (c : R B ℕ) → B
-Inner-fst0 {B = B} y c = (c).Neighbor-R-fst0
-
--- @generated Inner-inner
-abbrev pub Inner-inner : {B : Type 0} → (y : R (R B ℕ) (B → ℕ)) → (c : R B ℕ) → Fn B ℕ
-Inner-inner {B = B} y c = (c).Neighbor-R-inner
-

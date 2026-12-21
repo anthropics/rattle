@@ -22,26 +22,3 @@ compile() {
   step interface "$1" rti --codegen-output "$1.rtc" "${@:2}"
   step object "$1" rto --baseline "${@:2}"
   step mir "$1" rtm "${@:2}"
-  step bodies "$1" rtb "${@:2}"
-  step export "$1" rtg "$1.rtb"
-}
-
-compile core "$here/../../library/core/src/lib.rt"
-core=(--interface core.rti --codegen-interface core.rtc)
-
-for source in accepted_*.rt; do
-  echo "$source"
-  compile app "${core[@]}" "$source"
-  step link app linked --unproved core.rto app.rto
-  step object app rts app.rtb core.rtg
-  step build app optimized --unproved -O3 --whole-program --threads 1 core=core.rti app=app.rti
-  step interpret app outcome core.rtm app.rtm
-  grep -qx 'returned 0' app.outcome
-done
-
-for source in refused_*.rt; do
-  echo "$source"
-  status=0
-  step object app rto --baseline "${core[@]}" "$source" 2> errors || status=$?
-  [ $status = 1 ]
-done

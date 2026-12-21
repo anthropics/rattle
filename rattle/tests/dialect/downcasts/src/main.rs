@@ -29,33 +29,3 @@ fn describe(value: &dyn Any) {
     } else if let Some(count) = value.downcast_ref::<usize>() {
         println!("a count of {count}");
     } else {
-        println!("something else, and a u64: {}", value.is::<u64>());
-    }
-}
-
-fn turn_off(value: &mut dyn Any) {
-    if let Some(light) = value.downcast_mut::<Light>() {
-        *light = Light::Off;
-    }
-}
-
-fn is_point<T: Any>(_value: &T) -> bool {
-    TypeId::of::<T>() == TypeId::of::<Point>()
-}
-
-fn main() {
-    describe(&Point { x: 3 });
-    describe(&Names(Vec::new()));
-    describe(&String::from("hello"));
-    describe(&4usize);
-    describe(&4u64);
-
-    let mut light = Light::On(7);
-    describe(&light);
-    turn_off(&mut light);
-    describe(&light);
-
-    let boxed: Box<dyn Any> = Box::new(Point { x: 5 });
-    describe(&*boxed);
-    println!("{} {}", is_point(&Point { x: 0 }), is_point(&light));
-}

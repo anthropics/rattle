@@ -16,20 +16,3 @@ data ent : Pr → Pr → Type 0 where
 
 abbrev via : (P Q R : Pr) → ent P Q → ent Q R → ent P R
 via P Q R h k = then P Q R h k
-
-abbrev id⊢ : (P : Pr) → ent P P
-id⊢ P = same P
-
-abbrev mono∗ : (P P' Q Q' : Pr) → ent P P' → ent Q Q' → ent (sep P Q) (sep P' Q')
-mono∗ P P' Q Q' h k = on-both P P' Q Q' h k
-
-abbrev upd-mono : (P Q : Pr) → ent P Q → ent (upd P) (upd Q)
-upd-mono P Q h = on-upd P Q h
-
-ruleset table = (via, id⊢, mono∗, upd-mono)
-
-abbrev deep : (a b c d : Pr) → ent a b → ent (sep d (upd (sep b d))) c → ent (sep d (upd (sep a d))) c
-deep a b c d h k = grw (table, h) k
-
-abbrev back : (a b c : Pr) → ent a b → ent c (upd a) → ent c (upd b)
-back a b c h k = grw (table, ← h) k

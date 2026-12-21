@@ -23,27 +23,3 @@ from mathlib.Prelude.Algebra use Pi-has_zero, le-abs_self
 from mathlib.Prelude.Base use Coded, in_all, in_eq, ℚ_coded, 𝟘, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Prelude.Measure use
     MeasurableSpace, Measure, Measure-coded, Measure-fun_like, Measure-outer_measure_class, ◌≤ᵐ⟨◌⟩◌
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use of_real-le-of_real
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {μ : Measure α} where
-  pub lintegral-of_real-le-lintegral-enorm :
-      (f : α → ℝ) → ∫⁻∂ μ (λ x. EnnReal.of_real (f x)) ≤ ∫⁻∂ μ λ x. ‖ f x ‖ₑ
-  unfolding ◌≤ᵖ◌
-  lintegral-of_real-le-lintegral-enorm f = lintegral_mono (
-      in_all λ x.
-        rw (← of_real-norm (f x))
-          (EnnReal.of_real-le-of_real (rw (Real.norm-eq-abs (f x)) (le-abs_self (f x)))))
-
-  pub lintegral-enorm_of_ae_nonneg : {f : α → ℝ} (h_nonneg : 𝟘 ≤ᵐ⟨ μ ⟩ f)
-      → ∫⁻∂ μ (λ x. ‖ f x ‖ₑ) ≡ ∫⁻∂ μ λ x. EnnReal.of_real (f x)
-  unfolding EventuallyEqᵖ EventuallyLeᵖ
-  lintegral-enorm_of_ae_nonneg h_nonneg =
-      lintegral_congr_ae (Eventually.mono h_nonneg λ _ hx. in_eq (Real.enorm-eq-of_real hx))
-
-  pub lintegral-enorm_of_nonneg :
-      {f : α → ℝ} (h_nonneg : 𝟘 ≤ f) → ∫⁻∂ μ (λ x. ‖ f x ‖ₑ) ≡ ∫⁻∂ μ λ x. EnnReal.of_real (f x)
-  unfolding EventuallyLeᵖ
-  lintegral-enorm_of_nonneg h_nonneg =
-      lintegral-enorm_of_ae_nonneg (Eventually.of_forall (Pi.le_def.0 h_nonneg))

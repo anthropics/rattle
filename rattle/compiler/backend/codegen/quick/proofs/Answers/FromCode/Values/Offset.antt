@@ -30,35 +30,3 @@ pub from_code-values-offset_in_place-returns-clause-same :
 from_code-values-offset_in_place-returns-clause-same known = rw known.end-r (
     keeps_by_staying known.args.r.old known.args.s.old known.args.s.new known.requires.inside
       known.placed-found.ensures.same)
-
-pub from_code-values-offset-returns-clause-meaning :
-    goal.from_code-values-offset-returns-clause-meaning-goal
-from_code-values-offset-returns-clause-meaning known =
-    offset_in_value known.ty.ensures.meaning known.offset_in_place.ensures.meaning
-
-pub from_code-values-offset-ty-requires-clause-exist :
-    goal.from_code-values-offset-ty-requires-clause-exist-goal
-from_code-values-offset-ty-requires-clause-exist known = known.requires.exist
-
-pub from_code-values-offset-ty-requires-clause-inside :
-    goal.from_code-values-offset-ty-requires-clause-inside-goal
-from_code-values-offset-ty-requires-clause-inside known = known.requires.inside
-
-pub from_code-values-offset-offset_in_place-requires-clause-exist :
-    goal.from_code-values-offset-offset_in_place-requires-clause-exist-goal
-from_code-values-offset-offset_in_place-requires-clause-exist known =
-    grind_qf only known.ty.ensures.exists
-
-pub from_code-values-offset-offset_in_place-requires-clause-inside :
-    goal.from_code-values-offset-offset_in_place-requires-clause-inside-goal
-from_code-values-offset-offset_in_place-requires-clause-inside known = known.ty.ensures.same.0.0
-
-pub from_code-values-offset-returns-clause-exists :
-    goal.from_code-values-offset-returns-clause-exists-goal
-from_code-values-offset-returns-clause-exists known =
-    grind_qf only (known.ty.ensures.exists, known.offset_in_place.ensures.exists)
-
-pub from_code-values-offset-returns-clause-same :
-    goal.from_code-values-offset-returns-clause-same-goal
-from_code-values-offset-returns-clause-same known =
-    grind_qf only (known.ty.ensures.same, known.offset_in_place.ensures.same)

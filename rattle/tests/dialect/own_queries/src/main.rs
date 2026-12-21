@@ -23,27 +23,3 @@ impl<Q> Clone for By<'_, Q> {
     fn clone(&self) -> Self {
         *self
     }
-}
-
-impl<Q> Copy for By<'_, Q> {}
-
-impl<Q: Hash> Hash for By<'_, Q> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.0.hash(state)
-    }
-}
-
-impl<K: Shows<Q>, Q: Eq + Hash> LooseEquivalent<K> for By<'_, Q> {
-    fn equivalent(&self, key: &K) -> bool {
-        self.0 == key.shown()
-    }
-}
-
-fn find<'a, K: Eq + Hash + Shows<Q>, Q: Eq + Hash>(all: &'a HashMap<K, char>, key: &Q) -> Option<&'a char> {
-    all.get(By(key))
-}
-
-fn main() {
-    let all = HashMap::from([(1u8, 'a')]);
-    assert!(find(&all, &1) == Some(&'a') && all.get(By(&2)).is_none());
-}

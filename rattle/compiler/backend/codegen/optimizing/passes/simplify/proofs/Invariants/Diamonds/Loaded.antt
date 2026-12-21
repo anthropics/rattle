@@ -9,14 +9,3 @@ use Rattle.simplify.crate.given {𝓁} as goal
 
 abbrev pub diamonds-loaded-is_loaded : goal.diamonds-loaded-is_loaded-given {0}
 diamonds-loaded-is_loaded = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
-}
-
-abbrev pub diamonds-loaded-source_in : goal.diamonds-loaded-source_in-given {0}
-diamonds-loaded-source_in = record {
-  loop-k = λ now. now.k ≤ now.insts.len;
-  loop-k-measure = λ now. now.k;
-}

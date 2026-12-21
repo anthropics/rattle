@@ -24,28 +24,3 @@ fn main() {
                 a.overflowing_sub(b),
                 a.overflowing_mul(b),
             ];
-            let signed = [
-                c.overflowing_add(d),
-                c.overflowing_sub(d),
-                c.overflowing_mul(d),
-            ];
-            let checked = [c.checked_add(d), c.checked_sub(d), c.checked_mul(d)];
-            let saturated = [
-                c.saturating_add(d),
-                c.saturating_sub(d),
-                c.saturating_mul(d),
-            ];
-            for i in 0..3 {
-                sums[i] = mix(sums[i], unsigned[i].0, unsigned[i].1);
-                sums[3 + i] = mix(sums[3 + i], signed[i].0 as u128, signed[i].1);
-                sums[6 + i] = mix(sums[6 + i], saturated[i] as u128, checked[i].is_some());
-            }
-            sums[9] = mix(sums[9], a.saturating_add(b), a.checked_add(b).is_some());
-            sums[10] = mix(sums[10], a.saturating_sub(b), a.checked_sub(b).is_some());
-            sums[11] = mix(sums[11], a.saturating_mul(b), a.checked_mul(b).is_some());
-        }
-    }
-    for sum in sums {
-        println!("{sum:032x}");
-    }
-}

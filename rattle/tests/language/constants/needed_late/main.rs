@@ -35,39 +35,3 @@ const fn refuses() -> u32 {
 }
 
 const fn spins() -> u32 {
-    loop {}
-}
-
-/// Running it for `UNCALLED` would be a cycle.
-const fn looks_back() -> u32 {
-    UNCALLED + 1
-}
-
-const UNCALLED: u32 = match doublings(2500) {
-    0 => refuses(),
-    1 => spins(),
-    2 => looks_back(),
-    other => other,
-};
-
-/// It is read only at the end of a long run, and computing it takes longer still.
-static SLOW: u32 = doublings(40000);
-
-const fn last_of(table: &[u32; 700]) -> u32 {
-    table[699]
-}
-
-/// Each entry adds to what the table held, so a run that starts over has to start from zeros.
-const READS_LATE: u32 = {
-    let (mut table, mut index) = ([0; 700], 1);
-    while index < 700 {
-        table[index] += table[index - 1] + 3;
-        index += 1;
-    }
-    last_of(&table) + SLOW
-};
-
-fn main() {
-    println!("{BRIEF} {SHORT} {MIDDLE} {LONG} {LONGEST}");
-    println!("{UNCALLED} {} {READS_LATE} {SLOW}", looks_back());
-}

@@ -23,28 +23,3 @@ unfoldable pub from mathlib.CategoryTheory.Monoidal.Free.Coherence.FreeMonoidalC
     full_normalize_iso, inverse_aux, normalize_iso, normalize_iso_app, normalize_iso_app',
     normalize_iso_aux, normalize_map_aux
 pub mod Hom where
-  pub from mathlib.CategoryTheory.Monoidal.Free.Basic.FreeMonoidalCategory.Hom use
-      coded, induction_on
-pub mod HomEquiv where
-  pub from mathlib.CategoryTheory.Monoidal.Free.Basic.FreeMonoidalCategory.HomEquiv use
-      assoc, associator_naturality, close, comp, comp_id, id_comp, id_tensor_hom_id,
-      id_whisker_right, l_hom_inv, l_inv_hom, l_naturality, «open», pentagon, refl, symm, tensor,
-      tensor_hom_comp_tensor_hom, tensor_hom_def, trans, triangle, whisker_left, whisker_left_id,
-      whisker_right, α_hom_inv, α_inv_hom, ρ_hom_inv, ρ_inv_hom, ρ_naturality
-pub mod NormalMonoidalObject where
-  pub from mathlib.CategoryTheory.Monoidal.Free.Coherence.FreeMonoidalCategory.NormalMonoidalObject use
-      coded
-
--- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Monoidal.Free.Basic.FreeMonoidalCategory.mk-comp,
-    mathlib.CategoryTheory.Monoidal.Free.Basic.FreeMonoidalCategory.mk-id,
-    mathlib.CategoryTheory.Monoidal.Free.Basic.FreeMonoidalCategory.mk-tensor,
-    mathlib.CategoryTheory.Monoidal.Free.Basic.FreeMonoidalCategory.mk-whisker_left,
-    mathlib.CategoryTheory.Monoidal.Free.Basic.FreeMonoidalCategory.mk-whisker_right,
-    mathlib.CategoryTheory.Monoidal.Free.Coherence.FreeMonoidalCategory.inclusion-map,
-    mathlib.CategoryTheory.Monoidal.Free.Coherence.FreeMonoidalCategory.normalize_iso_app'-tensor,
-    mathlib.CategoryTheory.Monoidal.Free.Coherence.FreeMonoidalCategory.normalize_iso_app'-unit,
-    mathlib.CategoryTheory.Monoidal.Free.Coherence.FreeMonoidalCategory.normalize_iso_app-tensor,
-    mathlib.CategoryTheory.Monoidal.Free.Coherence.FreeMonoidalCategory.normalize_iso_app_unitor,
-    mathlib.CategoryTheory.Monoidal.Free.Coherence.FreeMonoidalCategory.normalize_iso_aux-hom-app,
-    mathlib.CategoryTheory.Monoidal.Free.Coherence.FreeMonoidalCategory.normalize_iso_aux-inv-app)

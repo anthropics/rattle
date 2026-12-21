@@ -16,21 +16,3 @@ suc m + n = suc (m + n)
 abbrev three-is : Id ℕ 0b11 (suc (suc (suc zero)))
 three-is = refl
 
-abbrev sixteen-is : Id ℕ 0x10 (0o7 + 9)
-sixteen-is = refl
-
-abbrev separated : Id ℕ 1_0 10
-separated = refl
-
-abbrev none-is : Id ℕ 0x0 zero
-none-is = refl
-
-abbrev second : ℕ × ℕ → ℕ
-second p = p.0x1
-
--- where a dimension is expected the numerals that spell 0 and 1 are the interval's endpoints
-abbrev line : 𝕀 → ℕ
-line = λ i. 0b1
-
-abbrev end-is : Id ℕ (line 0x1) 1
-end-is = refl

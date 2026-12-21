@@ -27,32 +27,3 @@ message-impl-Names-bound_name = record {
 }
 
 abbrev pub message-impl-Names-list : goal.message-impl-Names-list-given {0}
-message-impl-Names-list = record {
-  loop-ty = λ now.
-      loops.Counted now.ty-iterator-initial now.ty-iterator
-        λ ty-index. All (CanWrite now.self) now.pieces;
-}
-
-abbrev pub message-impl-Names-named_witness : goal.message-impl-Names-named_witness-given {0}
-message-impl-Names-named_witness = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}
-
-abbrev pub message-impl-Names-with_impls : goal.message-impl-Names-with_impls-given {0}
-message-impl-Names-with_impls = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. All (CanWrite now.self) now.pieces;
-}
-
-abbrev pub message-impl-Names-write : goal.message-impl-Names-write-given {0}
-message-impl-Names-write = record { loop-pieces = λ now. All (CanWrite now.self) now.pieces }
-
-abbrev pub message-trait_shown_by : goal.message-trait_shown_by-given {0}
-message-trait_shown_by = record {
-  loop-inference = λ now. Has now.inference.now.table now.whole;
-  loop-path = λ now. IsTrait now.items.now now.shown;
-}

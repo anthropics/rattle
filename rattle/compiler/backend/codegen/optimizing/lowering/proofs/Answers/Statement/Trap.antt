@@ -11,15 +11,3 @@ from Rattle.x64_refinement.specs.Convention use not_passed
 from std.List use [], ◌∷◌
 from std.Path use refl, ◌∙◌
 
-pub statement-trap-callee-callee-requires-clause-places :
-    goal.statement-trap-callee-callee-requires-clause-places-goal
-statement-trap-callee-callee-requires-clause-places known =
-    (can_send_nothing, can_give_as not_passed [] refl)
-
-pub statement-trap-returns : goal.statement-trap-returns-goal
-statement-trap-returns known =
-    weaken
-      (known.callee-callee.ensures.writes ▷ known.call_bare.ensures.value
-        ▷ known.end.ensures.writes)
-      λ _ _ _ (_, (same, row), (beyond, is_call, _)). (known.callee-callee.result, beyond,
-        rw (← known.trap_for.ensures.value) row, same ∙ is_call)

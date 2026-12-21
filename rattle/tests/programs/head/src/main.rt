@@ -14,19 +14,3 @@ fn head() -> io::Result<()>
     let mut input = BufReader::new(Scanner::new(io::stdin_session()));
     let mut output = Printer::new(io::stdout_session());
     let mut line = Vec::new();
-    input.read_until(b'\n', &mut line)?;
-    output.write_all(&line)?;
-    input.into_inner().into_inner().end();
-    output.into_inner().end();
-    Ok(())
-}
-
-fn main() -> u8
-    always io { specs.Kept specs.Plain io.log }
-    ensures io { result ≡ 0 → specs.PrintedFirstLine io.log }
-{
-    match head() {
-        Ok(()) => 0,
-        Err(_) => 1,
-    }
-}

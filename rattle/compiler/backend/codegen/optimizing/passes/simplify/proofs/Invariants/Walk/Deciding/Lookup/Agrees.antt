@@ -14,18 +14,3 @@ abbrev pub walk-deciding-lookup-agrees-follows : goal.walk-deciding-lookup-agree
 walk-deciding-lookup-agrees-follows = record {
   sides = λ now.
       Live now.out.now now.side
-      × (Alike now.out.now now.t.now now.dom.now now.block now.side now.input
-          → Alike now.out.now now.t.now now.dom.now now.block now.args.value now.input);
-  sides-measure = λ now. now.depth;
-}
-
-abbrev pub walk-deciding-lookup-agrees-picks : goal.walk-deciding-lookup-agrees-picks-given {0}
-walk-deciding-lookup-agrees-picks = record {
-  loop-at = λ now.
-      (now.at.key ≡ now.hint.now.key)
-      × (now.k.lo ≤ now.at.bits)
-      × (now.end ≡ now.hint.now.end)
-      × PicksUpTo now.out.now now.t.now now.dom.now now.block now.hint.now now.bits now.k.lo
-          now.at.bits;
-  loop-at-measure = λ now. now.end - now.at.bits;
-}

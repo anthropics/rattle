@@ -15,19 +15,3 @@ stages-sharing-share_words = record {
   loop-_search = λ now.
       loops.Ranged now._search-initial
         (λ at. now._search-initial ≤ now._search-end → at ≤ now._search-end) now._search
-        λ _search-at.
-          Stepped now.f-initial.old now.f.old now.spare.old now.s.old
-          × StateOk now.eq.old.state
-          × Analyzed now.s.old.analyses now.f.old
-          × SavedSized now.back.old;
-}
-
-abbrev pub stages-sharing-add_all_lows : goal.stages-sharing-add_all_lows-given {0}
-stages-sharing-add_all_lows = record {
-  loop-_search = λ now.
-      loops.Ranged now._search-initial
-        (λ at. now._search-initial ≤ now._search-end → at ≤ now._search-end) now._search
-        λ _search-at.
-          Stepped now.f-initial.old now.f.old now.spare.old now.s.old
-          × Analyzed now.s.old.analyses now.f.old;
-}

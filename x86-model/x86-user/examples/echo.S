@@ -11,15 +11,3 @@ start:  xor edi, edi                            # standard input, and the status
         jz exit
         mov edi, 1                              # standard output, and the status on failure
         js exit
-        mov rdx, rax
-again:  mov eax, 1                              # write
-        syscall
-        test rax, rax
-        jle exit
-        add rsi, rax
-        sub rdx, rax
-        jnz again
-        jmp start
-exit:   mov eax, 231                            # exit_group
-        syscall
-end:

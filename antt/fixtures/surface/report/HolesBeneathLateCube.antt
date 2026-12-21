@@ -24,29 +24,3 @@ data J : Type 0 where
   jp : (i : 𝕀) → J [ i = 0 ↦ ja | i = 1 ↦ jb ]
 
 abbrev q : (n : ℕ) → Vec Bool n → Susp Bool → J
-q n vnil north = ?qn
-q n vnil south = ?qs
-q n vnil (merid true i) = ?qt
-q n vnil (merid false i) = ?qf
-q n (vcons b v) s = ?qc
-
-abbrev f : Susp Bool → J
-f north = ?fn
-f south = ?fs
-f (merid true i) = ?ft
-f (merid false i) = ?ff
-
-abbrev w : Susp S¹ → S¹
-w north = ?wn
-w south = ?ws
-w (merid base i) = base
-w (merid (loop j) i) = ?wl
-
-abbrev k : Susp Bool → ℕ
-k north = ?kn
-k south = zero
-k (merid true i) = go
-  where
-    go : ℕ
-    go = zero
-k (merid false i) = zero

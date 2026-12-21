@@ -32,37 +32,3 @@ impl Harvest for Fenced<Placard> {
     }
 }
 
-/// Nothing says that `P` is a crop, so only the bound can give the seed's type.
-fn gather_first<P>(fields: &[Fenced<P>]) -> Option<<Fenced<P> as Crop>::Seed>
-where
-    Fenced<P>: Harvest,
-{
-    for field in fields {
-        if let Some(seed) = field.gather() {
-            return Some(seed);
-        }
-    }
-    None
-}
-
-/// Here the impl that forwards to `P` fits too, and the bound still decides.
-fn gather_or<P: Crop>(
-    field: &Fenced<P>,
-    spare: <Fenced<P> as Crop>::Seed,
-) -> <Fenced<P> as Crop>::Seed
-where
-    Fenced<P>: Harvest,
-{
-    field.gather().unwrap_or(spare)
-}
-
-fn main() {
-    let fields = [
-        Fenced { plot: Placard(3), is_open: false },
-        Fenced { plot: Placard(8), is_open: true },
-    ];
-    assert!(gather_first(&fields) == Some(8));
-    assert!(gather_first(&fields[..1]).is_none());
-    assert!(gather_or(&fields[0], 5) == 5);
-    assert!(gather_or(&fields[1], 5) == 8);
-}

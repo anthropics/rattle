@@ -17,22 +17,3 @@ drops-linear-add_pieces = record {
 
 abbrev pub drops-linear-add_release : goal.drops-linear-add_release-given {0}
 drops-linear-add_release = record { loop-next = λ now. HoldsAny now.args.places.now now.next }
-
-abbrev pub drops-linear-has_separate_part : goal.drops-linear-has_separate_part-given {0}
-drops-linear-has_separate_part = record { loop-next = λ now. HoldsAny now.args.places.now now.next }
-
-abbrev pub drops-linear-holds_any : goal.drops-linear-holds_any-given {0}
-drops-linear-holds_any = record { loop-next = λ now. HoldsAny now.args.places.now now.next }
-
-abbrev pub drops-linear-refuse_lost_structs : goal.drops-linear-refuse_lost_structs-given {0}
-drops-linear-refuse_lost_structs = record {
-  loop-whole = λ now.
-      loops.Ranged now.whole-initial (λ at. now.whole-initial ≤ now.whole-end → at ≤ now.whole-end)
-        now.whole λ whole-at. HasAll now.args.draft.now now.parts;
-}
-
-abbrev pub drops-linear-split_linear_structs : goal.drops-linear-split_linear_structs-given {0}
-drops-linear-split_linear_structs = record {
-  loop-index =
-      λ now. Extends now.args.cx.old.types now.cx.old.types × HasAll now.args.draft.now now.found;
-}

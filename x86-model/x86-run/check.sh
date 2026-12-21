@@ -19,23 +19,3 @@ observe() { { echo some input | timeout 600 "$@" && echo status 0 || echo status
 same() {
   model=$(observe "$runner" "$@") native=$(observe "$@")
   [ "$model" = "$native" ] && return
-  printf 'differs: %s\non the model:\n%s\nnatively:\n%s\n' "$*" "$model" "$native"
-  exit 1
-}
-
-# A kernel that prints 7 and halts.
-cc -static -nostdlib -e 0x401000 -x assembler -o .lake/kernel - << 'END'
-mov $0x3F8, %dx; mov $0x37, %al; out %al, %dx; hlt
-END
-boots() { [ "$(observe "$runner" --boot .lake/kernel "$@")" = "7status 0" ] || { echo "the test kernel did not boot: $*"; exit 1; }; }
-boots --cores 4
-boots --amd
-boots --interpreter
-[ -z "$BOOT_ONLY" ] || exit 0  # the runs below need Landlock
-"$runner" "$examples/hello" > /dev/null  # says why, if this computer cannot run processes
-
-for example in hello echo threads; do same "$examples/$example"; done
-same "$(command -v ls)" -l /usr
-same "$(command -v sha256sum)"
-same /bin/sh -c '/bin/echo a; tr a-z A-Z | rev'
-echo ok

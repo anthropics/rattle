@@ -22,27 +22,3 @@ abbrev pub closures-hides_a_field : goal.closures-hides_a_field-given {0}
 closures-hides_a_field = record {
   loop-variant =
       λ now. loops.Counted now.variant-iterator-initial now.variant-iterator λ variant-index. Unit;
-  loop-capture =
-      λ now. loops.Counted now.capture-iterator-initial now.capture-iterator λ capture-index. Unit;
-  loop-argument = λ now. Unit;
-  loop-name = λ now. Unit;
-  loop-access = λ now. Unit;
-}
-
-abbrev pub closures-impl-Closure-a-clauses : goal.closures-impl-Closure-a-clauses-given {0}
-closures-impl-Closure-a-clauses = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub closures-names_in_scope : goal.closures-names_in_scope-given {0}
-closures-names_in_scope = record {
-  loop-name = λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-index. Unit;
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub closures-result_members : goal.closures-result_members-given {0}
-closures-result_members = record { loop-owner = λ now. Unit }

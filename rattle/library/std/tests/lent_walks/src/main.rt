@@ -29,34 +29,3 @@ fn is_walked<'a>(
             _ => return false,
         }
     }
-    entries.next().is_none() && entries.next_back().is_none()
-}
-
-fn walks(len: u64) -> bool {
-    let mut map: BTreeMap<u64, u64> = (0..len).map(|key| (key, 0)).collect();
-    let periods = [1, 2, 3, 70, u64::MAX];
-    periods.iter().all(|&period| {
-        is_walked(map.iter_mut(), 0, len, period)
-            && is_walked(
-                map.range_mut(len / 3..len - len / 5),
-                len / 3,
-                len - len / 5,
-                period,
-            )
-    }) && map.values().sum::<u64>() == 5 * (len + len - len / 5 - len / 3)
-}
-
-fn operates(len: u64) -> bool {
-    let twos: BTreeSet<u64> = (0..len).map(|it| it * 2).collect();
-    let threes: BTreeSet<u64> = (0..len).map(|it| it * 3).collect();
-    let both = &twos & &threes;
-    both.iter().copied().eq((0..len * 2).step_by(6))
-        && (&twos | &threes).len() + both.len() == twos.len() + threes.len()
-        && &(&twos - &threes) | &both == twos
-        && &twos ^ &threes == &(&twos | &threes) - &both
-}
-
-fn main() -> u8 {
-    let lens = [0, 1, 63, 64, 100, 4095, 4096, 5000, 270_000];
-    u8::from(!lens.iter().all(|&len| walks(len) && operates(len)))
-}

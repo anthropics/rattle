@@ -22,27 +22,3 @@ mod _ (width : ℕ) where
   abbrev pub from_places : ((place : ℕ) → Bool) → ℕ
   from_places is_set = sum_places width λ place. cond (is_set place) (2 ^ place) 0
 
-  abbrev pub rotated_right : (bits amount : ℕ) → ℕ
-  rotated_right bits amount = from_places λ place. bit_at bits ((place + amount) % width)
-
-  abbrev pub bits_reversed : (bits : ℕ) → ℕ
-  bits_reversed bits = from_places λ place. bit_at bits (width - 1 - place)
-
-  abbrev pub bytes_swapped : (bits : ℕ) → ℕ
-  bytes_swapped bits = from_places λ place. bit_at bits (width - 8 - place / 8 * 8 + place % 8)
-
-  -- The low bits, spread over the places where the mask is set.
-  abbrev pub deposited : (bits mask : ℕ) → ℕ
-  deposited bits mask =
-      from_places λ place. bit_at mask place && bit_at bits (count_places place (bit_at mask))
-
-  -- The bits where the mask is set, packed into the low places.
-  abbrev pub extracted : (bits mask : ℕ) → ℕ
-  extracted bits mask = sum_places width λ place.
-      cond (bit_at mask place && bit_at bits place) (2 ^ count_places place (bit_at mask)) 0
-
-  -- The low bits of a product whose additions are exclusive ors.
-  abbrev pub carryless_product : (a b : ℕ) → ℕ
-  carryless_product a b =
-      from_places
-        λ place. eqb (count_places (place + 1) (λ i. bit_at a i && bit_at b (place - i)) % 2) 1

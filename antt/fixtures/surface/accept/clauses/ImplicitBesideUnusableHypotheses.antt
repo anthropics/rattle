@@ -32,36 +32,3 @@ data W : Type 0 where
   sup : (ℕ → W) → W
 
 abbrev height : W → ℕ
-height stop = zero
-height (sup g) = id (suc zero)
-
--- the split on `c`'s first field generalizes its second (whose type mentions it); the next
--- pattern refines that field
-data D : Type 0 where
-  c : (n : ℕ) → Vec ℕ n → D
-
-abbrev firstOr : D → ℕ
-firstOr (c zero vnil) = id zero
-firstOr (c (suc m) (vcons x xs)) = id x
-
--- a nested pattern over a sibling sort in a lone function: the inner field's hypothesis is at
--- the constant Unit motive
-mutual
-  data S0 : Type 0 where
-    c00 : S0
-    c01 : S1 → S0
-  data S1 : Type 0 where
-    c10 : S1
-    c11 : S0 → S1
-
-abbrev lone : S0 → ℕ
-lone c00 = zero
-lone (c01 c10) = id (suc zero)
-lone (c01 (c11 u)) = id (suc (suc zero))
-
-abbrev results : List
-results =
-  cons (height (sup (λ _. stop)))
-  (cons (firstOr (c (suc (suc zero)) (vcons (suc (suc (suc zero))) (vcons zero vnil))))
-  (cons (lone (c01 (c11 (c01 c10))))
-  nil))

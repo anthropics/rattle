@@ -21,26 +21,3 @@ fn resumes(f: &mut Func) {
         f,
         entry,
         words(Cond::Eq, Reg { id: 1 }, imm(0)),
-        first,
-        second,
-    );
-    build::start(f, first);
-    store(f, Width::W8, at(PLACE, 8), imm(1));
-    jump(f, first, second);
-    build::start(f, second);
-    load(f, Width::W64, word, at(PLACE, 0));
-    load(f, Width::W64, again, at(PLACE, 0));
-    bin(f, BinOp::Add, word, reg(word), reg(again));
-    load(f, Width::W64, again, at(PLACE, 0));
-    bin(f, BinOp::Xor, word, reg(word), reg(again));
-    store(f, Width::W64, at(PLACE, 0), reg(word));
-    branch(f, second, words(Cond::Ne, word, imm(0)), first, after);
-    build::start(f, after);
-    done(f, after);
-}
-
-pub fn cases(r: &mut Run) {
-    resumes(&mut r.f);
-    let f = r.simplified(false);
-    assert!(loops(f) == 1 && loads(f, Width::W64).0 <= 2);
-}

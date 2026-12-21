@@ -15,19 +15,3 @@ names-imports-awaits_part_of = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
-}
-
-abbrev pub names-imports-certain_round : names-imports-certain_round-given {0}
-names-imports-certain_round = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-namespace = λ now. Unit;
-}
-
-abbrev pub names-imports-impl-Collector-a-s-collect_import :
-    names-imports-impl-Collector-a-s-collect_import-given {0}
-names-imports-impl-Collector-a-s-collect_import = record {
-  loop-walk = λ now. Unit;
-  loop-index = λ now. now.index-iterator.end ≤ now.index-iterator-initial.end;
-}

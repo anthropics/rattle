@@ -5,9 +5,3 @@
 -- FAULTS: m2t m2
 -- WATCH: f
 -- TRUE: ok
-
-abbrev f : Bool → Bool
-f x = elim x [ true ↦ false | false ↦ true ]
-
-ok : Id Bool (f true) false
-ok = refl

@@ -13,17 +13,3 @@ from agda2antt-slips.FieldImportDep use x
 pub record R : Type 0 where
   pub x : ℕ
   pub c : Base⋅.◌≡◌ {A = ℕ} FieldImportDep⋅.x x
-
--- @generated U
-pub record U (x' : ℕ) : Type 0 where
-  pub x : ℕ
-  pub d : Base⋅.◌≡◌ {A = ℕ} x zero
-
--- @generated mu
-abbrev pub mu : U (suc zero)
-mu = record { x = zero ; d = refl }
-
--- @generated use'
-abbrev pub use' : (r : R) → Base⋅.◌≡◌ {A = ℕ} x (r).x
-use' r = (r).c
-

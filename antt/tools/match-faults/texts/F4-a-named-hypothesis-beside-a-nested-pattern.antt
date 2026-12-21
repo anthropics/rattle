@@ -7,11 +7,3 @@
 -- TRUE: ok
 
 data U : Type 0 where
-  ul : P → U
-  un : U → U → U
-
-abbrev f : U → ℕ
-f t = elim t [ ul (mk a b) ↦ zero | un (l → h) r ↦ suc h ]
-
-ok : Id ℕ (f (un (un (ul (mk zero zero)) (ul (mk zero zero))) (ul (mk zero zero)))) n2
-ok = refl

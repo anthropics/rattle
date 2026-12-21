@@ -14,19 +14,3 @@ impl Drop for Reads<'_> {
 trait Tagged {
     type Guard;
 }
-
-impl<'a> Tagged for &'a u8 {
-    type Guard = Reads<'a>;
-}
-
-struct Named<T: Tagged>(T, String);
-
-fn main() {
-    let mut count = 1;
-    let boxed = Box::new(Named(&count, String::from("a")));
-    let maybe = Some(Named(&count, String::from("b")));
-    let listed = vec![Named(&count, String::from("c"))];
-    assert!(*boxed.0 == 1 && maybe.is_some() && listed[0].1 == "c");
-    count += 1;
-    assert!(count == 2);
-}

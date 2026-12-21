@@ -11,15 +11,3 @@ queue-impl-Helper-new = record { invariant_of-result = λ it. record { never_pan
 
 pub queue-impl-Helper-run : needs.queue-impl-Helper-run-needs
 queue-impl-Helper-run = record {
-  run-allowed = λ it does. absurd (cc only (does, it.ranges.self-invariant.never_panics));
-}
-
-pub queue-impl-Drop-for-Helper-drop : needs.queue-impl-Drop-for-Helper-drop-needs
-queue-impl-Drop-for-Helper-drop = record {
-  drop-value-work-allowed = λ it does. absurd (cc only (does, it.invariant_of-value.never_panics));
-}
-
-pub workers-impl-Workers-start : needs.workers-impl-Workers-start-needs
-workers-impl-Workers-start = record {
-  overflow_add-started = λ it. omega only (it.if-started-all.is, it.saturating_add-all.range);
-}

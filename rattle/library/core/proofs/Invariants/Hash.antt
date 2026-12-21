@@ -19,23 +19,3 @@ hash-Hash-hash_slice g = record {
   loop-index-measure = λ it. it.len - it.index;
 }
 
-abbrev pub hash-fold-impl-FoldHasher-mix_bytes :
-    asked_for.hash-fold-impl-FoldHasher-mix_bytes-given
-hash-fold-impl-FoldHasher-mix_bytes = record {
-  loop-len = λ it.
-      it.at < it.len
-      × (it.at % 16 ≡ 0)
-      × (it.state ≡ blocks it.bytes.now ((it.args.self.old + it.len) % 2 ^ 64) (it.at / 16));
-  loop-len-measure = λ it. it.len - it.at;
-}
-
-abbrev pub hash-sip-impl-Hasher-for-DefaultHasher-write :
-    asked_for.hash-sip-impl-Hasher-for-DefaultHasher-write-given
-hash-sip-impl-Hasher-for-DefaultHasher-write = record {
-  loop-at = λ it. it.at ≤ it.len;
-  loop-at-measure = λ it. it.len - it.at;
-  loop-len = λ it. it.at ≤ it.len;
-  loop-len-measure = λ it. it.len - it.at;
-  loop-at-2 = λ _. Unit {0};
-  loop-at-2-measure = λ it. it.len - it.at;
-}

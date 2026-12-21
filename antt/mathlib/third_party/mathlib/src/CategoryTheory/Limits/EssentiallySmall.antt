@@ -27,32 +27,3 @@ from mathlib.Prelude.Category use
 
 mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (J : Type ℓ₁) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ (C : Type ℓ₃)
     ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ ⦃esJ : EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒥⦄ where
-  pub has_limits_of_shape_of_EssentiallySmall :
-      ⦃losC : HasLimitsOfSize {ℓ₃, ℓ₄, ℓ₅, ℓ₅} 𝒞⦄ → HasLimitsOfShape 𝒥 𝒞
-  has_limits_of_shape_of_EssentiallySmall =
-      HasLimitsOfShape.of_Equivalence (Equivalence.symm (equiv_small_model 𝒥 ⦃esC = esJ⦄))
-
-  pub has_colimits_of_shape_of_EssentiallySmall :
-      ⦃cosC : HasColimitsOfSize {ℓ₃, ℓ₄, ℓ₅, ℓ₅} 𝒞⦄ → HasColimitsOfShape 𝒥 𝒞
-  has_colimits_of_shape_of_EssentiallySmall =
-      HasColimitsOfShape.of_Equivalence (Equivalence.symm (equiv_small_model 𝒥 ⦃esC = esJ⦄))
-
-pub mod HasProductsOfShape where
-  pub of_Small {ℓ κ μ ν} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (β : Type μ) ⦃cβ : Coded β⦄
-      ⦃smallβ : Small {μ, ν} β⦄ ⦃proC : HasProducts {ℓ, κ, ν} 𝒞⦄
-      → HasProductsOfShape β 𝒞
-  of_Small C β ⦃smallβ⦄ ⦃proC⦄ =
-      HasLimitsOfShape.of_Equivalence
-        (Discrete.equivalence (Equiv.symm (equiv_shrink β ⦃smallα = smallβ⦄)))
-        ⦃losJC = dec (proC.out ⬝ ⟨ Shrink β ⟩)⦄
-
-pub mod HasCoproductsOfShape where
-  pub of_Small {ℓ κ μ ν} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (β : Type μ) ⦃cβ : Coded β⦄
-      ⦃smallβ : Small {μ, ν} β⦄ ⦃copC : HasCoproducts {ℓ, κ, ν} 𝒞⦄
-      → HasCoproductsOfShape β 𝒞
-  of_Small C β ⦃smallβ⦄ ⦃copC⦄ =
-      HasColimitsOfShape.of_Equivalence
-        (Discrete.equivalence (Equiv.symm (equiv_shrink β ⦃smallα = smallβ⦄)))
-        ⦃cosJC = dec (copC.out ⬝ ⟨ Shrink β ⟩)⦄

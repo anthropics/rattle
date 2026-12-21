@@ -12,16 +12,3 @@ from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
 
 pub count_is_length : (list : List (Ast Sort.expr)) → count_of (to_many list) ≡ length list
-count_is_length [] = grind
-count_is_length (_ ∷ rest) = let shorter = count_is_length rest in grind
-
-mod _ (old new : Ids) (grows : Grows old new) where
-  HasRest-grows : (it : Rest) → HasRest old it → HasRest new it
-  HasRest-grows it has = grind
-
-  HasWaiting-grows : (it : Waiting) → HasWaiting old it → HasWaiting new it
-  HasWaiting-grows it (takes, rest) = (grind only (grows, takes), HasRest-grows it.rest rest)
-
-  pub HasAllWaiting-grows : (list : List Waiting) → HasAllWaiting old list → HasAllWaiting new list
-  unfolding HasAllWaiting
-  HasAllWaiting-grows list all = λ k d within. HasWaiting-grows (get_or list k d) (all k d within)

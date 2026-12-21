@@ -21,26 +21,3 @@ pub mod Cardinal where
   pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift-id, mk-prod, mk_congr
   pub from mathlib.SetTheory.Cardinal.Order.Cardinal use cantor
   unfoldable pub from mathlib.SetTheory.Cardinal.Continuum.Cardinal use continuum
-mod Set where
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use univ
-
-pub mod Cardinal where
-  -- The cardinality of the complex numbers, as a type.
-  pub mk_complex : ♯ᶜ ℂ ≡ 𝔠
-  mk_complex =
-      rw (mk_congr Complex.equiv_real_prod, mk-prod ℝ ℝ, lift-id, mk_real, continuum-mul_self {0})
-
-  -- The cardinality of the complex numbers, as a set.
-  pub mk-univ_complex : ♯ᶜ ↥ (Set.univ {α = ℂ}) ≡ 𝔠
-  mk-univ_complex = simp (mk_complex, mk-univ)
-
--- The complex numbers are not countable.
-pub not-Countable_complex : ¬ Set.Countable (Set.univ {α = ℂ})
-unfolding Cardinal.continuum
-not-Countable_complex =
-    simp (← Cardinal.le-aleph0_iff_Set-Countable)
-      (not-le.1 (rw Cardinal.mk-univ_complex (Cardinal.cantor ℵ₀)))
-
--- ── rulesets
-pub ruleset simps = (Cardinal.mk_complex)

@@ -24,28 +24,3 @@ SubtractIsRead = IsReadAs subtract subtracting
 
 abbrev pub SubtractingIsWritten : Type 1
 SubtractingIsWritten = IsWritten subtracting subtracting_code
-
-abbrev pub SubtractIsCompiled : Type 1
-SubtractIsCompiled = IsCompiledTo subtract subtracting_code
-
-abbrev pub StoreForeverIsRead : Type 1
-StoreForeverIsRead = IsReadAs store_forever storing_forever
-
-abbrev pub StoringForeverIsWritten : Type 1
-StoringForeverIsWritten = IsWritten storing_forever storing_forever_code
-
-abbrev pub StoreForeverIsCompiled : Type 1
-StoreForeverIsCompiled = IsCompiledTo store_forever storing_forever_code
-
--- With the storage in the area, and with it hidden.
-abbrev pub KeepIsRead : Type 1
-KeepIsRead = IsReadAs keep stored
-
-abbrev pub StorageIsPromoted : Type 1
-StorageIsPromoted = Improves stored promoted
-
-abbrev pub PromotedIsWritten : Type 1
-PromotedIsWritten = IsWritten promoted promoted_code
-
-abbrev pub KeepIsCompiled : Type 1
-KeepIsCompiled = IsCompiledTo keep promoted_code

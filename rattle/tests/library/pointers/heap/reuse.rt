@@ -33,37 +33,3 @@ fn freed_blocks_come_back() {
 fn replace(blocks: &mut [Vec<u8>], seed: usize) {
     let mut at = seed;
     for size in 1..1100 {
-        let batch = size % 20 + 1;
-        let first = at;
-        for _ in 0..batch {
-            at = (at + 617) % blocks.len();
-            blocks[at] = Vec::new();
-        }
-        at = first;
-        for step in 0..batch {
-            at = (at + 617) % blocks.len();
-            blocks[at] = filled(size + step % 3, at as u8);
-        }
-    }
-}
-
-/// Each thread frees what an ended one allocated, and reuses it.
-fn across_threads() {
-    let mut blocks: Vec<Vec<u8>> = (0..2000).map(|index| filled(index % 300 + 1, index as u8)).collect();
-    for seed in 0..6 {
-        let mut moved = Vec::new();
-        thread::scope(|scope| {
-            scope.spawn(|| {
-                replace(&mut blocks, seed);
-                moved = filled(seed + 1, 0);
-            });
-        });
-        replace(&mut blocks, seed + 100);
-        println!("{seed}: {} {}", is_intact(&blocks), moved.len());
-    }
-}
-
-fn main() {
-    freed_blocks_come_back();
-    across_threads();
-}

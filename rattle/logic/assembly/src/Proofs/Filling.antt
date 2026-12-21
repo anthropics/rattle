@@ -26,31 +26,3 @@ fills {index = index} filled lanes = record {
   below = λ i is_in. grind_qf (filled.below i, lanes (i - index));
   above = λ i is_past. grind_qf (filled.above i);
 }
-
-pub tabulated : (count : ℕ) → (ℕ → ℕ) → List ℕ
-tabulated zero _ = []
-tabulated (suc count) f = f 0 ∷ tabulated count λ i. f (suc i)
-
-pub length-tabulated : (count : ℕ) (f : ℕ → ℕ) → length (tabulated count f) ≡ count
-unfolding tabulated
-length-tabulated zero f = refl
-length-tabulated (suc count) f = omega (length-tabulated count λ i. f (suc i))
-
-pub get_or-tabulated :
-    (count : ℕ) (f : ℕ → ℕ) (i : ℕ) → i < count → get_or (tabulated count f) i 0 ≡ f i
-unfolding tabulated
-get_or-tabulated zero f i is_in = absurd omega
-get_or-tabulated (suc count) f zero _ = refl
-get_or-tabulated (suc count) f (suc i) is_in = get_or-tabulated count (λ i. f (suc i)) i omega
-
-pub is_tabulated : (count : ℕ) (f : ℕ → ℕ) (all : List ℕ)
-    → length all ≡ count
-    → ((i : ℕ) → i < count → get_or all i 0 ≡ f i)
-    → all ≡ tabulated count f
-unfolding tabulated
-is_tabulated zero f [] _ _ = refl
-is_tabulated zero f (_ ∷ rest) has_length _ = absurd omega
-is_tabulated (suc count) f [] has_length _ = absurd omega
-is_tabulated (suc count) f (first ∷ rest) has_length each =
-    let later = is_tabulated count (λ i. f (suc i)) rest omega λ i is_in. each (suc i) omega in
-    let head = each 0 omega in λ i. head i ∷ later i

@@ -15,19 +15,3 @@ pub enum Error {
     /// A type has more than `MAX_VARIANTS` variants, or `MAX_FIELDS` fields.
     TooManyMembers,
     /// A type with no parameters is too large, or nests too deeply.
-    NoLayout,
-    /// The item names a term that it lacks, or a term uses a later one.
-    TermOutOfScope,
-    /// A generic call or a method takes a table as a generic argument.
-    TableArgument,
-    /// One of this crate's own checks failed, which is a bug here or in a backend.
-    Inconsistent,
-    /// A type's tag, discriminants or alignment aren't supported.
-    UnsupportedRepr,
-    /// Only a struct of one integer has a range of valid values.
-    MisplacedRange,
-    /// A variant's order doesn't have each field once.
-    BadOrder,
-    /// Two variants have the same discriminant.
-    RepeatedDiscriminant,
-}

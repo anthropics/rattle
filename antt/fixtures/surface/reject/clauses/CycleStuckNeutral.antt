@@ -8,12 +8,3 @@
 -- `elim` is refused for that equation.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc k + m = suc (k + m)
-
-abbrev stuck1 : (n : ℕ) → Prim.Id ℕ n (n + n) → Prim.⊥
-stuck1 n e = elim e [ ]

@@ -14,19 +14,3 @@ pub record Facts (Step : Type 0) : Type 1 where
   -- The place isn't `Copy`, and the step overwrites it or ends its scope.
   pub Loses : Step → Type 0
 
-mod _ {Step : Type 0} (facts : Facts Step) where
-  -- Some path comes here from a step that is a `Start`, and passes no `Stop`.
-  pub data IsAfter (Start Stop : Step → Type 0) : Step → Type 0 where
-    starts :
-        {step next : Step} → Start step → facts.IsFollowedBy step next → IsAfter Start Stop next
-    goes_on : {step next : Step}
-        → IsAfter Start Stop step
-        → ¬ (Stop step)
-        → facts.IsFollowedBy step next
-        → IsAfter Start Stop next
-
-  abbrev pub IsFullWhenUsed : Type 0
-  IsFullWhenUsed = (step : Step) → facts.Uses step → ¬ (IsAfter facts.Empties facts.Fills step)
-
-  abbrev pub IsNeverLost : Type 0
-  IsNeverLost = (step : Step) → facts.Loses step → ¬ (IsAfter facts.Fills facts.Empties step)

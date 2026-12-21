@@ -5,9 +5,3 @@
 
 trait A<T> {}
 impl<S> A<u16> for S {}
-fn g<S: A<T>, T>() {}
-fn h<S: A<u8>>() {
-    g::<S, _>();
-    g::<S, u16>();
-}
-fn main() -> u8 { 0 }

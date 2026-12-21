@@ -30,35 +30,3 @@ pub mod Algebra where
 
   pub mod IsCentral where
     pub from mathlib.Algebra.Central.Defs.Algebra.IsCentral use mk, out
-
-pub mod Matrix where
-  pub from mathlib.Data.Matrix.Basis.Matrix use center-eq-scalar-image
-  unfoldable pub from mathlib.Data.Matrix.Basic.Matrix use scalar_alg_hom
-
-pub mod Matrix where
-  pub subalgebra_center-eq-scalar_alg_hom-map {ℓ κ μ} :
-      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃ftn : Fintype n⦄
-      ⦃dn : DecidableEq n⦄
-      → Subalgebra.center R (Matrix n n A)
-        ≡ Subalgebra.map (scalar_alg_hom n R) (Subalgebra.center R A)
-  unfolding DFunLike.coe scalar_alg_hom RingHomClass.to_ring_hom SetLike.coe Subalgebra.center
-      Subalgebra.map Subsemiring.center Subsemiring.map
-  subalgebra_center-eq-scalar_alg_hom-map =
-      Injective.unfold Subalgebra.set_like.coe_injective' _ _ center-eq-scalar-image
-
-pub mod Algebra where
-  pub mod IsCentral where
-    instance pub matrix {ℓ κ μ} :
-        (K : Type ℓ) ⦃cK : Coded K⦄ (D : Type κ) ⦃cD : Coded D⦄ ⦃sK : CommSemiring K⦄
-        ⦃sD : Semiring D⦄ ⦃algKD : Algebra K D⦄ ⦃cenKD : IsCentral K D⦄ (ι : Type μ) ⦃cι : Coded ι⦄
-        ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
-        → IsCentral K (Matrix ι ι D)
-    matrix K D ι = mk (
-        le_of_le_of_eq
-          (le_of_eq_of_le Matrix.subalgebra_center-eq-scalar_alg_hom-map (Subalgebra.map_mono out))
-          (map-bot _))
-
-  from IsCentral use matrix as IsCentral-matrix
-
-pub from Algebra.IsCentral use matrix as Algebra-IsCentral-matrix

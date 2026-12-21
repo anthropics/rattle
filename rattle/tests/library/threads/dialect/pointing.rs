@@ -5,10 +5,3 @@
 
 use std::thread;
 
-fn on_a_thread<T: Sync, R: Send>(item: &T, read: fn(&T) -> R) -> R {
-    thread::scope(|scope| scope.spawn(move || read(item)).join().unwrap())
-}
-
-fn main() {
-    println!("{}", on_a_thread(&String::from("four"), String::len));
-}

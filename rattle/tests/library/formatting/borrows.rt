@@ -12,16 +12,3 @@ fn escapes() -> Arguments<'static> {
     format_args!("{number}")
 }
 
-fn is_changed() {
-    let mut number = 1;
-    let arguments = format_args!("{number}");
-    number = 2;
-    println!("{arguments}");
-}
-
-fn is_moved() {
-    let text = String::new();
-    let arguments = format_args!("{}", text);
-    drop(text);
-    println!("{arguments}");
-}

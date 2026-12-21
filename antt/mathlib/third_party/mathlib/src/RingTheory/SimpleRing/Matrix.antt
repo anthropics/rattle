@@ -15,20 +15,3 @@ from mathlib.Prelude.Base use Coded, Nonempty
 from mathlib.Prelude.Basic use
     CompleteLattice-to_bounded_order, Fintype, PartialOrder-to_preorder, Preorder-to_le
 from mathlib.RingTheory.SimpleRing.Defs use IsSimpleRing, IsSimpleRing-simple
-from mathlib.RingTheory.TwoSidedIdeal.Basic use TwoSidedIdeal-coded, TwoSidedIdeal-partial_order
-from mathlib.RingTheory.TwoSidedIdeal.Lattice use TwoSidedIdeal-complete_lattice
-pub mod IsSimpleRing where
-  pub from mathlib.RingTheory.SimpleRing.Defs.IsSimpleRing use mk
-mod OrderIso where
-  pub from mathlib.Order.Atoms.OrderIso use is_simple_order
-  pub from mathlib.Order.Hom.Basic.OrderIso use symm
-
-pub mod IsSimpleRing where
-  instance pub matrix {ℓ κ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ ⦃ftι : Fintype ι⦄
-      ⦃neι : Nonempty ι⦄ ⦃srA : IsSimpleRing A⦄
-      → IsSimpleRing (Matrix ι ι A)
-  matrix ι A = mk (OrderIso.is_simple_order (OrderIso.symm
-        (TwoSidedIdeal.order_iso_matrix ⦃dn = Classical.dec_eq ι⦄)))
-
-pub from IsSimpleRing use matrix as IsSimpleRing-matrix

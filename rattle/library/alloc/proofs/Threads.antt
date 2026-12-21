@@ -30,34 +30,3 @@ boxed-Box-threads-by_hand D K a =
 
 pub vec-Vec-threads-by_hand : goals.vec-Vec-threads
 unfolding elements_in fkept may_free receipt
-vec-Vec-threads-by_hand D K a =
-    let instance declarations = D in
-    (hlevel (by_shape, in_core), hlevel (by_shape, in_core), hlevel (by_shape, in_core))
-
-pub vec-block-Slots-threads-by_hand : goals.vec-block-Slots-threads
-vec-block-Slots-threads-by_hand D K a =
-    let instance declarations = D in
-    let Self = (fixed_in a).self in
-    let T = parameter_in types.vec-block-Slots-head a 0 in
-    (λ is_send. slots_own Self T (search by_shape depth 12), slots_lend Self T,
-      λ is_sync sends.
-        let is_send = sends.each _ is_sync in
-        slots_own Self T (search (by_shape, is_send) depth 12))
-
-pub pin-PinBox-threads-by_hand : goals.pin-PinBox-threads
-pin-PinBox-threads-by_hand D K a =
-    let instance declarations = D in
-    (hlevel (by_shape, in_core, in_alloc), hlevel (by_shape, in_core, in_alloc),
-      hlevel (by_shape, in_core, in_alloc))
-
-pub pin-object-PinBoxDyn-threads-by_hand : goals.pin-object-PinBoxDyn-threads
-pin-object-PinBoxDyn-threads-by_hand D K a =
-    let instance declarations = D in
-    (hlevel (by_shape, in_core, in_alloc), hlevel (by_shape, in_core, in_alloc),
-      hlevel (by_shape, in_core, in_alloc))
-
-pub object-BoxDyn-threads-by_hand : goals.object-BoxDyn-threads
-object-BoxDyn-threads-by_hand D K a =
-    let instance declarations = D in
-    (hlevel (by_shape, in_core, in_alloc), hlevel (by_shape, in_core, in_alloc),
-      hlevel (by_shape, in_core, in_alloc))

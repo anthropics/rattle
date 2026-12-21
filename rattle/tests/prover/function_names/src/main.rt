@@ -8,13 +8,3 @@ fn with_a_ghost(byte: u8) -> u8
 {
     byte
 }
-
-fn twice<T: Default>() -> (T, T) {
-    let make = T::default;
-    (make(), make())
-}
-
-fn main() -> u8 {
-    let _uncalled = with_a_ghost;
-    twice::<u8>().0
-}

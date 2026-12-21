@@ -20,25 +20,3 @@ unfoldable pub P :
     (n : HLevel) {A : Type ℓ} {B : A → Type ℓ'} (conA : IsConnected (suc n) A)
     (hlevB : (a : A) → IsOfHLevel n (B a)) (p : (x : A) × B x) (x : A)
     → TypeOfHLevel {ℓ'} n
-P n {A = A} {B = B} conA hlevB p a = (B a, hlevB a)
-
--- @generated elim'
-unfoldable pub elim' :
-    (n : HLevel) {A : Type ℓ} {B : A → Type ℓ'} (conA : IsConnected (suc n) A)
-    (hlevB : (a : A) → IsOfHLevel n (B a)) (p : (x : A) × B x) (a : A)
-    → B a
-unfolding P
-elim' n {A = A} {B = B} conA hlevB p =
-    (elim-IsIso-precompose {A = Unit} {B = A} (λ tt'. p.0) n (P n {A = A} {B = B} conA hlevB p)
-        (con* n {A = A} {B = B} conA hlevB p)).inv
-      λ x. p.1
-
--- @generated β
-unfoldable pub β :
-    (n : HLevel) {A : Type ℓ} {B : A → Type ℓ'} (conA : IsConnected (suc n) A)
-    (hlevB : (a : A) → IsOfHLevel n (B a)) (p : (x : A) × B x)
-    → ◌≡◌ {A = B p.0} (elim' n {A = A} {B = B} conA hlevB p p.0) p.1
-unfolding elim'
-β n {A = A} {B = B} conA hlevB p =
-    elim-IsIso-precomposeβ {A = Unit} {B = A} (λ tt'. p.0) n (P n {A = A} {B = B} conA hlevB p)
-      (con* n {A = A} {B = B} conA hlevB p) (λ x. p.1) tt

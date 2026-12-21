@@ -11,16 +11,3 @@ data J : Type 0 where
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
-abbrev length : {A : Type 0} → List A → ℕ
-length nil = zero
-length (cons x xs) = suc (length xs)
-
-data X : ℕ → ℕ → Type 0 where
-  c1 : {n : ℕ} → X n zero
-  c2 : {m n : ℕ} → X (suc m) (suc n)
-
-abbrev g : (l : List ℕ) → X (length l) zero → J
-g l c1 = ja

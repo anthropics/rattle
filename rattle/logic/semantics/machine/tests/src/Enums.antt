@@ -31,36 +31,3 @@ nested_variant part =
           ⨾ skip ]
 
 outer_is_some : Ends (nested_variant λ whole. whole) [] (returned (int u32 (pos 1)))
-outer_is_some = runs refl
-
-inner_is_none : Ends (nested_variant λ whole. field_of whole 1 0) [] (returned (int u32 (pos 0)))
-inner_is_none = runs refl
-
--- Types are nominal, so one option's `None` is not another's.
-wrong_enum_faults :
-    Ends
-      (program x86_64 types
-        [ fn [] unit [ named 1 ] λ x. x ≔ construct (named 2) 0 [] ⨾ abort user_abort ⨾ skip ])
-      [] faulted
-wrong_enum_faults = runs refl
-
-wrong_variant_faults :
-    Ends
-      (program x86_64 types
-        [ fn [] unit [ named 6, int u32 ] λ x field.
-            x ≔ construct (named 6) 0 [ constant (int u32) 1 ]
-            ⨾ field ≔ extract (copy x) 1 0
-            ⨾ abort user_abort
-            ⨾ skip ])
-      [] faulted
-wrong_variant_faults = runs refl
-
-uninit_is_a_value :
-    Ends
-      (program x86_64 []
-        [ fn [] unit
-            [ maybe_uninit long ]
-            λ x. x ≔ operand (constant (maybe_uninit long) 0) ⨾ return (constant unit 0) ⨾ skip ])
-      []
-      (returned unit)
-uninit_is_a_value = runs refl

@@ -19,24 +19,3 @@ macro_rules! run_requested {
 }
 
 /// The argument is the id of the one test to run, in hexadecimal.
-pub fn requested() -> Option<u64> {
-    let argument = std::env::args().nth(1)?;
-    u64::from_str_radix(&argument, 16).ok()
-}
-
-pub trait Outcome {
-    fn status(self) -> u8;
-}
-
-impl Outcome for () {
-    fn status(self) -> u8 {
-        PASSED
-    }
-}
-
-/// A test that has a result turns it into an exit status, as `main` does.
-impl Outcome for u8 {
-    fn status(self) -> u8 {
-        if self == 0 { PASSED } else { RETURNED_AN_ERROR }
-    }
-}

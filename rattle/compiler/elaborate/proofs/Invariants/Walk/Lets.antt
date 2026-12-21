@@ -19,23 +19,3 @@ walk-lets-impl-Walk-a-extend_borrows = record {
 
 abbrev pub walk-lets-impl-Walk-a-extend_place : walk-lets-impl-Walk-a-extend_place-given {0}
 walk-lets-impl-Walk-a-extend_place = record {
-  loop-written = λ now. Keeps now.self-initial.old now.self.old × HasExpr now.self.old now.current;
-}
-
-abbrev pub walk-lets-impl-Walk-a-has_ref_behind_default :
-    walk-lets-impl-Walk-a-has_ref_behind_default-given {0}
-walk-lets-impl-Walk-a-has_ref_behind_default = record {
-  loop-walk = λ now. now.walk ≡ now.self.now.tree.now;
-}
-
-abbrev pub walk-lets-impl-Walk-a-has_written_ref : walk-lets-impl-Walk-a-has_written_ref-given {0}
-walk-lets-impl-Walk-a-has_written_ref = record {
-  loop-walk = λ now. now.walk ≡ now.self.now.tree.now;
-}
-
-abbrev pub walk-lets-impl-Walk-a-mark_unassigned : walk-lets-impl-Walk-a-mark_unassigned-given {0}
-walk-lets-impl-Walk-a-mark_unassigned = record {
-  loop-variable = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator
-        λ variable-index. Keeps now.self-initial.old now.self.old;
-}

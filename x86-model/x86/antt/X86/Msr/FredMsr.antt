@@ -34,38 +34,3 @@ ofIndex index =
       (0x1D2 # 32, ssp2),
       (0x1D3 # 32, ssp3),
       (0x1D4 # 32, config),
-    ]
-
-unfoldable pub read : (f : Fred) → FredMsr → Bits 64
-read f config = FredConfig-toBits f.config
-read f stklvls = f.stklvls
-read f (rsp level) = Table.get f.rsp level
-read f ssp1 = f.ssp1
-read f ssp2 = f.ssp2
-read f ssp3 = f.ssp3
-
-unfoldable pub valid : (c : CpuModel) (v : Bits 64) → FredMsr → Bool
-valid c v config = CpuModel-canonical c v && FredConfig-toBits (FredConfig-ofBits v) == v
-valid c v stklvls = true
-valid c v (rsp _) = CpuModel-canonical c v && Bits.slice v 0 6 == 0 # 6
-valid c v ssp1 = CpuModel-canonical c v && Bits.slice v 0 3 == 0 # 3
-valid c v ssp2 = CpuModel-canonical c v && Bits.slice v 0 3 == 0 # 3
-valid c v ssp3 = CpuModel-canonical c v && Bits.slice v 0 3 == 0 # 3
-
-unfoldable pub assign : (v : Bits 64) (f : Fred) → FredMsr → Fred
-assign v f config = record f { config = FredConfig-ofBits v }
-assign v f stklvls = record f { stklvls = v }
-assign v f (rsp level) = record f { rsp = Table.set f.rsp level v }
-assign v f ssp1 = record f { ssp1 = v }
-assign v f ssp2 = record f { ssp2 = v }
-assign v f ssp3 = record f { ssp3 = v }
-
-unfoldable pub write : (reg : FredMsr) (v : Bits 64) → Sem Unit
-write reg v = do
-  stuckUnless (← quirk Quirk.fredDocumented)
-  gpIf (! valid (← cpu) v reg)
-  modifyRegs (setFred λ f. assign v f reg)
-
-unfoldable pub spec : (reg : FredMsr) → MsrSpec
-spec reg =
-    MsrSpec.serializing (λ x. CpuModel-has x Feature.fred) (λ r. pure (read r.fred reg)) (write reg)

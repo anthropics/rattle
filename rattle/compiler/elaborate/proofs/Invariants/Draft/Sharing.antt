@@ -24,28 +24,3 @@ abbrev pub draft-sharing-impl-Sharing-close_blocks :
 draft-sharing-impl-Sharing-close_blocks = record {
   loop-self = λ now. now.out.old ≡ now.out-initial.old;
 }
-
-abbrev pub draft-sharing-impl-Sharing-open_blocks : draft-sharing-impl-Sharing-open_blocks-given {0}
-draft-sharing-impl-Sharing-open_blocks = record {
-  loop-self = λ now. now.out.old ≡ now.out-initial.old;
-}
-
-abbrev pub draft-sharing-impl-Sharing-release : draft-sharing-impl-Sharing-release-given {0}
-draft-sharing-impl-Sharing-release = record { loop-self = λ now. now.out.old ≡ now.out-initial.old }
-
-abbrev pub draft-sharing-impl-Sharing-write_all : draft-sharing-impl-Sharing-write_all-given {0}
-draft-sharing-impl-Sharing-write_all = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. now.out.old ≡ now.out-initial.old;
-}
-
-abbrev pub draft-sharing-impl-Sharing-write_unshared :
-    draft-sharing-impl-Sharing-write_unshared-given {0}
-draft-sharing-impl-Sharing-write_unshared = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. now.out.old ≡ now.out-initial.old;
-}

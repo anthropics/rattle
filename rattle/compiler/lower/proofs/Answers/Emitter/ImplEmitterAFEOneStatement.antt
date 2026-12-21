@@ -17,22 +17,3 @@ emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-stored know
 
 pub emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-typed :
     goal.emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-typed-goal
-emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-typed known =
-    grind (usual, elements)
-
-pub emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-structured :
-    goal.emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-structured-goal
-emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-structured known =
-    grind (usual, elements)
-
-pub emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-visited :
-    goal.emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-visited-goal
-emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-visited known =
-    let it = known.args.self.old in
-    let statement = known.statement.result.now in
-    let stored = is_in_body it known.args.point.field-0 statement known.statement.ensures.value in
-    let sound = stored_is_sound it statement known.requires.ready stored in sound.visited
-
-pub emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-inner :
-    goal.emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-inner-goal
-emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-inner known = search bounds

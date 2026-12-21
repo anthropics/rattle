@@ -11,16 +11,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Susp (A : Type 0) : Type 0 where
-  north : Susp A
-  south : Susp A
-  merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
-
-abbrev halve : Susp ℕ → ℕ
-halve north = zero
-halve south = zero
-halve (merid zero i) = zero
-halve (merid (suc m) i) = halve (merid m i)
-
-abbrev probe : (i : 𝕀) → ℕ
-probe i = halve (merid (suc (suc zero)) i)

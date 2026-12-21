@@ -21,25 +21,3 @@ rattle_binary(
         "//library/std",
     ],
 )
-
-verdict_test(
-    name = "verdict_test",
-    program = ":demo",
-)
-
-sh_test(
-    name = "run_test",
-    size = "medium",
-    srcs = ["run.sh"],
-    args = [
-        "$(rootpath :demo)",
-        "$(rootpath //examples/ray_tracer/claim)",
-    ],
-    data = [
-        ":demo",
-        "//examples/ray_tracer/claim",
-    ],
-    tags = [
-        "runs_program",
-    ],
-)

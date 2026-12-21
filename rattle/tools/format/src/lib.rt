@@ -24,29 +24,3 @@ pub enum Error {
     Syntax {
         origin: u32,
         span: Span,
-        error: syntax::Error,
-    },
-    OutputTooLarge,
-    /// The new layout would read differently, as `1 .0` would without its space.
-    WouldChangeProgram,
-}
-
-pub fn format(source: &SourceFile) -> Result<SourceFile, Error>
-    ensures { IfOk result (IsReformatted source.now) }
-{
-    let file = syntax::parse_borrowed(source);
-    let nodes = tree::read(&file)?;
-    let Ok(text) = String::from_utf8(rules::lay_out(nodes.as_slice())) else {
-        return Err(Error::WouldChangeProgram);
-    };
-    let Ok(output) = SourceFile::new(text) else {
-        return Err(Error::OutputTooLarge);
-    };
-
-    if tokens::are_same(source.as_str().as_bytes(), output.as_str().as_bytes())
-        && syntax::is_same_program(source, &output)
-    {
-        return Ok(output);
-    }
-    Err(Error::WouldChangeProgram)
-}

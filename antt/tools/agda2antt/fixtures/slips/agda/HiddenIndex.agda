@@ -13,18 +13,3 @@ data Shape : ℕ → Set where
   leaf : Shape zero
   node : {n : ℕ} → Shape n → Shape (suc n)
 
-data Same : ∀ {n} → Shape n → Shape n → Set where
-  same-leaf : Same leaf leaf
-  same-node : ∀ {n} {s t : Shape n} → Same s t → Same (node s) (node t)
-
-same-refl : ∀ {n} (s : Shape n) → Same s s
-same-refl leaf = same-leaf
-same-refl (node s) = same-node (same-refl s)
-
--- the index given by name at a use, and a match that refines it
-depth : ∀ {n} {s t : Shape n} → Same {n} s t → ℕ
-depth same-leaf = zero
-depth (same-node p) = suc (depth p)
-
-depth-it : depth (same-refl (node (node leaf))) ≡ suc (suc zero)
-depth-it = refl

@@ -31,35 +31,3 @@ elim₊-coe_rev {A = A} n B {u = u} {v = v} q z =
           t)
       (λ k. coe k 1 (_. B u) (coe 1 0 (m. B (q m)) z))
 
-abbrev pub elim₊ {ℓ ℓ'} :
-    {A : Type ℓ}
-    → (n : Nat) → (B : ∥◌∥◌ {ℓ} A (suc n) → Type ℓ')
-    → (hB : (x : ∥◌∥◌ {ℓ} A (suc n)) → IsOfHLevel {ℓ'} (suc n) (B x)) → (g : (a : A) → B (∣◌∣ a))
-    → (x : ∥◌∥◌ {ℓ} A (suc n)) → B x
-elim₊ {A = A} n B hB g x = elim x as (λ t. B t) [
-  | ∣◌∣ a ↦ g a
-  | hub (f' → f'ᴰ) ↦
-      (IsOfHLevel→IsSphereFilled {ℓ'} (B (hub f')) n (hB (hub f')) (λ x'.
-        subst {ℓ, ℓ'} {A = ∥◌∥◌ {ℓ} A (suc n)} {x = f' x'} {y = hub f'} B
-          (λ i. rev {A = HubAndSpoke {ℓ} A n} (λ k. spoke f' x' k) i) (f'ᴰ x'))).0
-  | spoke (f' → f'ᴰ) x i ↦ hcom 0 1 (coe 1 i (k. B (spoke f' x k)) (f'ᴰ x)) [
-    | i = 0 ↦ k.
-        rev {A = B (hub f')}
-          (λ m.
-            ◌∙◌ {ℓ'} {A = B (hub f')}
-              {x = (IsOfHLevel→IsSphereFilled {ℓ'} (B (hub f')) n (hB (hub f')) (λ x'.
-                subst {ℓ, ℓ'} {A = ∥◌∥◌ {ℓ} A (suc n)} {x = f' x'} {y = hub f'} B
-                  (λ i. rev {A = HubAndSpoke {ℓ} A n} (λ k. spoke f' x' k) i) (f'ᴰ x'))).0}
-              {y = coe 0 1 (i'. B (rev {A = HubAndSpoke {ℓ} A n} (λ k'. spoke f' x k') i')) (f'ᴰ x)}
-              {z = coe 1 0 (i'. B (spoke f' x i')) (f'ᴰ x)}
-              ((IsOfHLevel→IsSphereFilled {ℓ'} (B (hub f')) n (hB (hub f')) (λ x'.
-                  subst {ℓ, ℓ'} {A = ∥◌∥◌ {ℓ} A (suc n)} {x = f' x'} {y = hub f'} B
-                    (λ i. rev {A = HubAndSpoke {ℓ} A n} (λ k. spoke f' x' k) i) (f'ᴰ x'))).1
-                x)
-              (elim₊-coe_rev {ℓ, ℓ'} {A = A} n B {u = hub f'} {v = f' x} (λ k'. spoke f' x k')
-                (f'ᴰ x))
-              m)
-          k
-    | i = 1 ↦ _. f'ᴰ x
-  ]
-]

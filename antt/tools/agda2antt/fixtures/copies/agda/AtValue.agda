@@ -10,14 +10,3 @@ open import Base
 record Pr : Set where
   constructor mkPr
   field
-    p1 : ℕ
-    p2 : ℕ
-
-module M (p : Pr) where
-  data D : Set where
-    d : Pr.p1 p ≡ zero → D
-
-open M (mkPr zero (suc zero))
-
-dd : D
-dd = d refl

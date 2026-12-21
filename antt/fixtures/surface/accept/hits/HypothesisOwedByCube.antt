@@ -29,34 +29,3 @@ data D (s : S¹) : Type 0 where
 
 abbrev hn5 : Susp Bool → (s : S¹) → D s → ℕ → Bool
 hn5 north s d0 m = true
-hn5 north base (d1 n) zero = hn5 north base n zero
-hn5 north base (d1 n) (suc m) = hn5 north base (d1 n) m
-hn5 north (loop k) (d1 n) zero = hn5 north (loop k) n zero
-hn5 north (loop k) (d1 n) (suc m) = hn5 north (loop k) (d1 n) m
-hn5 south s d0 m = true
-hn5 south base (d1 n) zero = hn5 south base n zero
-hn5 south base (d1 n) (suc m) = hn5 south base (d1 n) m
-hn5 south (loop k) (d1 n) zero = hn5 south (loop k) n zero
-hn5 south (loop k) (d1 n) (suc m) = hn5 south (loop k) (d1 n) m
-hn5 (merid a j) s d0 m = true
-hn5 (merid a j) base (d1 n) zero = hn5 (merid a j) base n zero
-hn5 (merid a j) base (d1 n) (suc m) = hn5 (merid a j) base (d1 n) m
-hn5 (merid a j) (loop k) (d1 n) zero = hn5 (merid a j) (loop k) n zero
-hn5 (merid a j) (loop k) (d1 n) (suc m) = hn5 (merid a j) (loop k) (d1 n) m
-
-abbrev hn6 : (s : S¹) → D s → ℕ → Bool
-hn6 s d0 m = true
-hn6 base (d1 n) zero = hn6 base n zero
-hn6 base (d1 n) (suc m) = hn6 base (d1 n) m
-hn6 (loop k) (d1 n) zero = hn6 (loop k) n zero
-hn6 (loop k) (d1 n) (suc m) = hn6 (loop k) (d1 n) m
-
-abbrev hr0 : (s : S¹) → D s → ℕ → ℕ
-hr0 s d0 m = m
-hr0 base (d1 n) zero = hr0 base n zero
-hr0 base (d1 n) (suc m) = suc (hr0 base (d1 n) m)
-hr0 (loop k) (d1 n) zero = hr0 (loop k) n zero
-hr0 (loop k) (d1 n) (suc m) = suc (hr0 (loop k) (d1 n) m)
-
-abbrev probe : (j k : 𝕀) → Bool × Bool × ℕ
-probe j k = (hn5 (merid true j) (loop k) (d1 (d1 d0)) (suc (suc zero)) , hn6 (loop k) (d1 (d1 d0)) (suc (suc zero)) , hr0 (loop k) (d1 (d1 d0)) (suc (suc zero)))

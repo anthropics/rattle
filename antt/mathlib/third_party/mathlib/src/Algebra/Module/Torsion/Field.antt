@@ -22,26 +22,3 @@ from mathlib.Algebra.GroupWithZero.Action.Defs use
 from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀
 from mathlib.Algebra.GroupWithZero.Basic use GroupWithZero-to_division_monoid
 from mathlib.Algebra.GroupWithZero.Defs use
-    GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial, MonoidWithZero-to_monoid
-use mathlib.Algebra.GroupWithZero.Regular.IsRegular
-from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
-use mathlib.Algebra.Module.Torsion.Free.Module
-from mathlib.Algebra.Regular.SMul use IsSMulRegularᵖ
-from mathlib.Algebra.Ring.Defs use Semiring-to_monoid, mul_zero_class_of_semiring
-from mathlib.Core.Data.Function use Injectiveᵖ
-from mathlib.Prelude.Base use Coded, ap, in_all₃, in_eq, out_eq, sym, ◌•◌, ◌⁻¹, ◌∙◌
-
-pub mod DivisionSemiring where
-  -- Any (semi)vector space is torsion-free.
-  instance pub to_module_is_torsion_free {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃s𝕜 : DivisionSemiring 𝕜⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃mod𝕜M : Module 𝕜 M⦄
-      → Module.IsTorsionFree 𝕜 M
-  unfolding Injectiveᵖ IsSMulRegularᵖ
-  to_module_is_torsion_free = Module.IsTorsionFree.mk λ r hr. in_all₃ λ m₁ m₂ hm. in_eq (
-      sym (inv-smul-smul₀ (IsRegular.ne-zero hr) m₁)
-      ∙ ap (λ y. r ⁻¹ • y) (out_eq hm)
-      ∙ inv-smul-smul₀ (IsRegular.ne-zero hr) m₂)
-
-pub from DivisionSemiring use
-    to_module_is_torsion_free as DivisionSemiring-to_module_is_torsion_free

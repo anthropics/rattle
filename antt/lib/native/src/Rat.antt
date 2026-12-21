@@ -16,20 +16,3 @@ mod FieldLaws
 mod Floor
 pub mod Frac
 mod LowestTerms
-mod Num
-mod Order
-mod Universal
-unfoldable pub from Defs use computes as field_computes
-unfoldable pub from Defs use *
-unfoldable pub from FieldLaws use *
-unfoldable pub from Floor use *
-unfoldable pub from LowestTerms use *
-unfoldable pub from Num use *
-unfoldable pub from Order use *
-unfoldable pub from Universal use *
-
--- to unfold this is to unfold every operation of ℚ and of ℤ
-unfoldable pub computes : Unit {0}
-unfolding field_computes native.Int.computes floor lowest num fraction <_dec ℚ_discrete fraction_ind
-    ℚ-Iso-Reduced IsUnit-of_int extend extend_hom
-computes = tt

@@ -30,35 +30,3 @@ ap g a = g a
 
 abbrev sqq : {A : Type 0} → (b d : ℕ) → A → Eq ℕ b d → A
 sqq b d x p = x
-
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-
-data W : Type 0 where
-  leaf : W
-  node : (ℕ → W) → W
-
-data P : Type 0 where
-  mk : ℕ → ℕ → P
-
-data Q : Type 0 where
-  pc : ℕ → Q
-  pd : Q
-
-abbrev T2 : ℕ → Type 0
-T2 zero = Q
-T2 (suc n) = Q
-
-data M2 (c : ℕ) : Type 0 where
-  mq : T2 c → ℕ → M2 c
-
-abbrev pick2 : ℕ → ℕ → ℕ
-pick2 zero n = n
-pick2 (suc a) n = n
-
-abbrev f : (c : ℕ) → M2 c → ℕ → ℕ
-f zero p w = w
-f (suc c) (mq pd k) w = w
-f (suc c) (mq (pc x) zero) w = w
-f (suc c) (mq (pc x) (suc k)) w = let z0 : ℕ = unfold dd in zero in f (pick2 ? (suc c)) (mq (pc (suc x)) k) w

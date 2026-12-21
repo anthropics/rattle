@@ -32,36 +32,3 @@ pub fn parts_of(program: &Program, fuel: u32, pool: &Pool) -> Result<Vec<Part>, 
         parts.push(compile_crate(id, main, &library, fuel, pool)?);
     }
 
-    let nothing = Shelf::new();
-    let library = Library::new(
-        &nothing,
-        shelves.iter().collect(),
-        CompilationConfig::default(),
-    );
-    let rest = compile_rest(program.main, &library, &parts, fuel, pool)?;
-    parts.push(rest);
-    Ok(parts)
-}
-
-pub fn link(program: &Program, fuel: u32, pool: &Pool) -> Result<Linked, BuildError> {
-    let parts = parts_of(program, fuel, pool)?;
-    let config = codegen::runtime_config();
-    link_parts(
-        parts,
-        program.main,
-        CompilationConfig::default(),
-        config,
-        pool,
-    )
-}
-
-pub fn build(program: &Program, fuel: u32, pool: &Pool) -> Result<Vec<u8>, BuildError> {
-    let linked = link(program, fuel, pool)?;
-    Ok(executable_for(
-        &program.units,
-        program.main,
-        CompilationConfig::default(),
-        &linked,
-    )?
-    .to_vec())
-}

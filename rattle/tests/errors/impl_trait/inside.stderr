@@ -16,20 +16,3 @@ error: a lifetime may not live long enough
 
 error: a lifetime may not live long enough
   --> inside.rs:19:5
-   |
-19 |     (first, second)
-   |     ^^^^^^^^^^^^^^^
-
-error: a lifetime may not live long enough
-  --> inside.rs:23:5
-   |
-23 |     all.iter().peekable()
-   |     ^^^^^^^^^^
-
-error: this holds a value from `pair`, but `Rc<u8>` doesn't implement `Send`
-  --> inside.rs:34:10
-   |
-34 |     send(pair().1);
-   |          ^^^^^^^^
-
-found 5 errors

@@ -22,26 +22,3 @@ abbrev pub suits-check_declarations : goal.suits-check_declarations-given {0}
 suits-check_declarations = record {
   loop-named = λ now.
       loops.Counted now.named-iterator-initial now.named-iterator
-        λ named-index. Every (Has now.table.now) (take named-index now.wanted.now);
-}
-
-abbrev pub suits-check_functions : goal.suits-check_functions-given {0}
-suits-check_functions = record {
-  loop-named = λ now.
-      loops.Counted now.named-iterator-initial now.named-iterator
-        λ named-index. Every (Has now.table.now) (take named-index now.wanted.now);
-}
-
-abbrev pub suits-check_mentioned : goal.suits-check_mentioned-given {0}
-suits-check_mentioned = record {
-  loop-id = λ now.
-      loops.Counted now.id-iterator-initial now.id-iterator
-        λ id-index. Every (HasId now.table.now) (take id-index now.wanted.now);
-}
-
-abbrev pub suits-check_new : goal.suits-check_new-given {0}
-suits-check_new = record {
-  loop-named = λ now.
-      loops.Counted now.named-iterator-initial now.named-iterator
-        λ named-index. Every (IsNew now.sources.now now.own.now) (take named-index now.changed.now);
-}

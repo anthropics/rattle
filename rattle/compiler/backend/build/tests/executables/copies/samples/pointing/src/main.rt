@@ -25,30 +25,3 @@ fn own_u16() -> fn(u8) -> u8 {
     shifted::<u16>
 }
 
-#[inline(never)]
-fn own_u32() -> fn(u8) -> u8 {
-    shifted::<u32>
-}
-
-#[inline(never)]
-fn own_added<T: Code>() -> fn(u8) -> u8 {
-    added::<T>
-}
-
-fn show(name: &str, first: fn(u8) -> u8, second: fn(u8) -> u8) {
-    let is_same = ptr::fn_addr_eq(first, second);
-    println!("{name}: {is_same} {} {}", through(first, 1), through(second, 2));
-}
-
-fn main() -> u8 {
-    show("theirs first", for_u8(), own_u8());
-    show("ours first", own_u16(), for_u16());
-    show("other types", own_u8(), own_u16());
-    show("nested", shifted::<Next<u16>>, shifted::<Next<Next<u16>>>);
-    show("generic first", own_added::<u8>(), added_for_u8());
-
-    let other = thread::spawn(|| for_u32());
-    let ours = own_u32();
-    show("at once", ours, other.join());
-    0
-}

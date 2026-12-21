@@ -28,33 +28,3 @@ pub fn optimized<Id, Name, Function>(_id: &Id, _name: &Name, _function: &Functio
 /// Lowering starts on a function, or starts over.
 #[inline(always)]
 pub fn lowering<Id, Function>(_id: &Id, _function: &Function) {}
-
-/// Lowering comes to a statement. `pending` counts the open block's instructions, which aren't in the graph yet.
-#[inline(always)]
-pub fn statement<Statement, Graph, Block>(
-    _statement: &Statement,
-    _graph: &Graph,
-    _open: &Block,
-    _pending: usize,
-) {}
-
-/// The passes over Mid start from this graph.
-#[inline(always)]
-pub fn lowered<Graph>(_graph: &Graph) {}
-
-/// The function, between two steps over Mid.
-#[inline(always)]
-pub fn mid<Func>(_function: &Func) {}
-
-/// The function in Low, before its registers are allocated.
-#[inline(always)]
-pub fn selected<Func>(_function: &Func) {}
-
-/// The function with its registers allocated, its items, their sizes and its bytes.
-#[inline(always)]
-pub fn assembled<Func, Items, Places, Code>(
-    _function: &Func,
-    _items: &Items,
-    _places: &Places,
-    _code: &Code,
-) {}

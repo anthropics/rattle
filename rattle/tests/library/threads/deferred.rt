@@ -16,21 +16,3 @@ fn add(total: &mut u32, amount: u32) {
         if let Ok(work) = scope.defer(move || *total = total.wrapping_add(amount)) {
             run_elsewhere(work);
         }
-    });
-}
-
-#[partial]
-fn set_by_drop(flag: &mut bool) {
-    thread::scope(move |scope| drop(scope.defer(move || *flag = true)));
-}
-
-#[partial]
-fn main() {
-    let mut total = 1;
-    add(&mut total, 2);
-    assert!(total == 3);
-
-    let mut has_run = false;
-    set_by_drop(&mut has_run);
-    assert!(has_run);
-}

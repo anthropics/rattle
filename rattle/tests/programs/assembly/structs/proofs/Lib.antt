@@ -35,39 +35,3 @@ note-asm-by_hand _ rays thing valid _ = record {
 
 abbrev Entry : Kind
 Entry = assembly.structs-Entry-kind
-
-abbrev count_in : assembly.structs-Entry-view.Shown → ℕ
-count_in it = it.count
-
-is_second : (all : List (Value Entry))
-    → get_or (map count_in (map assembly.structs-Entry-view.show all)) 1 0
-      ≡ (get_or all 1 (default Entry)).1.1
-is_second (_ ∷ _ ∷ _) = refl
-is_second _ = refl
-
-pub second_count-asm-by_hand : assembly.second_count
-unfolding joined lane
-second_count-asm-by_hand _ entries valid _ =
-    let second = get_or entries.now 1 (default Entry) in
-    let is_small = (valid.0.1 1 omega).1.1 in
-    let is_it = is_second entries.now in
-    record {
-      result = second.1.1;
-      left = tt;
-      is_valid = (is_small, tt);
-      is_allowed = sym is_it;
-      is_only = λ _ _ _ same. (same ∙ is_it, refl);
-      computes = begin omega λ entry known.
-          within 0 6 (omega known.passes.0.0, omega, refl) (refl, omega is_small, tt);
-    }
-
-at_second : {A : Type 0} {it : A} (f : A → ℕ) (all : List A)
-    → get_elem? all 1 ≡ some it
-    → f it ≡ get_or (map f all) 1 0
-at_second _ (_ ∷ _ ∷ _) found = cc only found
-at_second _ _ clash = absurd (cc only clash)
-
-pub second_count-returns : needs.second_count-returns-goal
-second_count-returns known =
-    sym known.fields_of-entries-count.is
-    ∙ at_second count_in known.args.entries.now known.element-entries.is

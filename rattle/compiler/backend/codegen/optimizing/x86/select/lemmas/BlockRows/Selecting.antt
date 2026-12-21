@@ -12,16 +12,3 @@ from Rattle.x64_select.specs.Flags use SweptOr
 from Rattle.x64_select.specs.Steps use SelectedThen
 from Rattle.x64_select_theory.specs.At use Selected
 from std.Logic use inl, inr, ⊎_elim
-from std.Path use ap, ◌∙◌, ◌≡◌
-
--- what select says of its output, from the last step
-pub Selected-then : (s : Signatures) (id : ℕ) (G : Mid.Graph) (f f' : wide_x64_low-specs-Low-Func)
-    → f.id.id ≡ id
-    → Selected (places_at s) G (graph f)
-    → SweptOr f f'
-    → f'.id ≡ f.id
-    → SelectedThen id (places_at s) G (graph f')
-unfolding graph_at
-Selected-then s id G f f' named sel swept same =
-    (ap (λ (x : Rattle.ids.types.FnId). x.id) same ∙ named, graph f, sel,
-      ⊎_elim (λ e. inl e) (λ e. inr e) swept)

@@ -9,13 +9,3 @@ g : (T : Type 0) → T → T
 g = λ T x. hcom 0 1 T [] x
 
 Prod : (A B : Type 0) → Type 0
-Prod = λ A B. {fst : A; snd : B}
-
-Sig : (A : Type 0) (F : A → Type 0) → Type 0
-Sig = λ A F. {fst : A; snd : F fst}
-
-sndIsCom : (A B : Type 0) (t : Prod A B) → Path B (g (Prod A B) t).snd (hcom 0 1 B [] (coe 0 1 (z. B) t.snd))
-sndIsCom = λ A B t. ⟨_⟩ (g (Prod A B) t).snd
-
-fstIsHcom : (A B : Type 0) (t : Prod A B) → Path A (g (Prod A B) t).fst (hcom 0 1 A [] t.fst)
-fstIsHcom = λ A B t. ⟨_⟩ (g (Prod A B) t).fst

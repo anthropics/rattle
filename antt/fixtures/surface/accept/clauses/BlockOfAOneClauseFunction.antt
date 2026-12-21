@@ -18,22 +18,3 @@ data Vec (A : Type 0) : ℕ → Type 0 where
   vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
 abbrev pp : (i : 𝕀) → ℕ [ i = 0 ↦ zero | i = 1 ↦ zero ]
-pp i = go true
-  where
-    go : Bool → ℕ
-    go true = zero
-    go false = zero
-
-abbrev pf : (i : 𝕀) → [ i = 0 ] → ℕ
-pf i = go true
-  where
-    go : Bool → ℕ
-    go true = zero
-    go false = zero
-
-abbrev aa : Bool → ℕ
-aa = elim [ true ↦ go true | false ↦ go false ]
-  where
-    go : Bool → ℕ
-    go true = zero
-    go false = suc zero

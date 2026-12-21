@@ -18,23 +18,3 @@ from mathlib.Topology.MetricSpace.Defs use MetricSpace
 use mathlib.Topology.MetricSpace.Pseudo.Constructions.PseudoMetricSpace
 from mathlib.Topology.MetricSpace.Pseudo.Defs use Dist, Dist-dist, PseudoMetricSpace
 from std.Equiv use ◌≃◌
-pub mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use injective
-
-pub mod Equiv where
-  -- Transfer a `Dist` across an `Equiv`
-  abbrev pub dist {ℓ κ} : {α : Type ℓ} {β : Type κ} (e : α ≃ β) ⦃distβ : Dist β⦄ → Dist α
-  dist e = record { dist = λ x y. Dist-dist (e.0 x) (e.0 y) }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- Transfer a `PseudoMetricSpace` across an `Equiv`
-    abbrev pub pseudometric_space : ⦃metβ : PseudoMetricSpace β⦄ (e : α ≃ β) → PseudoMetricSpace α
-    pseudometric_space ⦃metβ⦄ e = PseudoMetricSpace.induced e.0 metβ
-
-    pub metric_space-Injective : (e : α ≃ β) → Injective e.0
-    unfolding DFunLike.coe
-    metric_space-Injective e = injective e
-
-    -- Transfer a `MetricSpace` across an `Equiv`
-    abbrev pub metric_space : ⦃metβ : MetricSpace β⦄ (e : α ≃ β) → MetricSpace α
-    metric_space ⦃metβ⦄ e = MetricSpace.induced e.0 (metric_space-Injective e) metβ

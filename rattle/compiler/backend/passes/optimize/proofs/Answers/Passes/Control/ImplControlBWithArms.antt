@@ -24,29 +24,3 @@ passes-control-impl-Control-b-with_arms-returns-then-count-eq0 known =
                       (ap is_written can.route) (test_runs can known.if-count-eq0.is)
                       (enters_test can known.args.fall);
               },
-            λ _ _ it. it),
-          refl))
-
-pub passes-control-impl-Control-b-with_arms-returns :
-    goal.passes-control-impl-Control-b-with_arms-returns-goal
-passes-control-impl-Control-b-with_arms-returns known = bridge.but known.last.result (
-    simp (known.last.is, known.end-out, known.end-self)
-      ((record {
-        inside = known.requires.inside;
-        ids = omega only (known.requires.ids, known.if-count-eq0.is);
-        ways =
-            hence_here known.requires.ways
-              λ _ can. one_arm_fewer can _ _ (omega only known.if-count-eq0.is) refl;
-      },
-          λ _ _ it.
-            (record {
-              ordered = it.emits.grows.ordered known.requires.inside.0;
-              ways = later known.requires.ways it.emits.grows it.emits.stays λ more can.
-                  can_still_run more _ _ (can.arms _ (omega only known.if-count-eq0.is)).1;
-            },
-              λ _ _ after. record {
-                emits = after.emits _ _ it.emits;
-                scoped =
-                    λ count before given. after.scoped count (it.scoped count before given).0 tt;
-              })),
-        refl))

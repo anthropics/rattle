@@ -8,12 +8,3 @@ pub use agda2antt-slips.DroppedHidden.Defs.Param
 use agda2antt-slips.Base as Base⋅
 from agda2antt-slips.Base use refl, suc, zero, ℕ
 mod Defs
-
--- @generated sucOps
-abbrev pub sucOps : Param.Ops {Name = ℕ} zero
-sucOps = record { pick = suc }
-
--- @generated thrice-it
-abbrev pub thrice-it : Base⋅.◌≡◌ {A = ℕ} (Param.Use-thrice {Name = ℕ} zero sucOps zero) (suc (suc (suc zero)))
-thrice-it = refl
-

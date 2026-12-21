@@ -20,24 +20,3 @@ abbrev K : {X : Type 0} → X → Type 0 → Type 0
 K x B = B
 
 pub record A : Type 1 where
-  pub p : ℕ → Type 0
-  pub q : ℕ → Type 0
-
-data E (n : ℕ) : Type 0 where
-  mk : E n
-
-abbrev T : (a : A) → Type 0
-T a = (x : a.q zero) → K x (E zero)
-
-abbrev C : ℕ → ℕ → (a : A) → T a → Type 0
-C zero k a t = a.p k
-C (suc n) k a t = C n (dbl k) a t × C n (suc (dbl k)) a t
-
-record S (a : A) (X : Type 0) : Type 0 where
-  s : ℕ
-
-abbrev «use» : {a : A} → (t : T a) → S a (C (five (five (five (five zero)))) zero a t) → ℕ
-«use» t s = zero
-
-abbrev test : (a : A) (t : T a) → S a (C (five (five (five (five zero)))) zero a t) → ℕ
-test a t s = «use» t s

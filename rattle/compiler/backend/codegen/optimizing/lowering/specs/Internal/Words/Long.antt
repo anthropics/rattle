@@ -20,25 +20,3 @@ unfoldable pub from Rattle.o3_words.specs.Long use
     inverse_of, is_divisor, is_long_divisor, is_under, leading, left_by, natural_difference,
     natural_product, natural_quotient, natural_remainder, natural_sum, negated_by, over,
     quick_quotient, quick_remainder, reciprocal_quotient, reciprocal_remainder, saturating, scaled,
-    settled, shortened, signed_difference, signed_product, signed_sum, spills, to_float, to_odd,
-    unshifted, whole_part, with_digit, with_sign
-from Rattle.to_mid.specs.Internal.Temporaries use Computes
-from Rattle.to_mid.types use builder-Builder as Builder, operator-long-Long as Long
-from std.Bool use Bool, true
-from std.Path use ◌≡◌
-
-abbrev pub halves_in : Regs → Long → Halves
-halves_in regs it = halves (operand regs it.low) (operand regs it.high)
-
-abbrev pub GivesHalvesIf :
-    (old new : Builder) → Long → (needs : Regs → Bool) (value : Regs → Halves) → Type 0
-GivesHalvesIf old new result needs value =
-    Computes old new needs λ regs. halves_in regs result ≡ value regs
-
-abbrev pub GivesHalves : (old new : Builder) → Long → (value : Regs → Halves) → Type 0
-GivesHalves old new result value = GivesHalvesIf old new result (λ _. true) value
-
-abbrev pub GivesChecked : (old new : Builder) → Long × Operand → (value : Regs → Checked) → Type 0
-GivesChecked old new result value =
-    Computes old new (λ _. true)
-      λ regs. (halves_in regs result.0 ≡ (value regs).0) × (operand regs result.1 ≡ (value regs).1)

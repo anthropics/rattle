@@ -15,19 +15,3 @@ plus zero n = n
 plus (suc m) n = suc (plus m n)
 pub data Vec (A : Type 0) : ℕ → Type 0 where
   nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-pub data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-pub data Le : ℕ → ℕ → Type 0 where
-  z≤ : {n : ℕ} → Le zero n
-  s≤ : {m n : ℕ} → Le m n → Le (suc m) (suc n)
-pub data List (A : Type 0) : Type 0 where
-  lnil : List A
-  lcons : A → List A → List A
-pub data Mem (A : Type 0) (x : A) : List A → Type 0 where
-  mh : {xs : List A} → Mem A x (lcons x xs)
-  mt : {y : A} {xs : List A} → Mem A x xs → Mem A x (lcons y xs)
-abbrev pub app : {A : Type 0} → List A → List A → List A
-app lnil ys = ys
-app (lcons x xs) ys = lcons x (app xs ys)

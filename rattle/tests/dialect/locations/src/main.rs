@@ -25,29 +25,3 @@ macro_rules! located {
     };
 }
 
-located!(made);
-
-async fn later() -> String {
-    std::future::ready(()).await;
-    here()
-}
-
-fn main() {
-    show(here());
-    show(passed_on());
-    show(own(1u8));
-    show(beside::own());
-    show(outer::inner::own());
-    show(made());
-    show((|| here())());
-
-    let future = std::pin::pin!(later());
-    if let Poll::Ready(text) = future.poll(&mut Context::from_waker(Waker::noop())) {
-        show(text);
-    }
-}
-
-/// The folders depend on where the build runs.
-fn show(text: String) {
-    println!("{}", text.rsplit('/').next().unwrap_or(""));
-}

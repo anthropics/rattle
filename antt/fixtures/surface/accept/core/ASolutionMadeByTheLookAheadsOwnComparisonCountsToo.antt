@@ -20,24 +20,3 @@ abbrev Fb : Bool → Type 0
 Fb true = ℕ
 Fb false = ℕ → ℕ
 
-abbrev sel : (b : Bool) → ℕ → Fb b
-sel true n = n
-sel false n = λ m. n
-
-abbrev K : (T : Type 0) → T → Type 1
-K T t = Type 0
-
-data In (B : Bool) (t : Fb B) (Y : K (Fb B) t) : Type 1 where
-  mkIn : In B t Y
-
-data R10 (X : Type 0) (B : Bool) (I : Type 1) (n : ℕ) : Type 2 where
-  mk10 : R10 X B I n
-
-abbrev «use» : {X : Type 0} {B : Bool} {a : ℕ} → (ℕ → X) → R10 X B (In B (sel B a) (ℕ × ℕ)) a
-«use» f = mk10
-
-abbrev outer : {c : Type 0} {B : Bool} → R10 (ℕ × ℕ) B (In B (sel B zero) c) zero → (ℕ → c) → BW B → ℕ
-outer r h w = zero
-
-abbrev test : ℕ
-test = outer («use» (λ n. (n , n))) (λ n. (n , n)) (bw true)

@@ -28,32 +28,3 @@ from mathlib.Algebra.Ring.Defs use
     Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
     Semiring-to_monoid, mul-neg, mul_zero_one_class_of_semiring
 from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
-use mathlib.Algebra.Ring.Parity.Even
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
-from mathlib.Prelude.Base use Coded, obtain, or_elim, refl, ℕ, ℤ, ℤ_coded, ≡_mere, 𝟙, -◌, ◌^◌, ◌≡◌
-pub mod Int where
-  pub from mathlib.Algebra.Ring.Int.Parity.Int use even_or_odd'
-  pub from mathlib.Algebra.Ring.NegOnePow.Int use
-      neg_one_pow, neg_one_pow-two-mul, neg_one_pow-two-mul-add-one
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one
-
-pub mod Int where
-  pub cast-neg_one_pow {ℓ} : (K : Type ℓ) ⦃cK : Coded K⦄ (n : ℤ) ⦃rK : DivisionRing K⦄
-      → ℤ↑ {R = K} (neg_one_pow n).val ≡ (- 𝟙) ^ n
-  cast-neg_one_pow K n = obtain (even_or_odd' n) λ k h.
-      or_elim h
-        (λ e.
-          simp (e, neg_one_pow-two-mul k, cast-one {R = K}, zpow-mul {α = K}, zpow-of_nat {G = K},
-              Even.neg-pow {n = 2} (Even.two {α = ℕ}) (𝟙 {α = K}), one-pow {M = K},
-              one-zpow {α = K})
-            refl)
-        λ e.
-          simp (e, neg_one_pow-two-mul-add-one k, cast-neg {R = K}, cast-one {R = K},
-              zpow-add-one₀ λ z. one-ne-zero {α = K} ⦃h = NeZero.one⦄ (neg-eq-zero.0 z),
-              zpow-mul {α = K}, zpow-of_nat {G = K},
-              Even.neg-pow {n = 2} (Even.two {α = ℕ}) (𝟙 {α = K}), one-pow {M = K},
-              one-zpow {α = K}, mul-neg {α = K} _, mul-one {M = K} _)
-            refl

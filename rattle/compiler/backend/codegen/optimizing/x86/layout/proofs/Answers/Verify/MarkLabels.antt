@@ -10,15 +10,3 @@ use Rattle.x64_layout.crate.needs {𝓁} as goal
 from RattleLemmas.Proofs.Rules use bounds as rules, elements
 
 -- The loop invariants of `verify::mark_labels`.
-
--- `verify::mark_labels` meets its contract.
-
-pub verify-mark_labels-loop-k-preserved : goal.verify-mark_labels-loop-k-preserved-goal
-verify-mark_labels-loop-k-preserved known =
-    loops.ranged_at (known.loop-k.k + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = search rules })
-
-pub verify-mark_labels-loop-k-2-preserved : goal.verify-mark_labels-loop-k-2-preserved-goal
-verify-mark_labels-loop-k-2-preserved known =
-    loops.ranged_at (known.loop-k-2.k + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })

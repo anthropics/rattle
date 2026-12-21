@@ -33,37 +33,3 @@ pub mod DivInvMonoid where
       npow_zero' = unfold GrpCat-carrier in x.to_monoid.npow_zero';
       npow_succ' = unfold GrpCat-carrier in x.to_monoid.npow_succ';
     };
-    to_inv = record { inv = λ a. ⇑ (◌⁻¹ ⦃i = x.to_inv⦄ (⇓ a)) };
-    to_div = record { div = λ a a''. ⇑ (⇓ a /⟬ x.to_div ⟭ ⇓ a'') };
-    to_zpow = record { zpow = λ a a''. ⇑ (x.to_zpow.zpow a (⇓ a'')) };
-    div_eq_mul_inv' = unfold GrpCat-carrier in x.div_eq_mul_inv';
-    zpow_zero'' = unfold GrpCat-carrier in x.zpow_zero'';
-    zpow_succ'' = unfold GrpCat-carrier in x.zpow_succ'';
-    zpow_neg'' = unfold GrpCat-carrier in x.zpow_neg'';
-  }
-
-pub mod Group where
-  abbrev pub via_grp_cat_of {ℓ} : {a : ProfiniteGrp {ℓ}} (x : Group (↥₁ a.to_profinite.to_top))
-      → Group (↥₁ (GrpCat.of (↥₁ a.to_profinite.to_top) ⦃gM = a.group⦄))
-  via_grp_cat_of {a} x = record {
-    to_div_inv_monoid = DivInvMonoid.via_of_grp_cat {a = a} x.to_div_inv_monoid;
-    inv_mul_cancel' = unfold GrpCat-carrier in x.inv_mul_cancel';
-  }
-
-pub mod ProfiniteGrp where
-  pub mod ProfiniteCompletion where
-    unfoldable abbrev pub preimage-cast {ℓ} :
-        {a : ProfiniteGrp {ℓ}}
-        (x : FiniteIndexNormalSubgroup (↥₁ a.to_profinite.to_top) ⦃gG = a.group⦄)
-        → FiniteIndexNormalSubgroup
-            (↥₁ (GrpCat.of (↥₁ a.to_profinite.to_top) ⦃gM = a.group⦄))
-            ⦃gG = Group.via_grp_cat_of {a = a} a.group⦄
-    unfolding GrpCat-carrier
-    preimage-cast x = x
-
-    unfoldable abbrev pub quotient_map-cast {ℓ} :
-        {a : GrpCat {ℓ}} {b : ProfiniteGrp {ℓ}}
-        (x : let instance ib = b.group in ↥₁ a →* ↥₁ (GrpCat.of (↥₁ b.to_profinite.to_top)))
-        → let instance ib = b.group in ↥₁ a →* ↥₁ b.to_profinite.to_top
-    unfolding GrpCat-carrier
-    quotient_map-cast x = x

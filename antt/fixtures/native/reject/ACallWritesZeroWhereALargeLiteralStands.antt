@@ -7,11 +7,3 @@
 -- ordinary application (matches §9.7): `x : T 1000000000000` does not fit `T 0`. The cost does not grow with the numeral (§7.12).
 -- twin: accept/ALiteralIsTheFormThatItAbbreviates.antt; its `layer`; broken: `zero` for `suc _` in the call
 from Prim.Native.Nat use ℕ, zero, suc
-
-data T : ℕ → Type 0 where
-  c : T 1000000000000
-  d : T 1000000000000 → T 1000000000000
-
-abbrev layer : (n : ℕ) → T n → ℕ
-layer n c = 0
-layer n (d x) = suc (layer zero x)

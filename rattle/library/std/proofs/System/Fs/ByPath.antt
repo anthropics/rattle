@@ -27,31 +27,3 @@ from std.Path use ap, refl, ◌≡◌
 abbrev pub by_one_path :
     (name : String) (number : ℕ) (path : List ℕ) (received : List (List ℕ)) (answer : ℤ) → Exchange
 by_one_path name number path received answer = record {
-  request = record { name = name; arguments = [ 0xffffff9c, number ]; sent = [ path ] };
-  received = received;
-  result = answer;
-}
-
-pub is_not_empty : {path : List ℕ} → IsString path → 0 < length path
-is_not_empty {path} it = by_text it.text it.ends
-  where
-    by_text : (text : List ℕ) → text ++ [ 0 ] ≡ path → 0 < length path
-    by_text [] is = omega only (ap length is)
-    by_text (_ ∷ _) is = omega only (ap length is)
-
-pub is_an_answer :
-    (parameters : List Parameter) (test : (ℕ → ℕ) → Bool) (call : Exchange) (answer : ℤ)
-    → Signature.IsAnswer (returns_number parameters test (some 1)) call answer
-    → IsAnswer answer
-is_an_answer _ _ _ (pos _) _ = tt
-is_an_answer _ _ _ (negsuc _) is = is
-
-pub may_call :
-    (ghost : Clauses.Ghost {𝓁}) (own : List Exchange) (Is : Exchange → Type 0) (call : Exchange)
-    → Is call
-    → next_stage unopened call ≡ over
-    → (run : Run) → MayDo ghost (next (progress run own)) Is
-    → MayAdd (Following ghost) (next (progress run own)) call
-may_call ghost own _ call is ends run may =
-    may_add (Clauses.allowed ghost) (next (progress run own)) call (in_order over ends refl)
-      λ now is_now kept so_far. may call now is is_now so_far kept.0 kept.1

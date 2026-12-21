@@ -21,25 +21,3 @@ pub fn instantiate(
 pub fn part(types: &mut Types<'_>, witness: Concrete, index: u32) -> Result<Concrete, Error> {
     if !types.owns(witness) {
         return Err(Error::Open);
-    }
-    types.part(witness, index)
-}
-
-pub fn method(
-    types: &mut Types<'_>,
-    witness: Concrete,
-    trait_id: ItemId,
-    index: u32,
-) -> Result<(ItemId, Vec<Concrete>), Error> {
-    if !types.owns(witness) {
-        return Err(Error::Open);
-    }
-    types.method(witness, trait_id, index)
-}
-
-pub fn layout(types: &mut Types<'_>, ty: Concrete) -> Result<Layout, Error> {
-    if !types.owns(ty) {
-        return Err(Error::Open);
-    }
-    types.layout(ty)
-}

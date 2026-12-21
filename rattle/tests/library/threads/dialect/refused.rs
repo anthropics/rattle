@@ -11,15 +11,3 @@ const TOO_LARGE: usize = 1 << 62;
 fn main() {
     let shared = Arc::new(7);
     let copy = Arc::clone(&shared);
-    let refused = Builder::new().stack_size(TOO_LARGE).spawn(move || *copy);
-    println!("{:?} {}", refused.unwrap_err().kind(), Arc::strong_count(&shared));
-
-    thread::scope(|scope| {
-        let copy = Arc::clone(&shared);
-        let refused = Builder::new().stack_size(TOO_LARGE).spawn_scoped(scope, move || *copy);
-        println!("{} {}", refused.is_err(), Arc::strong_count(&shared));
-
-        let started = Builder::new().name("after".to_string()).spawn_scoped(scope, || *shared);
-        println!("{}", started.unwrap().join().unwrap());
-    });
-}

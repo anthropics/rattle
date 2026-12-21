@@ -15,19 +15,3 @@ macro_rules! floats {
                 panics_only_if { specs.cmp.is_le (specs.cmp.float_cmp least greatest) ≡ false }
             {
                 if !(least <= greatest) {
-                    crate::panicking::abort("min > max");
-                }
-
-                if self < least {
-                    least
-                } else if self > greatest {
-                    greatest
-                } else {
-                    self
-                }
-            }
-        }
-    )*};
-}
-
-floats!(f32, f64, MaybeNan<f32>, MaybeNan<f64>);

@@ -26,31 +26,3 @@ only_known_flags :
       passing 32 λ flags. may_pass Sysno.pidfd_open [ 7, flags ],
       passing 32 λ flags. may_pass Sysno.msgrcv [ 3, 16, 1, flags ],
       passing 8 λ flags. may_start Sysno.openat2 [] [ [], [ 0, 0, 0x20 + flags, 0 ] ] ]
-    ≡ [ [ 4, 3, 1, 0 ], [ 11 ], [ 13, 12, 11 ], [ 3, 1, 0 ] ]
-only_known_flags = refl
-
-a_rename_takes_one_flag : may_pass Sysno.renameat2 [ 3, 4, 3 ] ≡ false
-a_rename_takes_one_flag = refl
-
-datagrams_are_udp : map (λ protocol. is_plain_socket [ 2, 2, protocol ]) [ 17, 1 ] ≡ [ true, false ]
-datagrams_are_udp = refl
-
-a_path_ends_once_and_soon :
-    map is_path [ repeat 4095 97 ++ [ 0 ], repeat 4096 97 ++ [ 0 ], [ 97 ], [ 0, 0 ] ]
-    ≡ [ true, false, false, false ]
-a_path_ends_once_and_soon = refl
-
-a_size_has_no_high_bytes :
-    map (has_form (size_of_room 128)) [ [ 128, 0, 0, 0 ], [ 128, 0, 1, 0 ] ] ≡ [ true, false ]
-a_size_has_no_high_bytes = refl
-
-polled_buffers_stay_apart :
-    map
-      (λ at. keeps_apart [ updated (Extent.items 1 8) poll_entries ] [ range 0 8, range at 8 ])
-      [ 8, 7 ]
-    ≡ [ true, false ]
-polled_buffers_stay_apart = refl
-
-an_unsigned_result_has_32_bits :
-    map (allows_success Result.unsigned) [ 0xffff_ffff, 2 ^ 32 ] ≡ [ true, false ]
-an_unsigned_result_has_32_bits = refl

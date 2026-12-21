@@ -34,38 +34,3 @@ impl Ranges {
         requires { Tabled self.now × (row < 512) }
         ensures { result ≡ true → Spaced (stride_of self.now row) }
     {
-        let stride = self.stride(row);
-        if stride <= 8 || stride > MAX_SPACED {
-            return false;
-        }
-        stride % 8 == 0
-    }
-
-    /// Where the row's lowest access of `turns` turns lies, once the range has moved by `count`
-    /// words.
-    pub fn address_by_words(
-        &self,
-        row: usize,
-        disp: i32,
-        count: Reg,
-        turns: u32,
-        way: u64,
-    ) -> Option<Addr>
-        requires {
-            Tabled self.now
-            × (row < 512)
-            × (1 ≤ turns)
-            × (turns ≤ 1024)
-            × (stride_of self.now row % 8 ≡ 0)
-        }
-        ensures {
-            (found : Addr)
-            → result ≡ Option.some found
-            → Scaled (stride_of self.now row / 8) self.now turns way count row disp found
-        }
-    {
-        let (reg, scale) = (count, Scale::X8);
-        let index = Index::Scaled { reg, scale };
-        lowest(&self.all[self.of[row]], index, disp, turns, way)
-    }
-}

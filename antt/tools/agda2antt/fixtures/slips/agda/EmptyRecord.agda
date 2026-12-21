@@ -15,19 +15,3 @@ el = one
 
 -- a pattern on the constructor binds nothing
 pick : One → ℕ → ℕ
-pick one n = suc n
-
-pick-it : pick el (suc zero) ≡ suc (suc zero)
-pick-it = refl
-
--- η: every element is the constructor
-eta : (x : One) → x ≡ one
-eta x = refl
-
--- with a parameter. No equation 'untag tag ≡ zero' here: nothing in 'tag' fixes A, and the
--- converter drops the hidden argument A at a call, expecting the visible argument's type to fix it
-record Tag (A : Set) : Set where
-  constructor tag
-
-untag : {A : Set} → Tag A → ℕ
-untag tag = zero

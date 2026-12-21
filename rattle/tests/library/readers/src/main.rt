@@ -16,20 +16,3 @@ fn get(slot: &RwLock<u8, Leveled>) -> u8
 
 fn set(slot: &RwLock<u8, Leveled>, value: u8)
     total_if { specs.MayLock slot.now this-call.lock_limit }
-    panics_only_if { ⊥ }
-{
-    let mut guard = slot.write();
-    *guard = value;
-}
-
-fn main() -> u8 {
-    let slot = Arc::new(RwLock::with_level(0u8));
-    let theirs = slot.clone();
-    thread::spawn_detached(move || set(&*theirs, 7));
-    loop {
-        let value = get(&*slot);
-        if value != 0 {
-            return value;
-        }
-    }
-}

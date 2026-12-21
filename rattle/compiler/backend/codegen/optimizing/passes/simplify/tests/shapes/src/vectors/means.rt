@@ -34,39 +34,3 @@ fn averaged(f: &mut Func, more: u64, by: u64) {
     bin(f, BinOp::Add, x, reg(x), reg(y));
     bin(f, BinOp::Add, x, reg(x), imm(more));
     bin(f, BinOp::Shr, x, reg(x), imm(by));
-    store(f, Width::W8, byte(2, at), reg(x));
-    bin(f, BinOp::Add, at, reg(at), imm(1));
-    branch(
-        f,
-        turn,
-        words(Cond::Ult, at, reg(Reg { id: 3 })),
-        turn,
-        after,
-    );
-    build::start(f, after);
-    done(f, after);
-}
-
-fn works_on(f: &Func, wanted: BinOp) -> bool {
-    (0..f.ninsts).any(|row| match f.insts[row] {
-        Inst::Lanes { op, .. } => lanes::same(op, LaneOp::Each { op: wanted }),
-        _ => false,
-    })
-}
-
-/// The machine has no way to widen bytes.
-pub fn cases(r: &mut Run) {
-    let before = r.lanes;
-    for op in [BinOp::Add, BinOp::Sub, BinOp::And, BinOp::Or, BinOp::Xor] {
-        lanes::add(&mut r.lanes, LaneOp::Each { op }, Width::W8);
-    }
-    let op = VectorOp::Shr;
-    lanes::add(&mut r.lanes, LaneOp::Vector { op }, Width::W16);
-    averaged(&mut r.f, 0, 1);
-    assert!(works_on(r.run(false, true), BinOp::Add));
-    averaged(&mut r.f, 1, 1);
-    assert!(works_on(r.run(false, true), BinOp::Sub));
-    averaged(&mut r.f, 0, 2);
-    assert!(!works_on(r.run(false, true), BinOp::Xor));
-    r.lanes = before;
-}

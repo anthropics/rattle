@@ -30,35 +30,3 @@ key_one k r t = eq_of_Passes-eqb k r (or_left (eqb k r) t)
 pub at_low : (c : Cx) → Ready c → c.at ≤ INSTS
 at_low c ready =
     let f = source c in
-    let inside : block_of c < length f.blocks =
-      omega (ready.in_source, ready.read.blocks, ready.read.nblocks) in
-    let within =
-      (ready.shaped.block_runs (block_of c) (mid_block c) ready.in_source
-        (row_at f.blocks (block_of c) _ inside)).0 in
-    omega (ready.block_row, ready.to_end, within, ready.read.ninsts)
-
--- the address of the load at a row lies in the source
-pub Load-addr : (c : Cx) (at : ℕ) (g : _) (d : Reg) (a : Addr)
-    → Ready c
-    → at < c.at
-    → get_elem? (source c).insts at ≡ some (MidInst.Load g d a)
-    → AddrIn c a
-Load-addr c at g d a ready l e =
-    let f = source c in
-    let inside : block_of c < length f.blocks =
-      omega (ready.in_source, ready.read.blocks, ready.read.nblocks) in
-    let within =
-      (ready.shaped.block_runs (block_of c) (mid_block c) ready.in_source
-        (row_at f.blocks (block_of c) _ inside)).0 in
-    let in_rows : at < f.ninsts = omega (ready.block_row, ready.to_end, within) in
-    rw (get_or_at f.insts at _ _ e) at (ready.shaped.rows at in_rows).1
-
--- a load that was found for r writes r
-pub Load-row : (c : Cx) (r point at : ℕ) (g : _) (d : Reg) (a : Addr)
-    → Ready c
-    → point ≤ c.at
-    → Defined c r point (Found.Def (MidInst.Load g d a) at)
-    → (get_elem? (source c).insts at ≡ some (MidInst.Load g record { id = r } a)) × AddrIn c a
-Load-row c r point at g d a ready l def =
-    let e : d.id ≡ r = key_one _ _ def.3 in
-    (rw (sym e) def.2, Load-addr c at _ _ _ ready (omega def.1) def.2)

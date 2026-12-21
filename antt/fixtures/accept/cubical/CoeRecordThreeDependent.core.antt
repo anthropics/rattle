@@ -14,19 +14,3 @@ go = λ A t. coe 0 1 (k. R A k) t
 f0 : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) (k : 𝕀) → A k 0
 f0 = λ A t (k : 𝕀). coe 0 k (k. A k 0) t.a0
 
-f1 : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) (k : 𝕀) → A k 1
-f1 = λ A t (k : 𝕀). coe 0 k (k. A k 1) t.a1
-
-pE : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) → PathP (i. A 1 i) (f0 A t 1) (f1 A t 1)
-pE = λ A t. coe 0 1 (k. PathP (i. A k i) (f0 A t k) (f1 A t k)) t.p
-
-agree0 : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) → Path (A 1 0) (go A t).a0 (f0 A t 1)
-agree0 = λ A t. ⟨z⟩ (go A t).a0
-
-agreeP : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0)
-       → Path (PathP (i. A 1 i) (f0 A t 1) (f1 A t 1)) (go A t).p (pE A t)
-agreeP = λ A t. ⟨z⟩ pE A t
-
--- and the coerced path still has the coerced endpoints definitionally (p @ 0 ≡ a0 after coe)
-ends : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) → Path (A 1 0) ((go A t).p @ 0) (go A t).a0
-ends = λ A t. ⟨z⟩ (go A t).a0

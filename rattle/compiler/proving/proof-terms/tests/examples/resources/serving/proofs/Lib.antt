@@ -23,27 +23,3 @@ with_no_level = record {
   wait-owes_nothing =
       λ known. known.lock-guard.ensures.value.is_owed ∙ ap is_some known.with_level-mutex.ensures.value;
   unlock-releases = λ _. refl;
-  loop-mutex-preserved = λ _. tt;
-}
-
-pub count_down {𝓁} : needs.count_down-needs {𝓁}
-count_down = record {
-  loop-left-settled = λ _ _ _. refl;
-  overflow_sub-left = λ known. known.loop-left-test.is;
-  loop-left-smaller = λ known. omega only (known.left.is, known.loop-left-test.is);
-  unlock-releases = λ _. refl;
-}
-
-pub again {𝓁} : needs.again-needs {𝓁}
-again = record { unlock-releases = λ known i. (known.deref_mut-guard.ensures.unnamed-2 i).debt }
-
-pub on_two_threads-closure-1-FnOnce-call_once {𝓁} :
-    needs.on_two_threads-closure-1-FnOnce-call_once-needs {𝓁}
-on_two_threads-closure-1-FnOnce-call_once = record { unlock-releases = λ _. refl }
-
-pub on_two_threads-closure-2-FnOnce-call_once {𝓁} :
-    needs.on_two_threads-closure-2-FnOnce-call_once-needs {𝓁}
-on_two_threads-closure-2-FnOnce-call_once = record { unlock-releases = λ _. refl }
-
-pub afterwards {𝓁} : (generics : _) → needs.afterwards-needs {𝓁} generics
-afterwards _ = record { unlock-releases = λ _. refl; job-requires = λ known. known.requires }

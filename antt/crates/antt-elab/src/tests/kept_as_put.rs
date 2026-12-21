@@ -18,23 +18,3 @@ const TEXT: &str = "data B : Type 0 where\n  t f : B\ndata P (b : B) : Type 0 wh
     data Index : B → Type 0 where\n  i : Index honest\n\
     data Parameter (x : P honest) : Type 0 where\n\
     record Record : Type 0 where\n  r : P honest\n";
-
-#[test]
-fn each_kind_of_item_is_held_to_what_was_put() {
-    antt_terms::with_large_stack(|stack| {
-        assert!(check_file(TEXT, stack).accepted());
-        LIES.set(Some(Lies::InItems));
-        let c = check_file(&TEXT.replace("sealed, honest", "t, honest"), stack);
-        LIES.set(None);
-        for d in c.decls.iter().skip_while(|d| d.name != "stated") {
-            let said = d
-                .errors
-                .first()
-                .map(|e| (e.kind.name(), e.message.finding()));
-            let caught = |(kind, words): (String, String)| {
-                kind == "Internal" && words.contains("holds another term")
-            };
-            assert!(said.is_some_and(caught), "{}: {:?}", d.name, d.errors);
-        }
-    })
-}

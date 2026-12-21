@@ -13,17 +13,3 @@ pub data Nat : Type 0 where
 infixl 6 ◌+◌
 abbrev pub ◌+◌ : (x x' : Nat) → Nat
 ◌+◌ zero m = m
-◌+◌ (suc n) m = suc (◌+◌ n m)
-
--- @generated ◌*◌
-infixl 7 ◌*◌
-abbrev pub ◌*◌ : (x x' : Nat) → Nat
-◌*◌ zero m = zero
-◌*◌ (suc n) m = ◌+◌ m (◌*◌ n m)
-
--- @generated ◌-◌
-infixl 6 ◌-◌
-unfoldable pub ◌-◌ : (x x' : Nat) → Nat
-◌-◌ n zero = n
-◌-◌ zero (suc m) = zero
-◌-◌ (suc n) (suc m) = ◌-◌ n m

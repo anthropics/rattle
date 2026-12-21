@@ -17,22 +17,3 @@ pub trait T {
     #[total]
     fn two(&self) -> u8 {
         self.one()
-    }
-}
-
-impl T for A {
-    #[total]
-    fn base(&self) -> u8 {
-        3
-    }
-
-    #[total]
-    fn two(&self) -> u8 {
-        self.one()
-    }
-}
-
-#[total]
-pub fn run() -> u8 {
-    A.two()
-}

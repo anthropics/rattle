@@ -22,27 +22,3 @@ mod _ {A : Type 0} (P : A → Type 0) where
   Each-get_or (x ∷ xs) (suc i) default inside all = Each-get_or xs i default omega all.1
 
   pub Each-set : (xs : List A) (i : ℕ) (x : A) → P x → Each P xs → Each P (set xs i x)
-  Each-set [] i x _ _ = tt
-  Each-set (y ∷ ys) zero x holds all = (holds, all.1)
-  Each-set (y ∷ ys) (suc i) x holds all = (all.0, Each-set ys i x holds all.1)
-
-  pub Each-take : (n : ℕ) (xs : List A) → Each P xs → Each P (take n xs)
-  Each-take zero xs _ = tt
-  Each-take (suc n) [] _ = tt
-  Each-take (suc n) (x ∷ xs) all = (all.0, Each-take n xs all.1)
-
-  pub Each-drop : (n : ℕ) (xs : List A) → Each P xs → Each P (drop n xs)
-  Each-drop zero xs all = all
-  Each-drop (suc n) [] _ = tt
-  Each-drop (suc n) (x ∷ xs) all = Each-drop n xs all.1
-
-pub Each-take_next : {A : Type 0} (P : A → Type 0) (xs : List A) (i : ℕ) (x : A)
-    → i < length xs
-    → x ≡ get_or xs i x
-    → Each P (take i xs)
-    → P x
-    → Each P (take (i + 1) xs)
-Each-take_next P xs i x inside is earlier holds =
-    rw (take_next-get_or xs i x inside, ← is) (Each-append P (take i xs) [ x ] earlier (holds, tt))
-
-pub ruleset every = (Each-append, Each-get_or, Each-set, Each-take, Each-drop)

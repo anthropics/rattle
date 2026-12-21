@@ -26,31 +26,3 @@ statement-coroutine-bind_missing_points = record {
           BindsPoints now.args.pass.old now.pass.old number-at
           × Resumes now.args.pass.old now.pass.old
           × ((earlier : ℕ)
-              → earlier < number-at
-              → point_at now.pass.old.resume_points earlier ≡ none);
-}
-
-abbrev pub statement-coroutine-make_resume_points :
-    goal.statement-coroutine-make_resume_points-given {0}
-statement-coroutine-make_resume_points = record {
-  loop-number = λ now.
-      loops.Ranged now.number-initial
-        (λ at. now.number-initial ≤ now.number-end → at ≤ now.number-end) now.number
-        λ number-at.
-          Writes now.args.pass.old now.pass.old Nothing
-          × HasPoints now.points number-at
-          × (open_labels now.pass.old.asm.labels ≡ points_in now.points);
-}
-
-abbrev pub statement-coroutine-resume_cases : goal.statement-coroutine-resume_cases-given {0}
-statement-coroutine-resume_cases = record {
-  loop-number = λ now.
-      loops.Ranged now.number-initial
-        (λ at. now.number-initial ≤ now.number-end → at ≤ now.number-end) now.number
-        λ number-at. record {
-          value :
-              now.cases ≡ resume_cases
-                (λ number. or_zero (point_at now.pass.now.resume_points number)) number-at;
-          made : HasLabels now.pass.now.asm now.cases;
-        };
-}

@@ -22,26 +22,3 @@ passes-control-impl-Control-b-body = record {
     emits :
         Emits (state now.args.self.old now.args.out.old) (state now.self.old now.out.old)
           now.around.storages (at_start now.around (body_of now.args.at.body))
-          (at_start now.around (body_of now.at.body)) true;
-    scoped :
-        CopiesSome now.args.self.old now.self.old now.args.out.old now.out.old
-          (body_of now.args.at.body) (body_of now.at.body);
-    ways : Charts now.self.old (CanWrite now.around now.at now.fall);
-  };
-}
-
-abbrev pub passes-control-impl-Control-b-test : goal.passes-control-impl-Control-b-test-given {0}
-passes-control-impl-Control-b-test = record {
-  assignments = λ now. record {
-    emits :
-        Emits (state now.args.self.old now.args.out.old) (state now.self.old now.out.old)
-          now.around.storages (at_start now.around (body_of now.args.at.body))
-          (at_start now.around (body_of now.at.body)) true;
-    scoped :
-        CopiesSome now.args.self.old now.self.old now.args.out.old now.out.old
-          (body_of now.args.at.body) (body_of now.at.body);
-    knows : Knows now.self.old.points (HasTest now.around now.test (body_of now.at.body));
-    tested : IsTested now.test.first_arm (body_of now.at.body);
-    ways : Charts now.self.old λ chart. CanTest chart now.at now.test;
-  };
-}

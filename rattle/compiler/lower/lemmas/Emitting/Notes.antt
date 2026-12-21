@@ -34,39 +34,3 @@ by_home items c x =
             (some Mir.skip)) [
       | some in_frame ↦ refl
       | _ ↦ refl
-    ]
-
-mod _ {s : Scene} {it : Emitter} (fits : Fits s it) where
-  pub has_no_code : (note : Note)
-      → plan.lower_note (lang s) (planned s it) note ≡ some Mir.skip
-      → s.convention.on_note note ≡ some Mir.skip
-  has_no_code note is_empty = by_frame it.frame refl
-    where
-      by_frame : (its : Option Frame) → it.frame ≡ its → s.convention.on_note note ≡ some Mir.skip
-      by_frame none is = ap (λ lower. lower note) (subst (HasFrame s) is fits.frame).1
-      by_frame (some _) is =
-          ap (λ (its : Convention). its.on_note note) (planned_convention fits (ap is_some is))
-          ∙ is_empty
-
-  by_its_home : (x : Variable) (is_there : Bool)
-      → lives_in_frame (typed s) x ≡ is_there
-      → plan.lower_note (lang s) (planned s it) (finds x)
-        ≡ cond is_there (pointing (plan.convention (lang s) (planned s it)) x) (some Mir.skip)
-  by_its_home x _ lives =
-      by_home (lang s) (planned s it) x
-      ∙ ap
-          (λ test. cond test (pointing (plan.convention (lang s) (planned s it)) x) (some Mir.skip))
-          (ap (λ f. lives_in_frame f x) (planned_function fits) ∙ lives)
-
-  pub finds_nothing : (x : Variable)
-      → lives_in_frame (typed s) x ≡ false
-      → s.convention.on_note (finds x) ≡ some Mir.skip
-  finds_nothing x lives = has_no_code (finds x) (by_its_home x false lives)
-
-  pub finds_in_frame : (x : Variable)
-      → IsSome it.frame
-      → lives_in_frame (typed s) x ≡ true
-      → s.convention.on_note (finds x) ≡ pointing s.convention x
-  finds_in_frame x has lives =
-      subst (λ (its : Convention). its.on_note (finds x) ≡ pointing its x)
-        (sym (planned_convention fits has)) (by_its_home x true lives)

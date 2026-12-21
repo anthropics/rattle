@@ -28,33 +28,3 @@ floor = record {
   gloss = 0;
   glow = rgb 0 0 0;
 }
-
--- One pixel looks down at it.
-abbrev pub furnace : Scene
-furnace = record {
-  things = [ floor ];
-  sun = record { center = xyz (pos 0) (pos 0) (pos 8193); radius = pos 1; color = rgb 0 0 0 };
-  sky = rgb 255 255 255;
-  camera = record {
-    eye = xyz (pos 16384) (pos 16384) (pos 16384);
-    corner = xyz (pos 0) (pos 0) (negsuc 8191);
-    right = xyz (pos 4096) (pos 0) (pos 0);
-    down = xyz (pos 0) (pos 4096) (pos 0);
-  };
-  width = 1;
-  height = 1;
-  noise = [];
-}
-
-abbrev pub FurnaceIsOrdinary : Type 1
-FurnaceIsOrdinary = IsOrdinary furnace
-
-abbrev pub FloorShowsItsColor : Type 1
-FloorShowsItsColor =
-    (c : Channel) → color floor.color ! c ∈ over_pixel furnace 0 0 (cut_off furnace c 4)
-
--- So at the fast renderer's tolerance, the bias here is at most 1 / 65536. Most scenes allow more.
-abbrev pub FloorHasLittleSpread : Type 1
-FloorHasLittleSpread =
-    (spread : Throw → ℝ) × (𝔼 65536 16 spread ≡ 𝟙 / 65536)
-    × ((c : Channel) → IsSpread furnace c 0 0 4 65536 (whole 3 / 100_000) spread)

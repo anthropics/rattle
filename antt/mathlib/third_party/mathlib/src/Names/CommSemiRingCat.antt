@@ -20,24 +20,3 @@ pub from mathlib.Algebra.Category.Ring.Limits.CommSemiRingCat use
     has_limits_of_size, limit_comm_semiring
 unfoldable pub from mathlib.Algebra.Category.Ring.Limits.CommSemiRingCat use
     limit_cone, limit_cone_is_limit
-pub mod FilteredColimits where
-  pub from mathlib.Algebra.Category.Ring.FilteredColimits.CommSemiRingCat.FilteredColimits use
-      R, colimit, colimit_comm_semiring, forget_preserves_filtered_colimits,
-      forget₂_semi_ring_preserves_filtered_colimits
-  unfoldable pub from mathlib.Algebra.Category.Ring.FilteredColimits.CommSemiRingCat.FilteredColimits use
-      colimit_cocone, colimit_cocone_is_colimit
-pub mod ForgetObjEqCoe where
-  pub from mathlib.Algebra.Category.Ring.Basic.CommSemiRingCat.ForgetObjEqCoe use fold, «unfold»
-pub mod Hom where
-  pub from mathlib.Algebra.Category.Ring.Basic.CommSemiRingCat.Hom use coded, ext, ext_iff, hom
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Category.Ring.Basic.CommSemiRingCat.hom-comp,
-    mathlib.Algebra.Category.Ring.Basic.CommSemiRingCat.hom-id,
-    mathlib.Algebra.Category.Ring.Basic.CommSemiRingCat.of_hom-comp,
-    mathlib.Algebra.Category.Ring.Basic.CommSemiRingCat.of_hom-hom,
-    mathlib.Algebra.Category.Ring.Basic.CommSemiRingCat.of_hom-id)
-
-pub ruleset unmarked =
-    (mathlib.Algebra.Category.Ring.FilteredColimits.CommSemiRingCat.FilteredColimits.colimit_comm_semiring,
-      mathlib.Algebra.Category.Ring.Limits.CommSemiRingCat.comm_semiring_obj)

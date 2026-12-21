@@ -28,33 +28,3 @@ fn main() {
         show!(-x as f32);
     }
     show!(f32::MAX);
-    show!(f32::from_bits(0x7f80_0001));
-    show!(f64::from_bits(0xfff0_0000_0000_0001));
-
-    for exponent in [7, 8, 15, 16, 31, 32, 63, 64, 127, 128] {
-        let power = f64::from_bits(1023 + exponent << 52);
-        for x in [power.next_down(), power, power.next_up(), power + 1.0] {
-            show!(x);
-            show!(-x);
-        }
-        let power = power as f32;
-        for x in [power.next_down(), power] {
-            show!(x);
-            show!(-x);
-        }
-    }
-
-    // Every exponent and sign, with many significands.
-    let (mut bits, mut digest) = (1u64, 0u128);
-    for _ in 0..5000 {
-        bits = bits.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        let x = f64::from_bits(bits & !(0x7ff << 52) | (1010 + (bits >> 20) % 150) << 52);
-        let y = f32::from_bits((bits >> 32) as u32);
-        for part in [x as u8 as u128, x as i16 as u128, x as u32 as u128, x as u64 as u128, x as i64 as u128,
-            x as u128, x as i128 as u128, y as i8 as u128, y as u16 as u128, y as i32 as u128, y as u64 as u128,
-            y as isize as u128, y as u128, y as i128 as u128] {
-            digest = digest.wrapping_mul(31) ^ part;
-        }
-    }
-    println!("{digest:x} {CONSTANT:?}");
-}

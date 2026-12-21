@@ -20,25 +20,3 @@ buckets-impl-Buckets-add-loop-_bucket-preserved known =
     loops.ranged_at (known.loop-_bucket._bucket + 1) (grind usual)
       (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
 
-pub buckets-impl-Buckets-of-loop-later-init : goal.buckets-impl-Buckets-of-loop-later-init-goal
-buckets-impl-Buckets-of-loop-later-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = grind (usual, elements);
-}
-
-pub buckets-impl-Buckets-of-loop-later-preserved :
-    goal.buckets-impl-Buckets-of-loop-later-preserved-goal
-buckets-impl-Buckets-of-loop-later-preserved known =
-    loops.ranged_at (known.loop-later.later + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = search bounds })
-
-pub buckets-impl-Buckets-of-loop-earlier-preserved :
-    goal.buckets-impl-Buckets-of-loop-earlier-preserved-goal
-buckets-impl-Buckets-of-loop-earlier-preserved known =
-    loops.ranged_at (known.loop-earlier.earlier + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = search bounds })
-
-pub buckets-impl-Buckets-start_of-returns : goal.buckets-impl-Buckets-start_of-returns-goal
-unfolding start_of
-buckets-impl-Buckets-start_of-returns known = grind (usual, common_steps)

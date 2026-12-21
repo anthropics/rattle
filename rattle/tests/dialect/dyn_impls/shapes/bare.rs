@@ -3,8 +3,3 @@
 
 trait A {}
 
-impl dyn A {
-    fn by_value(self) {}
-
-    fn in_bound<T: From<Self>>(&self) {}
-}

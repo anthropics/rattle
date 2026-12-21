@@ -8,13 +8,3 @@ trait Family {
 struct Holder<T: Family>(T::Member);
 struct Grows<T>(Holder<Next<T>>);
 struct Next<T>(T);
-
-impl<T> Family for Next<T> {
-    type Member = Grows<Next<T>>;
-}
-
-struct Start(Grows<u8>);
-
-fn pass(start: Start) -> Start {
-    start
-}

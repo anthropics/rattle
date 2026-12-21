@@ -28,32 +28,3 @@ fn main() {
     println!("{}: {} functions", krate.name(), functions.len());
     assert!(passes);
 }
-
-#[unconfined]
-fn is_as_expected(text: &str, function: &Checked) -> bool {
-    let expected = named_above(text, function.span.start() as usize).unwrap_or("");
-    let found = match function.errors.first() {
-        Some(error) => before(before(error.as_str(), "("), " "),
-        None => "",
-    };
-    if found == expected && function.errors.len() <= 1 {
-        return true;
-    }
-
-    println!("{}", rest_of_line(text, function.span));
-    println!("    expected [{expected}], found {:?}", function.errors);
-    false
-}
-
-fn named_above(text: &str, start: usize) -> Option<&str> {
-    let (_, line) = text.get(..start)?.trim_end().rsplit_once("\n")?;
-    let word = line.trim_start().strip_prefix("// ")?;
-    if word.contains(" ") { None } else { Some(word) }
-}
-
-fn before<'a>(text: &'a str, separator: &str) -> &'a str {
-    match text.split_once(separator) {
-        Some((first, _)) => first,
-        None => text,
-    }
-}

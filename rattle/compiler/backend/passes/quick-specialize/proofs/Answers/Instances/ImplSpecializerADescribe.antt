@@ -30,35 +30,3 @@ pub instances-impl-Specializer-a-describe-returns-clause-ready :
     goal.instances-impl-Specializer-a-describe-returns-clause-ready-goal
 instances-impl-Specializer-a-describe-returns-clause-ready known =
     rw (ended_at known.args.self known.end-self) λ program held.
-      ((keeps_on_terms (core_of known.args.self.old) known.description.ensures.value).at program
-        held tt).0
-
-pub instances-impl-Specializer-a-describe-returns-clause-keeps :
-    goal.instances-impl-Specializer-a-describe-returns-clause-keeps-goal
-instances-impl-Specializer-a-describe-returns-clause-keeps known =
-    rw (ended_at known.args.self known.end-self) λ program held.
-      let (_, follows, (keeps, _)) =
-        (keeps_on_terms (core_of known.args.self.old) known.description.ensures.value).at program
-          held tt in
-      (keeps, follows.owes)
-
-pub instances-impl-Specializer-a-describe-returns-clause-describes :
-    goal.instances-impl-Specializer-a-describe-returns-clause-describes-goal
-instances-impl-Specializer-a-describe-returns-clause-describes known =
-    rw (ended_at known.args.self known.end-self)
-      λ program term callee held has_term calls is_generic.
-        let old = known.args.self.old in
-        let records = old.graph.records in
-        let id = known.args.instance.«record» in
-        let listed : get_elem? records id ≡ some known.item-term.result =
-          found records id known.item-term.ensures.value in
-        let placed = (held.records _ _ listed).placed in
-        let same =
-          same_found (rw (same_some (rw listed at has_term)) at placed.calls)
-            (was_recorded old.b.terms term calls).1 in
-        let bound =
-          bound_as_called old.b.terms held.table _ placed.function callee placed.has_function
-            placed.is_function (rw same at placed.has_callee) in
-        rw (← is_generic) at (
-          (known.description.ensures.value.at program.declarations held.table).2 callee.generic_args
-            bound)

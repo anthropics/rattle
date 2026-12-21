@@ -16,21 +16,3 @@ macro_rules! check {
 
         assert!(match *array {
             [.., 4, _] | [.., 3] => false,
-            [a, .., b, 4] if a + 2 == b => true,
-            [..] => false,
-        });
-        let ignores = || {
-            let [_, ..] = *array;
-        };
-        ignores();
-    })*};
-}
-
-fn main() -> u8 {
-    let mut room = Vec::<u8>::zeroed(5 << 30);
-    check!(room.as_mut_ptr(), 1 << 25, 1 << 31, (1 << 31) + 1, (1 << 32) - 1, 1 << 32, (1 << 32) + 1, 5 << 30);
-    std::mem::forget(room);
-
-    let [(), .., ()] = *Box::new([(); 1 << 62]);
-    42
-}

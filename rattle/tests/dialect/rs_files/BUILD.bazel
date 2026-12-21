@@ -7,12 +7,3 @@ load("//tests:defs.bzl", "program_test")
 program_test(
     name = "rs_files",
     output = "expected.txt",
-    deps = ["//library/std"],
-)
-
-logic_test(
-    name = "shims_test",
-    size = "small",
-    compiler = "//bazel:rattle",
-    program = "shims.sh",
-)

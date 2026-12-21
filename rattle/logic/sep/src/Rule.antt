@@ -9,14 +9,3 @@ from RattleAssertions.Quantifiers use for_any, given
 from RattleDenotation.Operations use Request, RequestAnswer
 from RattleLanguage.Types use Declarations
 from RattleMachine.World use World
-from RattleMemory.Memory use ThreadId
-from RattleTriples.Memory {𝓁} use Machine
-from RattleTriples.Rule {𝓁} use IsDefined, Logic, Reply, everything, left_after
-
-mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ where
-  abbrev pub replies :
-      ThreadId → (request : Request) → World → ℕ → (RequestAnswer request → Assertion) → Assertion
-  replies me request w n Φ = given (IsDefined me request w) (
-      for_any λ (r : Reply me request w). upd (
-        everything r.after (left_after n request r.choice)
-        ∗ Φ r.answer at r.after.history.views me))

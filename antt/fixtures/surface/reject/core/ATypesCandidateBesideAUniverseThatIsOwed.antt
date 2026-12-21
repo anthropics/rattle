@@ -13,17 +13,3 @@ data W {ℓ} (A : Type ℓ) : Type ℓ where
 data Big : Type 2 where
   big : Type 1 → Big
 
-abbrev open1 {ℓ} : {X : Type ℓ} → ℕ → X → ℕ
-open1 n x = n
-
-abbrev TT : Type 2
-TT = W {1} (Type 0) → Big
-
-abbrev h {ℓ} : {F : ℕ → Type ℓ} {Y B : Type ℓ}
-  → ((F zero → ℕ) → (W {ℓ} Y → Big) → ℕ)
-  → ((u : ℕ) → W {ℓ} (F (suc u)) → W {ℓ} B)
-  → ((n : ℕ) → (F n → ℕ) → TT → ℕ) → ℕ
-h a b c = zero
-
-abbrev uses : ℕ
-uses = open1 (h (λ x. x) (λ u x. x) (λ n x. x)) zero

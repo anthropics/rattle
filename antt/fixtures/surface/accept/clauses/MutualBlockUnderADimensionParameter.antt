@@ -15,20 +15,3 @@ mutual
     leaf : ℕ → Node
     wrap : Chain → Node
   data Chain : Type 0 where
-    nil : Chain
-    cons : Node → Chain → Chain
-
-abbrev line : (i : 𝕀) → ℕ
-line i = suc zero
-
-mod _ (i : 𝕀) where
-  abbrev mutual
-    fnode : Node → ℕ
-    fnode (leaf n) = line i
-    fnode (wrap c) = fchain c
-    fchain : Chain → ℕ
-    fchain nil = zero
-    fchain (cons n c) = suc (fnode n)
-
-abbrev «use» : ℕ
-«use» = fchain 0 (cons (wrap (cons (leaf zero) nil)) nil)

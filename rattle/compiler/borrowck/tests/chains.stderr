@@ -21,25 +21,3 @@ error: this is mutably borrowed while it is already borrowed
    |     ^^^
 note: the borrow is at chains.rt:39:16
    |
-39 |     let rest = all.iter().map(|it| *it).skip(1).take(2);
-   |                ^^^
-
-error: a lifetime may not live long enough
-  --> chains.rt:54:23
-   |
-54 |     left.iter().chain(right.iter()).skip(1).take(1).next()
-   |                       ^^^^^
-
-error: a lifetime may not live long enough
-  --> chains.rt:69:16
-   |
-69 |     let rest = left.iter().map(|it| it).map(|it| it).map(|it| it);
-   |                ^^^^^^^^^^^
-
-error: a lifetime may not live long enough
-  --> chains.rt:70:5
-   |
-70 |     right.iter().map(|it| it).map(|it| it).zip(rest).map(|it| it)
-   |     ^^^^^^^^^^^^
-
-found 6 errors

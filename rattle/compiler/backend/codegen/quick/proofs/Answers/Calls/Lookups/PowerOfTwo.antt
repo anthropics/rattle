@@ -31,36 +31,3 @@ calls-lookups-power_of_two-constant-one-requires known = grind_qf
 
 pub calls-lookups-power_of_two-shift-requires : goal.calls-lookups-power_of_two-shift-requires-goal
 calls-lookups-power_of_two-shift-requires known = search bounds
-
-pub calls-lookups-power_of_two-returns-clause-meaning :
-    goal.calls-lookups-power_of_two-returns-clause-meaning-goal
-calls-lookups-power_of_two-returns-clause-meaning known = bridge.but known.args.l.new (
-    simp known.end-l
-      (raises known.args.l.old _ _ _ λ fine is_word.
-          let b = known.args.l.old.b in
-          let made =
-            ((simp known.end-l at
-                (bridge.beside known.args.l.new known.constant-one.ensures.meaning)).0)
-              (has_value b 0 (any_side b fine false).is_there) in
-          let one = grows made in
-          let (refines, side) =
-            ((simp known.end-l at
-                (bridge.beside known.args.l.new known.constant-one.ensures.fine)).0)
-              fine in
-          let adds = known.shift.ensures.adds made.1 in
-          let later = still one _ (has_value b _ is_word.is_there) in
-          (grows_then one (grows adds),
-            makes_after refines (
-              known.shift.ensures.fine refines.are_fine
-                ((side, side_stays refines is_word), (refl, refl))),
-            λ n. so (is_power n) (
-              then (makes_constant 1 made.0.1) (one, omega only)
-                (shifts (first, second) 8 refl 4 BinOp.Shl refl adds.0.1
-                  (known.shift.ensures.meaning made.1 later)))),
-        refl))
-
-pub calls-lookups-power_of_two-returns-clause-exists :
-    goal.calls-lookups-power_of_two-returns-clause-exists-goal
-calls-lookups-power_of_two-returns-clause-exists known =
-    rw known.end-l (
-      grind_qf only (known.requires, known.constant-one.ensures.exists, known.shift.ensures.exists))

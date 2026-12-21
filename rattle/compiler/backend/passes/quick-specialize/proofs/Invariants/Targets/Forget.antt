@@ -10,15 +10,3 @@ from Rattle.specializer.specs.Internal.Links use Resets
 from native.List use length
 from std.Path use ◌≡◌
 
-abbrev pub targets-forget : goal.targets-forget-given {0}
-targets-forget = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. record {
-    resets : Resets now.bought-initial.old now.bought.old;
-    count : length now.bought.old ≡ length now.bought-initial.old;
-  };
-  loop-share = λ now. loops.Counted now.share-iterator-initial now.share-iterator λ share-index.
-      record {
-        resets : Resets now.args.bought.old now.bought.old;
-        count : length now.bought.old ≡ length now.args.bought.old;
-      };
-}

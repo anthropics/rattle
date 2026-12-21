@@ -33,38 +33,3 @@ pub mod ConGen where
   pub mod Rel where
     pub star {ℓ} :
         {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ ⦃smM : StarMul M⦄ {r : M → M → Ω}
-        (hr : (a b : M) → El (r a b) → El (r (Root.star a) (Root.star b))) {a b : M}
-        → Rel r a b
-        → Rel r (Root.star a) (Root.star b)
-    star {r} hr h =
-        rec {motive = λ x y _. El (Relᵖ r (Root.star x) (Root.star y))} (λ x y e. of _ _ (hr _ _ e))
-          (λ x. refl _) (λ x y _. symm) (λ x y z _ _. trans)
-          (λ w x y z _ _ e₁ e₂. rw (star-mul, star-mul) (mul e₂ e₁)) h
-
-pub con_gen-star {ℓ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ ⦃smM : StarMul M⦄ {r : M → M → Ω}
-    (hr : (a b : M) → El (r a b) → El (r (star a) (star b))) {a b : M}
-    → El (⟦ con_gen r ⟧ a b)
-    → El (⟦ con_gen r ⟧ (star a) (star b))
-unfolding DFunLike.coe con_gen
-con_gen-star hr {a} {b} h = enc (ConGen.Rel.star hr {a = a} {b = b} (dec h))
-
-pub mod AddConGen where
-  pub mod Rel where
-    pub star {ℓ} :
-        {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃mA' : StarAddMonoid A⦄ {r : A → A → Ω}
-        (hr : (a b : A) → El (r a b) → El (r (Root.star a) (Root.star b))) {a b : A}
-        → Rel r a b
-        → Rel r (Root.star a) (Root.star b)
-    star {r} hr h =
-        rec {motive = λ x y _. El (Relᵖ r (Root.star x) (Root.star y))} (λ x y e. of _ _ (hr _ _ e))
-          (λ x. refl _) (λ x y _. symm) (λ x y z _ _. trans)
-          (λ w x y z _ _ e₁ e₂. rw (star-add, star-add) (add e₁ e₂)) h
-
-pub add_con_gen-star {ℓ} :
-    {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃mA' : StarAddMonoid A⦄ {r : A → A → Ω}
-    (hr : (a b : A) → El (r a b) → El (r (star a) (star b))) {a b : A}
-    → El (⟦ add_con_gen r ⟧ a b)
-    → El (⟦ add_con_gen r ⟧ (star a) (star b))
-unfolding DFunLike.coe add_con_gen
-add_con_gen-star hr {a} {b} h = enc (AddConGen.Rel.star hr {a = a} {b = b} (dec h))

@@ -19,23 +19,3 @@ pub enum Key {
 }
 
 pub fn of_another_crate(across: u8, down: u8) -> Shape
-    ensures { result ≡ Shape.Oblong across down }
-    ensures by_module { result ≡ below.Shape.Oblong across down }
-{
-    Shape::Oblong {
-        width: across,
-        height: down,
-    }
-}
-
-pub fn of_another_type(across: u8, down: u8) -> Key
-    ensures { result ≡ Sizes.Oblong across down }
-{
-    Key::Oblong(across, down)
-}
-
-pub fn of_the_specs(across: u8, down: u8) -> u16
-    ensures { result ≡ Oblong across down }
-{
-    across as u16 + down as u16
-}

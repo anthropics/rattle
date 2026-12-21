@@ -21,26 +21,3 @@ mod _ {ℓ} {A : Type ℓ} where
 
   pub not-OpDef : (a b : A) → ¬ OpDef op a b
   unfolding op
-  not-OpDef a b h = h.lower
-
-  pub le_iff_eq : IsSet A → {a b : A} → le op a b ↔ (a ≡ b)
-  le_iff_eq set {a} {b} =
-      (λ h.
-          Or.elim (set a b) h (λ e. e)
-            λ hc. ∥∥₁_elim hc (set a b) λ t. absurd (not-OpDef a t.0 t.1.0),
-        λ e. Or.inl e)
-
-  pub LocalUpd-replace : (a a' : A) → LocalUpd op a a a' a'
-  LocalUpd-replace a a' = LocalUpd-of_forall_not-OpDef op {a = a} {b = a} a' (not-OpDef a)
-
-  mod _ (set : IsSet A) where
-    pub inst_pcs : IsPcs A op
-    unfolding op
-    inst_pcs = record {
-      is_set = set;
-      op_comm = λ a b. refl;
-      op_assoc = λ a b c. bind-none (λ (x : A). op x c) ∙ sym (bind-none λ (x : A). op a x);
-    }
-
-    pub inst_ra : IsRa A op
-    inst_ra = of_no_idem op inst_pcs λ a h. not-OpDef a a h.0

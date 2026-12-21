@@ -25,30 +25,3 @@ data ◌⊎◌ {ℓ ℓ'} (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ') w
   inl : A → A ⊎ B
   inr : B → A ⊎ B
 
-abbrev ⊎-elim {ℓ ℓ' ℓ''} : {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} → (A → C) → (B → C) → A ⊎ B → C
-⊎-elim f g (inl a) = f a
-⊎-elim f g (inr b) = g b
-
-abbrev ◌∨₁◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')
-A ∨₁ B = ∥ A ⊎ B ∥₁
-
-abbrev Or·inr {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → B → A ∨₁ B
-Or·inr b = ∣ inr b ∣₁
-
--- the disjunction FIRST, the motive's proof after it
-abbrev Or·elim' {ℓ ℓ' ℓ''} : {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} → A ∨₁ B → IsProp C → (A → C) → (B → C) → C
-Or·elim' h hC f g = ∥∥₁_rec hC (⊎-elim f g) h
-
--- a disjunction whose type's level is its implicit X's: open until X is known
-abbrev dis0 {ℓ} : {X : Type ℓ} → IsProp X ∨₁ (X → X)
-dis0 {X} = Or·inr idX
-  where
-  idX : X → X
-  idX x = x
-
-mod _ {κ} {M : Type κ} (Mset : IsSet M) (e : M) where
-  abbrev s : Path M e e
-  s = Or·elim' dis0 (Mset e e) (λ sub. sub e e) (λ f i. e)
-
-abbrev two : ℕ
-two = suc (suc zero)

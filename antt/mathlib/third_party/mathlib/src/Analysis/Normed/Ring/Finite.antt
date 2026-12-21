@@ -27,31 +27,3 @@ use mathlib.GroupTheory.OrderOfElement.MonoidHom
 from mathlib.Instances.Parts.Ring use basics, class_codes, real_field, rings, type_tags
 from mathlib.Prelude.Algebra use AddLeftCancelMonoid, AddLeftCancelMonoid-to_add_monoid
 from mathlib.Prelude.Base use Coded, 𝟙, ◌≡◌, ⟦◌⟧
-pub mod AddChar where
-  unfoldable pub from mathlib.Algebra.Group.AddChar.AddChar use to_monoid_hom
-pub mod IsOfFinOrder where
-  pub from mathlib.GroupTheory.OrderOfElement.IsOfFinOrder use eq-one, of_Finite
-
-pub mod IsOfFinOrder where
-  pub norm-eq-one {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NormedRing α⦄ ⦃nmα : NormMulClass α⦄ ⦃noα : NormOneClass α⦄
-      {a : α} (ha : IsOfFinOrder a)
-      → ‖ a ‖ ≡ 𝟙
-  unfolding DFunLike.coe norm_hom
-  norm-eq-one {a} ha =
-      eq-one (norm_nonneg a)
-        (MonoidHom.is_of_fin_order (MonoidWithZeroHom.to_monoid_hom norm_hom) ha)
-
-pub mod AddChar where
-  pub norm_apply {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NormedRing α⦄ ⦃nmα : NormMulClass α⦄ ⦃noα : NormOneClass α⦄
-      {G : Type κ} ⦃cG : Coded G⦄ ⦃mG : AddLeftCancelMonoid G⦄ ⦃finG : Finite G⦄ (ψ : AddChar G α)
-      (x : G)
-      → ‖ ⟦ ψ ⟧ x ‖ ≡ 𝟙
-  unfolding to_monoid_hom
-  norm_apply ψ x =
-      IsOfFinOrder.norm-eq-one
-        (MonoidHom.is_of_fin_order (to_monoid_hom ψ) (IsOfFinOrder.of_Finite x))
-
--- ── rulesets
-pub ruleset simps = (AddChar.norm_apply)

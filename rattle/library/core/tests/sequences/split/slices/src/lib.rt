@@ -24,28 +24,3 @@ fn last_run(items: &[u8]) -> Option<&[u8]>
     items.chunk_by(|left, right| *left == *right).next_back()
 }
 
-fn no_group() -> bool
-    ensures { result ≡ true }
-{
-    let empty: &[u8] = &[];
-    empty.split_inclusive(|item| *item == 0).next().is_none()
-}
-
-fn only_looks(items: &mut [u8])
-    ensures { items.new ≡ items.old }
-{
-    let mut parts = items.split_mut(|item| *item == 0);
-    let _first = parts.next();
-}
-
-fn doubled(flow: ControlFlow<u8, u8>) -> Option<u16>
-    ensures { (value : ℕ) → result ≡ Some value → value % 2 ≡ 0 }
-{
-    flow.map_break(|value| value as u16 * 2).break_value()
-}
-
-fn is_still_ready(value: u8) -> bool
-    ensures { result ≡ true }
-{
-    Poll::from(value).map(|it| it as u16).is_ready()
-}

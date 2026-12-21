@@ -15,20 +15,3 @@ above_it A B = raise A B
 twice {ℓ (h ≥ ℓ + 1)} : Type h → Type (ℓ + 1) → Type h
 twice A B = raise (raise A B) B
 
-in_turn {κ (μ ≥ κ) (ν ≥ μ + 1 ⊔ 2)} : Type κ → Type μ → Type ν → Type ν
-in_turn A B C = (A × B) × C
-
-mod _ {h ≥ 2} (A : Type h) where
-  with_a_universe : Type h
-  with_a_universe = A × Type 1
-
-  data Tree : Type h where
-    leaf : A → Type 1 → Tree
-    node : Tree → Tree → Tree
-
-  record Both : Type h where
-    first : with_a_universe
-    second : Tree
-
-used : Type 2
-used = Both (Type 1)

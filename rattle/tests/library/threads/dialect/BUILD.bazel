@@ -23,27 +23,3 @@ load("//tests:defs.bzl", "program_test")
         "trying",
         "waiting",
     ]
-]
-
-program_test(
-    name = "ending",
-    srcs = ["ending.rt"],
-    interpret = False,
-    output = "ending.stdout",
-    # Its allocator has no proofs.
-    proved = False,
-    root = "ending.rt",
-    deps = [
-        "//library/access",
-        "//library/std",
-    ],
-)
-
-program_test(
-    name = "once_local",
-    srcs = ["once_local.rs"],
-    interpret = False,
-    output = "once_local.stdout",
-    root = "once_local.rs",
-    deps = ["//library/std"],
-)

@@ -14,18 +14,3 @@ pub thunks-give_result-returns-clause-appends : goal.thunks-give_result-returns-
 thunks-give_result-returns-clause-appends known = elim known.match-way.branch [
   | inl way ↦ grind (usual, appending)
   | inr (inl way) ↦ grind (usual, appending)
-  | inr (inr way) ↦ grind (usual, appending)
-]
-
-pub thunks-load_spilled-loop-index-preserved : goal.thunks-load_spilled-loop-index-preserved-goal
-thunks-load_spilled-loop-index-preserved known =
-    let index-holds = known.loop-index.invariant.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          (next_turn known.loop-index.index _ index-holds.0 (
-              rw (known.frame_word-word.ensures.value, known.result_register.ensures.value) at
-                known.emit.ensures.appends),
-            grind_qf only (index-holds.1, known.emit.ensures.labels));
-    })

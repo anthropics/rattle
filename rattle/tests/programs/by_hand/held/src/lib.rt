@@ -19,23 +19,3 @@ unsafe impl Owns for Held {
 
 unsafe impl Send for Held {}
 
-impl Held {
-    pub fn new(value: u64) -> Held
-        ensures { result ≡ value }
-    {
-        let place = allocate_one();
-        unsafe { *place.as_ptr() = value };
-        Held(place)
-    }
-
-    pub fn into_inner(self) -> u64
-        ensures { result ≡ self }
-    {
-        let Held(place) = self;
-        unsafe {
-            let value = *place.as_ptr();
-            deallocate_one(place);
-            value
-        }
-    }
-}

@@ -24,29 +24,3 @@ fn of_a_static() -> Holder {
 
 fn of_a_literal() -> Holder {
     const { Holder(&7) }
-}
-
-fn borrows_and_keeps_nothing() -> Holder {
-    const {
-        let mut holder = Holder(&next(1));
-        aim(&mut holder);
-        holder
-    }
-}
-
-static EMPTY: [u8; 0] = {
-    let number = next(1);
-    let _none = [&number; 0];
-    []
-};
-
-fn bad_temporary() -> Holder {
-    const { Holder(&next(1)) }
-}
-
-fn bad_hidden_field() -> Cell<*const u8> {
-    const {
-        let number = next(1);
-        Cell::new(&raw const number)
-    }
-}

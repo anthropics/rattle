@@ -21,26 +21,3 @@ pub trait Finish {
     }
 
     fn discard<T: Drop>(&self, value: T);
-}
-
-impl Finish for u8 {
-    #[total]
-    fn discard<T: Drop>(&self, _value: T) {}
-}
-
-fn hidden() -> impl Finish + Drop {
-    1u8
-}
-
-pub fn hidden_twice() -> impl Finish + Drop {
-    hidden()
-}
-
-pub fn given<T: Finish + Drop>(it: T) -> impl Finish + Drop {
-    it
-}
-
-pub fn used() {
-    hidden_twice().discard(true);
-    given(1u8).finish();
-}

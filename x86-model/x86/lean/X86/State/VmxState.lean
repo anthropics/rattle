@@ -31,36 +31,3 @@ the chain is, and how many exceptions and restarts there have been since the tim
 structure Timeout where
   (earliest latest chained retries : Nat)
 
-def Timeout.retried (t : Timeout) : Timeout :=
-  { t with chained := t.chained + 1, retries := t.retries + 1 }
-
-structure VmxGuest where
-  root : VmxRoot
-  address : PAddr
-  vmcs : Vmcs
-  /-- STI and MOV SS also delay the events that exit. -/
-  delaysExits : Bool
-  /-- A hypervisor lets interrupts and NMIs pass open windows, and NMIs exit even if blocked. -/
-  exitsEarly : Bool
-  /-- The breakpoint and bus-lock bits that the entry loaded, for the next debug exception. -/
-  noted : Bits 64
-  /-- The event that the entry injects is still to come. -/
-  injecting : Bool
-  /-- An exit that follows the last instruction. -/
-  trapExit : Option VmxExit
-  /-- Also owed: exits for a bus lock and for the monitor trap flag, and traps for a step and for
-  a breakpoint. -/
-  (lockExit mtfExit stepTrap breakTrap : Bool)
-  /-- A virtual interrupt is recognized. -/
-  recognized : Bool
-  /-- The virtual PPR. The page need not show it before the exit. -/
-  priority : Bits 8
-  /-- The register of the virtual APIC that was written, until the write takes effect. -/
-  apicWrite : Option Nat
-  /-- A string instruction reached the APIC-access page, and does one element next. -/
-  oneElement : Bool
-  pauses : Option PauseLoop
-  deepWait : Option DeepWait
-  timeout : Option Timeout
-
-end X86

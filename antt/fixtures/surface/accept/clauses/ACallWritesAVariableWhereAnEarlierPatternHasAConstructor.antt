@@ -8,13 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data R : Type 0 where
-  mk : ℕ → ℕ → R
-
-data S : Type 0 where
-  pr : R → ℕ → S
-
-f : S → ℕ → R → ℕ
-f (pr (mk a zero) c) zero r = a
-f (pr (mk a zero) c) (suc n) r = f (pr r (suc c)) n r
-f (pr (mk a (suc b)) c) n r = b

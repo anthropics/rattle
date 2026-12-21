@@ -11,16 +11,3 @@ data ℕ : Type 0 where
 mutual
   data T : Type 0 where
     t : F → T
-  data F : Type 0 where
-    nil : F
-    cons : T → F → F
-
-abbrev mutual
-  sT : T → ℕ
-  sT (t f) = sF f
-    where
-      sF : F → ℕ
-      sF x = suc zero
-  sF : F → ℕ
-  sF nil = zero
-  sF (cons x f) = sT x

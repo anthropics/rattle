@@ -8,13 +8,3 @@ data ℕ : Set where
   suc  : ℕ → ℕ
 
 data _≡_ {A : Set} (x : A) : A → Set where
-  refl : x ≡ x
-
-plus : ℕ → ℕ → ℕ
-plus zero n = n
-plus (suc m) n = suc (plus m n)
-
-one two three : ℕ
-one = suc zero
-two = suc one
-three = suc two

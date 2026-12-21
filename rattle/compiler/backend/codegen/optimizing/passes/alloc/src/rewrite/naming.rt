@@ -29,33 +29,3 @@ pub fn add_all(
         if let Kind::Virtual { vreg } = vs.bundle_of(loc) {
             let at = os.row_of(vreg);
             if at < MAX_NAMES {
-                r.add(loc, places[at]);
-            }
-        }
-    }
-}
-
-/// The new names of the function's nth instruction.
-pub fn of_inst(
-    vs: &VRegs,
-    os: &Operands,
-    places: &[Loc; MAX_NAMES],
-    names: &Names,
-    nth: u32,
-) -> rename::Renaming
-    requires { Ranged vs.now × (os.now.len ≤ 4) }
-    ensures { Names4 result }
-{
-    let mut r = rename::Renaming::new();
-    let span = names.span(nth);
-    for k in 0..span.all() {
-        let vreg = names.at(span, k);
-        if vreg.id < vs.count {
-            let at = os.row_of(vs.bundle(vreg));
-            if at < MAX_NAMES {
-                r.add(vs.loc_of(vreg), places[at]);
-            }
-        }
-    }
-    r
-}

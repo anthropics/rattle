@@ -15,20 +15,3 @@ pub enum Finding in LevelTooLarge {
 }
 }
 
-impl Worded for Finding {
-    fn word(&self, to: &mut Wording) {
-        match self {
-            Finding::BeyondTheBoundForWrittenLevels { most } => {
-                to.words("a universe level beyond the kernel's bound of ")
-                    .number(*most)
-                    .words(" for written levels");
-            }
-            Finding::InferredBeyondTheBound { least, most } => {
-                to.words("antt infers a universe level of at least ")
-                    .number(*least)
-                    .words(" here, and the kernel takes none above ")
-                    .number(*most);
-            }
-        }
-    }
-}

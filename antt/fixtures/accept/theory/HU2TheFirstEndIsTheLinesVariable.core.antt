@@ -16,20 +16,3 @@ row = λ (r r' k : 𝕀) (φ : 𝔽) b m.
              = λ (w z : 𝕀). λ [φ]. coe k z (z'. b w z' *) (coe r w (x. b x k *) m) in
        let O : (z : 𝕀) → b r r *
              = λ (z : 𝕀). hcom k z (b r r *)
-                 [φ ∨ r = 0 ↦ v. coe v r (z'. b r z' *) (coe k v (z'. b r z' *) m)]
-                 (cap r k (b r r *) [φ ∨ r = 0 ↦ z'. b r z' *] m) in
-       let P : b r' r' *
-             = hcom r r' (b r' r' *)
-                 [ φ ↦ x. coe x r' (x'. b x' x' *) (N x x *) ]
-                 (coe r r' (x'. b x' x' *) (O r)) in
-       let Q : (z : 𝕀) → [φ ∨ r' = 0] → b r' z *
-             = λ (z : 𝕀). λ [φ ∨ r' = 0]. hcom r' z (b r' z *)
-                 [ φ      ↦ v. coe v z (z'. b r' z' *) (N r' v *)
-                 | r = r' ↦ v. coe v z (z'. b r' z' *) (coe k v (z'. b r' z' *) m) ]
-                 (coe r' z (z'. b r' z' *) P) in
-       let H : b r' r' *
-             = hcom r' k (b r' r' *)
-                 [ φ ∨ r' = 0 ↦ v. coe v r' (z'. b r' z' *) (Q v *)
-                 | r = r'     ↦ v. O v ]
-                 P in
-       box r' k (b r' r' *) [φ ∨ r' = 0 ↦ (z. b r' z *) (Q k *)] H)

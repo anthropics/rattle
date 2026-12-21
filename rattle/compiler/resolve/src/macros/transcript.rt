@@ -33,38 +33,3 @@ impl Transcript {
         })
     }
 }
-
-impl<'s> Resolver<'s> {
-    /// The paths of these sites' macros were checked the last time, too.
-    pub(super) fn repeat_round(
-        &mut self,
-        earlier: &Transcript,
-        waiting: &mut Vec<Site<'s>>,
-        expanded: &mut Expanded<'s>,
-    ) -> Vec<Written> {
-        let mut files = Vec::new();
-        for site in std::mem::replace(waiting, Vec::new()) {
-            let succeeds = earlier.tries.succeeded.get(expanded.succeeded.len()) == Some(&true);
-            expanded.succeeded.push(succeeds);
-            match earlier.expansions.get(expanded.expansions.len()) {
-                Some(next) if succeeds => {
-                    expanded.has_called |= !matches!(site.kind, SiteKind::Hoisted { .. });
-                    files.push((next.id, site.module.clone(), next.file.clone()));
-                    expanded.expansions.push(next.clone());
-                    expanded.sites.push((site, Vec::new()));
-                }
-                _ => waiting.push(site),
-            }
-        }
-
-        self.definitions.with_lines = earlier.tries.with_lines.clone();
-        self.definitions.header_reads = earlier.tries.header_reads.clone();
-        if files.is_empty() {
-            drop_optional(waiting);
-            if let Some(site) = waiting.first() {
-                self.report(site.file, Err((site.item.span(), Error::Internal)));
-            }
-        }
-        files
-    }
-}

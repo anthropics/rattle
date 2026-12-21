@@ -15,19 +15,3 @@ abbrev pub scope-generics-inherited-impl-Scope-a-inherit :
 scope-generics-inherited-impl-Scope-a-inherit = record {
   loop-name = λ now.
       loops.Counted now.name-iterator-initial now.name-iterator
-        λ name-index. Stays now.self-initial.old now.self.old × IsScope now.self.old;
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Declares now.self-initial.old now.self.old now.types-initial.old now.types.old
-          × IsScope now.self.old
-          × (IsIn (items_of now.self-initial.old) now.item.now
-              → Keeps (items_of now.self-initial.old) now.types-initial.old now.types.old);
-  loop-outlives = λ now.
-      loops.Counted now.outlives-iterator-initial now.outlives-iterator λ outlives-index.
-        Declares now.self-initial.old now.self.old now.types-initial.old now.types.old
-        × IsScope now.self.old
-        × (IsIn (items_of now.self-initial.old) now.item.now
-            → Keeps (items_of now.self-initial.old) now.types-initial.old now.types.old);
-}

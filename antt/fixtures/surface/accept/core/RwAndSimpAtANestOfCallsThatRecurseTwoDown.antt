@@ -18,23 +18,3 @@ half (suc (suc n)) = suc (half n)
 
 by-rw : (a b : ℕ) → a ≡ b →
   half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc a))))))))))))))))))) ≡
-  half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc b)))))))))))))))))))
-by-rw a b e = rw e
-
-by-simp : (a b : ℕ) → a ≡ b →
-  half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc a))))))))))))))))))) ≡
-  half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc (half (suc b)))))))))))))))))))
-by-simp a b e = simp e
-
-abbrev mutual
-  ev : ℕ → ℕ
-  ev zero = zero
-  ev (suc n) = suc (od n)
-  od : ℕ → ℕ
-  od zero = suc zero
-  od (suc n) = ev n
-
-in-a-block : (a b : ℕ) → a ≡ b →
-  ev (od (ev (od (ev (od (ev (od (ev (od (ev (od (ev (od (ev (od a))))))))))))))) ≡
-  ev (od (ev (od (ev (od (ev (od (ev (od (ev (od (ev (od (ev (od b)))))))))))))))
-in-a-block a b e = rw e

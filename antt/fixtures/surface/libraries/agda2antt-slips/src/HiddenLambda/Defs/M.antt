@@ -35,39 +35,3 @@ late firstLongParameter secondLongParameter x {h = h} = λ b w. plus firstLongPa
 abbrev pub loose : (firstLongParameter : ℕ) → (secondLongParameter : ℕ) → (u : ℕ) → {h : ℕ} → (x : Box h) → ℕ
 loose firstLongParameter secondLongParameter u {h = h} = λ x. plus u (plus u h)
 
--- @generated noName
-abbrev pub noName : (firstLongParameter : ℕ) → (secondLongParameter : ℕ) → (x : ℕ) → {h : ℕ} → (x' : Box h) → ℕ
-noName firstLongParameter secondLongParameter x {h = h} = λ x'. h
-
--- @generated passes
-abbrev pub passes : (firstLongParameter : ℕ) → (secondLongParameter : ℕ) → {h : ℕ} → (b : Box h) → (x : ℕ) → ℕ
-passes firstLongParameter secondLongParameter {h = h} = λ b x. late firstLongParameter secondLongParameter secondLongParameter {h = h} b (suc h)
-
--- @generated shadow
-abbrev pub shadow : (firstLongParameter : ℕ) → (secondLongParameter : ℕ) → (firstLongParameter' : ℕ) → (x : Box firstLongParameter') → ℕ
-shadow firstLongParameter secondLongParameter = λ firstLongParameter' x. plus firstLongParameter' secondLongParameter
-
--- @generated shadowMoved
-abbrev pub shadowMoved : (firstLongParameter : ℕ) → (secondLongParameter : ℕ) → (firstLongParameter' : ℕ) → {h : ℕ} → (x : Box h) → ℕ
-shadowMoved firstLongParameter secondLongParameter firstLongParameter' {h = h} = λ x. plus firstLongParameter' (plus firstLongParameter' (plus secondLongParameter h))
-
--- @generated shared
-abbrev pub shared : (firstLongParameter : ℕ) → (secondLongParameter : ℕ) → {h : ℕ} → (b : Box h) → (z : ℕ) → ℕ
-shared firstLongParameter secondLongParameter {h = h} = let r = sumOfFive firstLongParameter secondLongParameter firstLongParameter secondLongParameter zero in λ b z. plus r (plus r (plus h z))
-
--- @generated short
-abbrev pub short : (firstLongParameter : ℕ) → (secondLongParameter : ℕ) → {h : ℕ} → (b : Box h) → (w : ℕ) → ℕ
-short firstLongParameter secondLongParameter = late firstLongParameter secondLongParameter secondLongParameter
-
--- @generated shortOf
-abbrev pub shortOf : (firstLongParameter : ℕ) → (secondLongParameter : ℕ) → {h : ℕ} → (b : Box (suc h)) → (w : ℕ) → ℕ
-shortOf firstLongParameter secondLongParameter {h = h} = late firstLongParameter secondLongParameter secondLongParameter {h = suc h}
-
--- @generated trailing
-abbrev pub trailing : (firstLongParameter : ℕ) → (secondLongParameter : ℕ) → {h : ℕ} → (x : Box h) → (u : ℕ) → (z : ℕ) → ℕ
-trailing firstLongParameter secondLongParameter {h = h} = λ x u z. plus h (plus h (plus u (plus u (plus u z))))
-
--- @generated whole
-abbrev pub whole : (firstLongParameter : ℕ) → (secondLongParameter : ℕ) → {h : ℕ} → Box h
-whole firstLongParameter secondLongParameter {h = h} = box h
-

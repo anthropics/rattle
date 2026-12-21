@@ -24,29 +24,3 @@ abbrev pub eqv {ℓ ℓ₁} :
     → ◌≡◌ {ℓ ⊔ ℓ₁}
         {A = (x : ∥◌∥₁ {ℓ₁} A → B) × ◌≡◌ {ℓ ⊔ ℓ₁}
             {A = (x' : A → B) × Constant2 {ℓ₁, ℓ} {A = A} {B = B} x'}
-            (mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A} x)
-            g'}
-        (fib {ℓ, ℓ₁} {B = B} Bset {A = A} g')
-        fi
-eqv {B = B} Bset {A = A} g' (f', p) =
-    Σ≡Prop {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = ∥◌∥₁ {ℓ₁} A → B}
-      {B = λ a.
-        ◌≡◌ {ℓ ⊔ ℓ₁} {A = (x : A → B) × Constant2 {ℓ₁, ℓ} {A = A} {B = B} x}
-          (mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A} a) g'}
-      (λ f''.
-        IsOfHLevel-Σ {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = A → B} (Constant2 {ℓ₁, ℓ} {A = A} {B = B})
-          (suc (suc zero)) (Fset {ℓ, ℓ₁} B Bset A) (Kset {ℓ, ℓ₁} {B = B} Bset {A = A})
-          (mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A} f'') g')
-      {u = fib {ℓ, ℓ₁} {B = B} Bset {A = A} g'} {v = (f', p)}
-      (◌∙◌ {ℓ ⊔ ℓ₁} {A = ∥◌∥₁ {ℓ₁} A → B}
-        {x = uncurry {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = A → B} {B = Constant2 {ℓ₁, ℓ} {A = A} {B = B}}
-          {C = λ a x. ∥◌∥₁ {ℓ₁} A → B} (rec→Set {ℓ, ℓ₁} {B = B} Bset {A = A}) g'}
-        {y = uncurry {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = A → B} {B = Constant2 {ℓ₁, ℓ} {A = A} {B = B}}
-          {C = λ a x. ∥◌∥₁ {ℓ₁} A → B} (rec→Set {ℓ, ℓ₁} {B = B} Bset {A = A})
-          (mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A} f')}
-        {z = f'}
-        (λ i.
-          uncurry {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = A → B} {B = Constant2 {ℓ₁, ℓ} {A = A} {B = B}}
-            {C = λ a x. ∥◌∥₁ {ℓ₁} A → B} (rec→Set {ℓ, ℓ₁} {B = B} Bset {A = A})
-            (rev {A = (x : A → B) × Constant2 {ℓ₁, ℓ} {A = A} {B = B} x} (λ k. p k) i))
-        (set_rec_lemma {ℓ, ℓ₁} {B = B} Bset {A = A} f'))

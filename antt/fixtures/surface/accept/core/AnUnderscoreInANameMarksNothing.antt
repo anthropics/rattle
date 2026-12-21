@@ -12,17 +12,3 @@ abbrev max_len : ℕ
 max_len = suc zero
 
 abbrev max : ℕ → ℕ
-max len = len
-
-abbrev x_2 : ℕ → ℕ
-x_2 _unused = max max_len
-
-record snd_una : Type 0 where
-  copy_in : ℕ
-  a__b : ℕ
-
-abbrev used : snd_una → ℕ → ℕ
-used r in_ = x_2 r.copy_in
-
-abbrev if_then_else_ : ℕ → ℕ
-if_then_else_ then = then

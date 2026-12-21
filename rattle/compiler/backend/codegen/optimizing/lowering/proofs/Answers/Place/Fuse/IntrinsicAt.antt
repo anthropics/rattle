@@ -15,19 +15,3 @@ pub place-fuse-intrinsic_at-returns-then-len-ne1 :
     goal.place-fuse-intrinsic_at-returns-then-len-ne1-goal
 place-fuse-intrinsic_at-returns-then-len-ne1 known = bridge.but known.len.result (
     simp (known.len.ensures.value, known.end-pass)
-      (refuses_relay known.args.pass.old _ _ _ _, refl))
-
-pub place-fuse-intrinsic_at-returns : goal.place-fuse-intrinsic_at-returns-goal
-place-fuse-intrinsic_at-returns known = elim known.match-name.branch [
-  | inl way ↦ bridge.but known.len.result (
-      simp (known.len.ensures.value, way.operands-is_full-is, way.place-is_full-is)
-        (rw (way.in-Repeat.is, way.only.ensures.value) (way.repeat_at.ensures.value _), refl))
-  | inr (inl way) ↦ bridge.but known.len.result (
-      simp (known.len.ensures.value, way.operands-is_full-is, way.place-is_full-is)
-        (rw (way.in-Transmute.is, way.only-in-Transmute.ensures.value)
-            (way.transmute_at.ensures.value _ _),
-          refl))
-  | inr (inr way) ↦ bridge.but known.len.result (
-      simp (known.len.ensures.value, way.end-pass, way.operands-is_full-is, way.place-is_full-is)
-        (refuses_relay known.args.pass.old _ _ _ _, refl))
-]

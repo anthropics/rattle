@@ -22,26 +22,3 @@ ieee = item "RattleIeee"
 abbrev pub quote_bool : Bool → Term
 quote_bool true = item "std" "Bool" "true"
 quote_bool false = item "std" "Bool" "false"
-
-abbrev pub quote_list : {A : Type 0} → (A → Term) → List A → Term
-quote_list quote [] = item "RattleGenerated" "Terms" "nil"
-quote_list quote (first ∷ rest) =
-    item "RattleGenerated" "Terms" "cons" · quote first · quote_list quote rest
-
-abbrev pub quote_option : {A : Type 0} → (A → Term) → Option A → Term
-quote_option quote none = item "std" "Option" "none"
-quote_option quote (some it) = item "std" "Option" "some" · quote it
-
-abbrev pub quote_integer : ℤ → Term
-quote_integer (pos n) = item "RattleIntegers" "Integer" "pos" · number n
-quote_integer (negsuc n) = item "RattleIntegers" "Integer" "negsuc" · number n
-
-abbrev pub quote_string : String → Term
-quote_string text = item "RattleGenerated" "Terms" "string_of" · quote_list number (codes text)
-
-abbrev pub fields : List (String × Term) → Fields
-fields [] = no_fields
-fields (first ∷ rest) = field (codes first.0) first.1 (fields rest)
-
-abbrev pub record_of : List (String × Term) → Term
-record_of list = record_value (fields list)

@@ -11,15 +11,3 @@
 -- `reject/clauses/KeptDimensionVaried` writes another dimension there.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev g : (i : 𝕀) (m : ℕ [ i = 0 ↦ zero ]) → ℕ → ℕ
-g i m zero = m
-g i m (suc n) = suc (g i m n)
-
-abbrev h : ℕ → (i : 𝕀) (m : ℕ [ i = 0 ↦ zero ]) → ℕ
-h zero i m = m
-h (suc n) i m = suc (h n i m)
-
-abbrev «use» : ℕ
-«use» = g 1 (suc zero) (h (suc zero) 1 zero)

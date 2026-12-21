@@ -26,30 +26,3 @@ from mathlib.Prelude.Base use
 from mathlib.Prelude.Basic use
     DecidableEq, Finset, Finset-coded, Finset-partial_order, Finset-set_like-coe,
     PartialOrder-to_preorder, Preorder-to_le, Set-coded, ◌⊆◌
-pub mod Finset where
-  pub from mathlib.Algebra.Group.Pointwise.Finset.Basic.Finset use coe-mul, coe-neg
-  pub from mathlib.Data.Finset.Defs.Finset use coe-Injective
-  pub from mathlib.Data.Finset.NAry.Finset use
-      image₂_distrib_subset_left, image₂_distrib_subset_right
-
-pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    -- `Finset α` has distributive negation if `α` has.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub distrib_neg :
-        ⦃mulα : Mul α⦄ ⦃dnα : HasDistribNeg α⦄ → HasDistribNeg (Finset α)
-    distrib_neg =
-        Injective.has_distrib_neg ⟦◌⟧ coe-Injective (recode (coe-neg {α = α}))
-          (recode (coe-mul {α = α}))
-
-    mod _ ⦃disα : Distrib α⦄ (s t u : Finset α) where
-      -- Note that `Finset α` is not a `Distrib` because `s * t + s * u` has cross terms that
-      -- `s * (t + u)` lacks.
-
-      pub mul-add-subset : s * (t + u) ⊆ s * t + s * u
-      mul-add-subset = search (image₂_distrib_subset_left, mul-add)
-
-      pub add-mul-subset : (s + t) * u ⊆ s * u + t * u
-      add-mul-subset = search (image₂_distrib_subset_right, add-mul)
-
-pub from Finset use distrib_neg as Finset-distrib_neg

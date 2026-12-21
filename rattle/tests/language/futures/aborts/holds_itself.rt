@@ -19,23 +19,3 @@ impl<A: Future<Output = ()> + Drop, F: FnOnce() -> A> Make for Lazy<F> {
 
     fn make(self) -> A {
         let Lazy(function) = self;
-        function()
-    }
-}
-
-async fn make_and_await<M: Make + Drop>(maker: M) {
-    maker.make().await
-}
-
-async fn forever<T: Drop>(value: T) {
-    make_and_await(Lazy(move || forever(value))).await
-}
-
-fn start<T: Drop>(value: T) {
-    drop(forever(value));
-}
-
-fn main() -> u8 {
-    start(1u8);
-    0
-}

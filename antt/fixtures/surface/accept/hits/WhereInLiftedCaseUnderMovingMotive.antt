@@ -17,21 +17,3 @@ data Bool : Type 0 where
   true false : Bool
 data Susp2 (A : Type 0) : Type 0 where
   north2 south2 : Susp2 A
-  merid2 : (c : Bool) (i : 𝕀) → Susp2 A [ i = 0 ↦ north2 | i = 1 ↦ south2 ]
-abbrev T : Bool → Type 0
-T = elim [ true ↦ ℕ | false ↦ Bool ]
-abbrev one : ℕ
-one = suc zero
-abbrev h : (b : Bool) → Susp2 (T b) → ℕ → ℕ
-h b north2 zero = hlp zero where
-  hlp : ℕ → ℕ
-  hlp k = k
-h b north2 (suc n) = zero
-h b south2 zero = zero
-h b south2 (suc n) = zero
-h b (merid2 true i) zero = zero
-h b (merid2 true i) (suc n) = zero
-h b (merid2 false i) zero = zero
-h b (merid2 false i) (suc n) = zero
-abbrev probe : (i : 𝕀) → ℕ
-probe i = h true (merid2 true i) one

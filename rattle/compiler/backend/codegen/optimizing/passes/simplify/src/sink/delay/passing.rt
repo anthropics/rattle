@@ -33,37 +33,3 @@ impl Writes {
         self.count = self.count.saturating_add(1);
     }
 
-    /// Whether the line is a load that has to run before them.
-    pub fn stop(&self, line: &Inst) -> bool {
-        if !is_load(line) {
-            return false;
-        }
-        if self.count > MAX_PASSED {
-            return true;
-        }
-        for k in 0..self.count {
-            if !passes(line, &self.lines[k]) {
-                return true;
-            }
-        }
-        false
-    }
-}
-
-/// Those of the loads that have to run before a line that writes memory.
-pub fn stopped_by(f: &Func, plan: &Plan, loads: Set, line: &Inst) -> Set {
-    if !matches!(*line, Inst::Store { .. }) {
-        return loads;
-    }
-    let (mut stopped, mut left) = (EMPTY, loads);
-    for counter in 0..LINES {
-        let Some(k) = least(left) else {
-            break;
-        };
-        if !passes(&f.insts[plan.rows[k] as usize % INSTS], line) {
-            add(&mut stopped, k);
-        }
-        left = without_least(left);
-    }
-    stopped
-}

@@ -35,39 +35,3 @@ impl TrustedAdmission {
     /// `devloop.sh` ("trusted admission is granted in three places") trips on a fourth call under
     /// `crates/`, tests aside.
     #[must_use]
-    pub fn granted_by_the_user() -> TrustedAdmission {
-        TrustedAdmission(())
-    }
-}
-
-/// How an installed item entered its session.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Admission {
-    /// Built in, or checked by the kernel in this session: a definition's body against its type, a data or
-    /// record declaration whole.
-    #[default]
-    Checked,
-    /// A definition admitted by its TYPE alone (`Globals::add_assumed_definition`): this session's
-    /// kernel checked that the type is a type, and there is NO body, so nothing was checked
-    /// against it; it is an assumption. (To find every assumption go by the body field,
-    /// `globals::DefBody::Assumed`, as `Globals::trust_report` does: a definition with no body that
-    /// was installed on trust reads [`Admission::Trusted`] here.)
-    Assumed,
-    /// Installed without a check, under a [`TrustedAdmission`]. What this crate did: closed
-    /// the item's block of terms, derived a data declaration's content from its
-    /// signature's shape (or refused it), required its names to be free, ran its SCOPE pass over
-    /// the item's own terms (bound indices, known items at their level arity, levels in scope
-    /// and small, no metavariable — refused otherwise, as a check refuses them). What it did
-    /// not: type anything — not the type's sort, not the body against the
-    /// type, not the signature or its boundaries. That the terms are well
-    /// typed is what an earlier run's check, as recorded in the artifact or record they came from, vouches
-    /// for. A later item checked against an ill-typed trusted one can meet a state that a kernel rules
-    /// out for checked terms (an application of a non-function, say).
-    Trusted,
-}
-
-impl Admission {
-    pub fn is_trusted(self) -> bool {
-        self == Admission::Trusted
-    }
-}

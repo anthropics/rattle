@@ -17,21 +17,3 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/types",
         "//compiler/types/tests/expecting",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "body_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":body_tests.tests",
-)
-
-rattle_test(
-    name = "body_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":body_tests",
-    proved = False,
-)

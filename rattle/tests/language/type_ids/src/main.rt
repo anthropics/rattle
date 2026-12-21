@@ -24,28 +24,3 @@ impl Key for Point as ByY {
     }
 }
 
-#[derive(Clone, Copy)]
-#[keyed_by(Key)]
-struct Keyed<T: Key>(T);
-
-fn differ<A: Any, B: Any>() -> bool {
-    TypeId::of::<A>() != TypeId::of::<B>()
-}
-
-fn main() -> u8 {
-    let shared = TypeId::of::<Option<usize>>();
-    let checks = [
-        left::shared_id() == shared && right::shared_id() == shared,
-        left::id_of_option::<usize>() == shared && right::id_of_option::<u64>() != shared,
-        differ::<left::Twin, right::Twin>(),
-        left::read_twin(&left::Twin(7)) == Some(7),
-        left::read_twin(&right::Twin(7)).is_none(),
-        differ::<Keyed<ByX>, Keyed<ByY>>() && !differ::<Keyed<ByX>, Keyed<ByX>>(),
-    ];
-    for index in 0..checks.len() {
-        if !checks[index] {
-            return index as u8 + 1;
-        }
-    }
-    0
-}

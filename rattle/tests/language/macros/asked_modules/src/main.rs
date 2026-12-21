@@ -10,14 +10,3 @@ declare!(one);
 
 first! {
     {
-        #[path = "here.rs"]
-        mod system;
-    } else {
-        #[path = "elsewhere.rs"]
-        mod system;
-    }
-}
-
-fn main() {
-    assert!(one::ONE + one::two() == system::THREE);
-}

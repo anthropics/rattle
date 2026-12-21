@@ -9,14 +9,3 @@
 -- (With a hole `f` is admitted by its signature alone, so none of the planned definitions is admitted.)
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev Pair {ℓ} : Type ℓ → Type ℓ → Type (ℓ + 1)
-Pair A B = (P : Type ℓ) → (A → B → P) → P
-
-abbrev dup {ℓ} : {A : Type ℓ} → A → Pair A A
-dup a = λ P p. p a a
-
-mod _ (p : ℕ) where
-  abbrev f : (A : Type 0) (a : A) → ℕ
-  f A a = let x = dup (dup (dup (dup (dup (dup (dup (dup (dup (dup a))))))))) in ?

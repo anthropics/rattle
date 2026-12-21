@@ -16,20 +16,3 @@ from std.Path use ◌≡◌
 abbrev pub walk-chains-placed : goal.walk-chains-placed-given {0}
 walk-chains-placed = record {
   loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at.
-          Live (out_of now.w.old) now.x
-          × Live (out_of now.w.old) now.y
-          × Rejoins now.args.w.old now.dest now.s now.op now.args.a now.args.b now.late now.w.old
-              now.x now.y
-          × (length now.late ≡ counter-at);
-  loop-late = λ now.
-      Live (out_of now.w.old) now.x
-      × Live (out_of now.w.old) now.y
-      × Rejoins now.args.w.old now.dest now.s now.op now.args.a now.args.b now.late now.w.old now.x
-          now.y
-      × WalkOk now.w.old
-      × Aimed (out_of now.w.old) now.dest;
-  loop-late-measure = λ now. length now.late;
-}

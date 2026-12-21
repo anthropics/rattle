@@ -8,12 +8,3 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# (importing must leave no __pycache__ in the source tree)
-sys.dont_write_bytecode = True
-try:
-    from ..antt_words import main
-except ImportError:  # run by its path
-    from antt_words import main
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))

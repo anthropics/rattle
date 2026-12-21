@@ -18,22 +18,3 @@ policy-survey-impl-Survey-add_callees = record {
 }
 
 abbrev pub policy-survey-impl-Survey-close : goal.policy-survey-impl-Survey-close-given {0}
-policy-survey-impl-Survey-close = record {
-  choosing = λ now.
-      loops.Ranged now.index-initial
-        (λ at. now.index-initial ≤ now.choosing-end → at ≤ now.choosing-end) now.index
-        λ choosing-at. now.leader < length now.self.old.marks;
-  marking = λ now.
-      loops.Ranged now.index-initial
-        (λ at. now.index-initial ≤ now.marking-end → at ≤ now.marking-end) now.index
-        λ marking-at. record {
-          marks : length now.self.old.marks ≡ length now.args.self.old.marks;
-          «open» : now.self.old.«open» ≡ now.args.self.old.«open»;
-        };
-}
-
-abbrev pub policy-survey-impl-Survey-find_cycles :
-    goal.policy-survey-impl-Survey-find_cycles-given {0}
-policy-survey-impl-Survey-find_cycles = record {
-  loop-self = λ now. length now.self.old.marks ≡ length now.args.self.old.marks;
-}

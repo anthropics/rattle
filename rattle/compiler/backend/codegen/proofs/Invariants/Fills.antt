@@ -30,34 +30,3 @@ fills-add_definitions = record {
             (take it-index now.all.now);
 }
 
-abbrev pub fills-add_ids : goal.fills-add_ids-given {0}
-fills-add_ids = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. now.out.old ≡ now.args.out.old ++ take it-index now.all.now;
-}
-
-abbrev pub fills-add_objects : goal.fills-add_objects-given {0}
-fills-add_objects = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index.
-      now.out.old ≡ now.args.out.old
-        ++ flat_map (λ (it : Object). holes_of it.definitions) (take it-index now.all.now);
-}
-
-abbrev pub fills-add_pointers : goal.fills-add_pointers-given {0}
-fills-add_pointers = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index.
-      now.out.old ≡ now.args.out.old
-        ++ flat_map (λ (it : Pointer). hole_for now.id it.offset it.addend it.target)
-            (take it-index now.all.now);
-}
-
-abbrev pub fills-holders : goal.fills-holders-given {0}
-fills-holders = record { loop-found = λ now. Unit }
-
-abbrev pub fills-holders_of : goal.fills-holders_of-given {0}
-fills-holders_of = record {
-  loop-hole = λ now.
-      loops.Counted now.hole-iterator-initial now.hole-iterator
-        λ hole-index. AreHolders (take hole-index now.holes.now) now.ids;
-}

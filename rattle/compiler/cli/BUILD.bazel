@@ -33,37 +33,3 @@ rattle_library(
         "//compiler/engine",
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/limits",
-        "//compiler/lower",
-        "//compiler/pool",
-        "//compiler/pool/parallel",
-        "//compiler/resolve",
-        "//compiler/syntax",
-        "//compiler/traits",
-        "//library/alloc",
-        "//library/global",
-        "//library/std",
-    ],
-)
-
-all_sources(
-    name = "sources",
-    crate = "cli",
-    leaving_out = ["//compiler/cli/source-hash:compiler_source"],
-)
-
-# The bootstrap would take a label on a line of its own for a dependency.
-genrule(
-    name = "source_hash",
-    srcs = [":sources"] + ["//compiler/cli/rattle:sources"],
-    outs = ["source.hash"],
-    cmd = "$(location //bazel:hash_sources.sh) $(SRCS) > $@",
-    tools = ["//bazel:hash_sources.sh"],
-    visibility = [":__subpackages__"],
-)
-
-theorem_test(
-    name = "cli_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":cli",
-)

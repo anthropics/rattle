@@ -12,17 +12,3 @@ fn as_other_text() {
     let _bytes: &[u8] = "d";
 }
 
-fn with_no_such_method() {
-    "f".missing();
-}
-
-fn outlives_its_variable() -> &'static &'static str {
-    let text = "x";
-    &text
-}
-
-fn written_for_good() -> &'static mut &'static str {
-    &mut "k"
-}
-
-fn main() {}

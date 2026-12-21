@@ -30,34 +30,3 @@ def plainLeaves (e : Evidence) (id leaf subleaf : Nat) : CpuidResult :=
     else if subleaf == 2 then ⟨256#32, 576#32, 0#32, 0#32⟩ else ⟨0#32, 0#32, 0#32, 0#32⟩
   else if leaf == 0x80000000 then ⟨0x80000008#32, 0#32, 0#32, 0#32⟩
   else if leaf == 0x80000001 then
-    ⟨0#32, 0#32, if v == .amd then 0xA1#32 else 0x21#32, 0x20100800#32⟩
-  else if leaf == 0x80000008 then ⟨0x3034#32, if v == .amd then 4#32 else 0#32, 0#32, 0#32⟩
-  else ⟨0#32, 0#32, 0#32, 0#32⟩
-
-def plainCpu (e : Evidence) (id : Nat) : CpuModel :=
-  .asReported
-    { vendor := plainVendor e, cpuid := plainLeaves e id
-      result f n x := (e.knownResult f n x).getD 0#n
-      lacksMsr _ := true, features _ := false, vmx := .absent }
-
-def plainHost (lastCore : Nat) (e : Evidence) : Linux.Host where
-  lastCore := lastCore
-  cfg :=
-    { cpu j := plainCpu e j.val, topology := ⟨(·.val), fun _ => 0⟩, msrScope _ := none
-      ramPage page := page <ᵇ 2 ^ 40, profile := (plainCpu e 0).profile e }
-  osxsave := true
-  rdtsc := true
-  fsgsbase := false
-  busLockDetect := false
-  la57 := false
-  lass := false
-  linuxGdt := true
-  xcr0 :=
-    { x87 := true, sse := true, avx := true, bndregs := false, bndcsr := false, opmask := false
-      zmmHi256 := false, hi16Zmm := false, pkru := false, tilecfg := false, tiledata := false
-      apx := false }
-  fixedMsr _ := none
-  settings := .usual lastCore
-  vdsoFile := none
-
-end X86.User

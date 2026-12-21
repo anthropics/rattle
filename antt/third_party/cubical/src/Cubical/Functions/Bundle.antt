@@ -12,16 +12,3 @@ from cubical.Cubical.Hits.PropositionalTruncation.Base use ∥◌∥₁
 from cubical.Cubical.Structures.TypeEqvTo use TypeEqvTo
 mod Bundle {ℓb ℓf ℓ} where
 
--- @generated Total
-abbrev pub Total : {B : Type ℓb} (F : Type ℓf) (p⁻¹ : B → TypeEqvTo {ℓf, ℓ} F) → Type (ℓb ⊔ ℓ)
-Total {B = B} F p⁻¹ = (x : B) × (p⁻¹ x).0
-
--- @generated pr
-abbrev pub pr : {B : Type ℓb} (F : Type ℓf) (p⁻¹ : B → TypeEqvTo F) (x : Total {B = B} F p⁻¹) → B
-pr {B = B} F p⁻¹ = λ r. r.0
-
--- @generated fib_pr_equiv
-unfoldable pub fib_pr_equiv : {B : Type ℓb} (F : Type ℓf) (p⁻¹ : B → TypeEqvTo F) (x : B)
-    → ◌≃◌ (Fiber {A = Total {B = B} F p⁻¹} {B = B} (pr {B = B} F p⁻¹) x) (p⁻¹ x).0
-fib_pr_equiv {B = B} F p⁻¹ x =
-    FiberIso.Fiber-equiv {B = B} (λ x'. Typ (λ Y. ∥◌∥₁ (◌≃◌ Y F)) (p⁻¹ x')) x

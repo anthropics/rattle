@@ -30,35 +30,3 @@ mod _ (b : Builder) (front ops : List Op) (pushed : b.ops ≡ front ++ ops)
       → get_elem? b.ops (length front + offset) ≡ some op
   is_listed offset _ found = rw pushed (at_back front ops offset ∙ found)
 
-  stays : (whole : Program) (offset later : ℕ)
-      → IsEnd b whole
-      → offset + later < length ops
-      → IsAvailable whole (length front + offset) (suc (length front + (offset + later)))
-  stays whole offset zero _ _ =
-      subst (IsAvailable whole (length front + offset)) (omega only) was_made
-  stays whole offset (suc later) ends inside =
-      let at = offset + suc later in
-      let (op, found) = at_below ops at inside in
-      let is_plain = passes_at _ ops at plain found in
-      let there = has_op _ op ends (is_listed at op found) λ jump. cc only (rw jump at is_plain) in
-      passes
-        (subst (IsAvailable whole (length front + offset)) (omega only)
-          (stays whole offset later ends (omega only inside)))
-        (rw (op_found whole _ op there) λ label. cc only (rw label at is_plain))
-
-  pub pushed_side : (offset index : ℕ) (op : Op) (is_float : Bool)
-      → (get_elem? ops offset ≡ some op) × (index ≡ length front + offset)
-      → (gives_value op.kind ≡ true) × (eqb op.class 16 ≡ is_float)
-      → IsSide b is_float index
-  pushed_side offset _ op _ (found, here) (gives, class) =
-      let listed = is_listed offset op found in
-      let same = op_found (program_of b) _ op listed in
-      let inside = is_below ops offset found in
-      rw here (record {
-        is_there = (is_below b.ops _ listed, inl (rw same gives),
-            λ whole ends _.
-              subst (IsAvailable whole (length front + offset))
-                (omega only (inside, ap length pushed, length-append front ops))
-                (stays whole offset (length ops - suc offset) ends (omega only inside)));
-        side = rw same (grind_qf only class);
-      })

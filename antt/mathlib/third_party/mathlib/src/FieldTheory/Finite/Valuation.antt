@@ -34,38 +34,3 @@ from mathlib.RingTheory.Valuation.Basic use
     Valuation-valuation_class, ValuationClass-to_monoid_with_zero_hom_class
 use mathlib.RingTheory.Valuation.Basic.Valuation
 from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
-pub mod FiniteField where
-  pub from mathlib.FieldTheory.Finite.Basic.FiniteField use IsPrimePow-card, pow-card-sub-one-eq-one
-mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use card
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
-
-pub mod FiniteField where
-  mod _ {ℓ κ μ} {Fq : Type ℓ} ⦃cFq : Coded Fq⦄ {A : Type κ} ⦃cA : Coded A⦄ {Γ : Type μ}
-      ⦃cΓ : Coded Γ⦄ ⦃fFq : Field Fq⦄ ⦃finFq : Finite Fq⦄ ⦃rA : Ring A⦄ ⦃algFqA : Algebra Fq A⦄
-      ⦃mΓ : LinearOrderedCommMonoidWithZero Γ⦄ where
-    pub Valuation-algebra_map-eq-one :
-        (v : Valuation A Γ) (a : Fq) (ha : a ≢ 𝟘) → ⟦ v ⟧ (⟦ algebra_map Fq A ⟧ a) ≡ 𝟙
-    Valuation-algebra_map-eq-one v a ha =
-        let instance ih = Fintype.of_finite Fq in
-        let hpow : ⟦ v ⟧ (⟦ algebra_map Fq A ⟧ a) ^ (Fintype.card Fq - 1) ≡ 𝟙 =
-          sym (map-pow v (⟦ algebra_map Fq A ⟧ a) (Fintype.card Fq - 1))
-          ∙ ap (λ x. ⟦ v ⟧ x)
-              (sym (map-pow (algebra_map Fq A) a (Fintype.card Fq - 1))
-                ∙ ap (λ x. ⟦ algebra_map Fq A ⟧ x) (pow-card-sub-one-eq-one a ha)
-                ∙ map-one (algebra_map Fq A))
-          ∙ map-one v in
-        or_elim (pow-eq-one_iff.0 hpow) (λ h. h)
-          λ h. absurd (omega (nat_arith, h, IsPrimePow.two-le (IsPrimePow-card Fq)))
-
-    pub Valuation-algebra_map-le-one :
-        (v : Valuation A Γ) (a : Fq) → ⟦ v ⟧ (⟦ algebra_map Fq A ⟧ a) ≤ 𝟙
-    Valuation-algebra_map-le-one v a =
-        by_em (a ≡ 𝟘) (λ h. rw (h, map-zero (algebra_map Fq A), map-zero v) zero-le)
-          λ h. le_of_eq (Valuation-algebra_map-eq-one v a h)
-
-    instance pub is_trivial_on : (v : Valuation A Γ) → Valuation.IsTrivialOn Fq v
-    is_trivial_on v = Valuation.IsTrivialOn.intro (Valuation-algebra_map-eq-one v)
-
-pub from FiniteField use is_trivial_on as FiniteField-is_trivial_on

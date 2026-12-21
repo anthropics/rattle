@@ -7,12 +7,3 @@
 -- (`checkCodomainsLevel`): `size` gives a number, in `Type 0`, and `Shape` a type, in `Type 1`. The refusal stands at the member that differs.
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
-
-mutual
-  size : ℕ → ℕ
-  size zero    = zero
-  size (suc n) = suc (size n)
-  Shape : ℕ → Type 0
-  Shape zero    = ℕ
-  Shape (suc n) = ℕ → Shape n

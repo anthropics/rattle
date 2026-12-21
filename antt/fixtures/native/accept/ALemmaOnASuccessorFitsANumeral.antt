@@ -19,23 +19,3 @@ data P : ℕ → Type 0 where
   up : (n : ℕ) → P n → P (suc n)
 
 step_by_step : P 3
-step_by_step = search (up, base)
-
-data Box (A : Type 0) : Type 0 where
-  box : A → Box A
-
-unbox : (A : Type 0) → Box A → A
-unbox A (box a) = a
-
-forward : (Q R : ℕ → Type 0) → ((n : ℕ) → Q (suc n) → Box (R n)) → Q 7 → R 6
-forward Q R down q = search (down, unbox)
-
-mod _ (Q : ℕ → Type 0) (f : ℕ → ℕ) (s : (n : ℕ) → Q (suc n)) (e : (n : ℕ) → Q n → Path ℕ (f n) n) where
-  a_side_condition_of_simp : Path ℕ (f 7) 7
-  a_side_condition_of_simp = simp e
-
-  a_side_condition_of_rw : Path ℕ (f 7) 7
-  a_side_condition_of_rw = rw e
-
-by_congruence : (a : ℕ) (small : (n : ℕ) → Path ℕ n n → Path ℕ a 4) → Path ℕ (suc a) 5
-by_congruence a small = search (small 0)

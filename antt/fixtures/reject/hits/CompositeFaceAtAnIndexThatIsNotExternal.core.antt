@@ -6,11 +6,3 @@
 -- Twin: accept/hits/CompositeFaceAtAnIndexThatIsNotExternalTwin.
 
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data T : ℕ → Type 0 where
-  pt : T zero
-  sub : T zero → T zero
-  cell : (w : T zero) → (i : 𝕀) → T zero
-    [i = 0 ↦ hcom 0 1 (T ((the (T zero → ℕ) (λ _. zero)) w)) [] (sub w) | i = 1 ↦ pt]

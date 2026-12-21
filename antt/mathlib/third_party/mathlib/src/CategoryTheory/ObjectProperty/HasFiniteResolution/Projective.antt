@@ -34,39 +34,3 @@ mod ShortComplex where
     pub from mathlib.CategoryTheory.Abelian.Projective.Dimension.ShortComplex.ShortExact use
         HasProjectiveDimensionLt-X₃_iff
 
-pub mod ObjectProperty where
-  pub has_finite_resolution_of_length-has_projective_dimension_le {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ ⦃abA : Abelian 𝒜⦄ {X : A} {n : ℕ}
-      (hX : El (has_finite_resolution_of_length 𝒜 (is_projective 𝒜) n X))
-      → HasProjectiveDimensionLe 𝒜 X n
-  has_finite_resolution_of_length-has_projective_dimension_le {X} {n} hX =
-      has_finite_resolution_of_length-rec
-        (λ X h. (Projective.iff_HasProjectiveDimensionLe-zero X).0 (dec h))
-        (λ _ n hS h₂ _. (ShortComplex.ShortExact.HasProjectiveDimensionLt-X₃_iff hS n (dec h₂)).1)
-        hX
-
-  pub has_finite_resolution_of_length-iff_HasProjectiveDimensionLe {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ ⦃abA : Abelian 𝒜⦄
-      ⦃epA : EnoughProjectives 𝒜⦄ {X : A} {n : ℕ}
-      → El (has_finite_resolution_of_length 𝒜 (is_projective 𝒜) n X)
-        ↔ HasProjectiveDimensionLe 𝒜 X n
-  has_finite_resolution_of_length-iff_HasProjectiveDimensionLe {A} ⦃𝒜⦄ ⦃abA⦄ {X} {n} =
-      (has_finite_resolution_of_length-has_projective_dimension_le, go n X)
-    where
-      go : (m : ℕ) (Y : A)
-          → HasProjectiveDimensionLe 𝒜 Y m
-          → El (has_finite_resolution_of_length 𝒜 (is_projective 𝒜) m Y)
-      go zero Y hY =
-          has_finite_resolution_of_length-zero Y
-            (enc ((Projective.iff_HasProjectiveDimensionLe-zero Y).1 hY))
-      go (suc m) Y hY =
-          let f = Projective.π 𝒜 Y in
-          let instance iX = abA.has_kernels.has_limit _ Y f in
-          let hS =
-            ShortComplex.ShortExact.mk (ShortComplex.Exact.kernel f)
-              ⦃mono_f = equalizer-ι_mono ⦃equfg = _⦄⦄ in
-          has_finite_resolution_of_length-succ _ m hS (enc (Projective.projective_over ⦃𝒞 = 𝒜⦄ Y)) (
-            go m (kernel f) (
-              (ShortComplex.ShortExact.HasProjectiveDimensionLt-X₃_iff hS m
-                  (Projective.projective_over Y)).0
-                hY))

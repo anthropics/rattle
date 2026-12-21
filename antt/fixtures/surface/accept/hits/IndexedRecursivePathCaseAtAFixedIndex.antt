@@ -9,14 +9,3 @@ data ℕ : Type 0 where
 data Bool : Type 0 where
   true false : Bool
 data D : Bool → Type 0 where
-  dn : D false
-  ds : D false → D false
-  dp : (x : D false) (i : 𝕀) → D false [ i = 0 ↦ ds x | i = 1 ↦ x ]
-
-abbrev g : D false → ℕ
-g dn = zero
-g (ds x) = g x
-g (dp x i) = g x
-
-on_the_path : (x : D false) (i : 𝕀) → Id ℕ (g (dp x i)) (g x)
-on_the_path x i = refl

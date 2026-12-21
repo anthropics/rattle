@@ -9,13 +9,3 @@ from Rattle.recursion.specs.Lemmas.Bodies use append-skip
 from Rattle.recursion.specs.Views use maybe_join, owed_of
 from RattleLanguage.Syntax use skip
 from RattleRecursion.Turning use paying
-from std.List use reverse
-from std.Path use sym
-
-pub turn-impl-Turner-h-a-pay-returns-else-owed :
-    goal.turn-impl-Turner-h-a-pay-returns-else-owed-goal
-turn-impl-Turner-h-a-pay-returns-else-owed known = rw known.end-out (
-    (skip, sym (append-skip _),
-      λ rest f _ _ i.
-        paying (maybe_join known.args.self.now.walk.join) known.args.self.now.header.now.id f
-          (reverse known.args.self.now.assigned) (owed_of (known.in-JustResult.is i)) rest))

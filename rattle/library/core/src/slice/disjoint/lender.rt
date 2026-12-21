@@ -24,29 +24,3 @@ impl<'a, T> Lender<'a, T> {
     #[inline]
     pub(super) fn new(whole: &'a mut [T]) -> Lender<'a, T>
         ensures { result ≡ [ record { start = 0; old = whole.old; new = whole.new } ] }
-    {
-        Lender { whole }
-    }
-
-    #[inline]
-    pub(super) fn lend(self, start: usize, len: usize) -> (&'a mut [T], Lender<'a, T>)
-        requires { specs.disjoint.IsFree self (start, start + len) }
-        ensures length { length result.0.old ≡ len }
-        ensures cuts {
-            specs.disjoint.Cuts self (record { start = start; old = result.0.old; new = result.0.new }) result.1
-        }
-    {
-        let Lender { whole } = self;
-        let MutSlice { start: first, len: all } = whole;
-        let start = unsafe { element(first, start) };
-        (MutSlice { start, len }, Lender { whole: MutSlice { start: first, len: all } })
-    }
-
-    /// Ends the loan of every piece.
-    #[inline]
-    pub(super) fn give_back(self) -> Lender<'a, T>
-        ensures { specs.disjoint.AreKept self }
-    {
-        self
-    }
-}

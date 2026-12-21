@@ -21,25 +21,3 @@ from std.Equiv use ◌≃◌
 pub mod Equiv where
   pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun_as_coe, symm
   pub from mathlib.Topology.Order.Defs.Equiv use coinduced_symm
-
-pub mod Equiv where
-  -- Transfer a `TopologicalSpace` across an `Equiv`
-  abbrev pub topological_space {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃tβ : TopologicalSpace β⦄ (e : α ≃ β)
-      → TopologicalSpace α
-  topological_space ⦃tβ⦄ e = TopologicalSpace.induced e.0 tβ
-
-  -- An equivalence `e : α ≃ β` gives a homeomorphism `α ≃ₜ β` where the topological space structure
-  -- on `α` is the one obtained by transporting the topological space structure on `β` back along
-  -- `e`.
-  unfoldable pub homeomorph {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄ (e : α ≃ β)
-      → ◌≃ₜ◌ α ⦃tX = topological_space e⦄ β
-  homeomorph ⦃tβ⦄ e = record {
-    to_equiv = e;
-    continuous_to_fun' = Continuous.induced_dom;
-    continuous_inv_fun' =
-        unfold DFunLike.coe in
-        simp inv_fun_as_coe
-          (via (Continuous.coinduced_rng {f = ⟦ symm e ⟧}) (simp (sym λ i. coinduced_symm e i tβ)));
-  }

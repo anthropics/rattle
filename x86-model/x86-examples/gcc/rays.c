@@ -27,31 +27,3 @@ static void measure(float *restrict d, const float *t, float slope, float s) {
 
 /* Marches the rays of a row into the scene, then from where they end towards the light. */
 static int render(void *argument) {
-  long row = (long)argument;
-  float slope = (row + 4) / 55.f, t[WIDTH] = {0}, dark[WIDTH] = {0}, d[WIDTH];
-  for (int step = 0; step < 99; step++) {
-    measure(d, t, slope, 0);
-    for (int i = 0; i < WIDTH; i++) t[i] += .85f * d[i];
-  }
-  for (float s = .05f; s < 9; s *= 1.3f) {
-    measure(d, t, slope, s);
-    for (int i = 0; i < WIDTH; i++) dark[i] = min(dark[i], d[i] / min(s, .3f + s / 8) - 1);
-  }
-  for (int i = 0; i < WIDTH; i++) {
-    int tile = ((int)(t[i] * (i - 35) / 115 + 99) + (int)t[i]) & 1;
-    float shade = (dark[i] + 1) * (t[i] * slope < 4.9f ? 12 : 2 + 2 * tile);
-    sum[row] += (double)t[i] + shade;
-    image[row][i] = " .'^:+icoxXNM"[shade > 0 ? (int)(shade + .9f) : 0];
-  }
-  return 0;
-}
-
-int main(void) {
-  thrd_t threads[HEIGHT];
-  for (long row = 0; row < HEIGHT; row++)
-    if (thrd_create(&threads[row], render, (void *)row) != thrd_success) return 1;
-  double total = 0;
-  for (long row = 0; row < HEIGHT; total += sum[row++])
-    if (thrd_join(threads[row], 0) != thrd_success || puts(image[row]) < 0) return 1;
-  return printf("%a\n", total) < 0 || fflush(0) != 0;
-}

@@ -28,32 +28,3 @@ pub unsafe fn acquire(lock: *mut RawLock, weight: u32, most: u32, enough: u32)
 
         // Losing races is no reason to mark the word, which would make a `try_acquire` fail despite the room.
         if count::enter_if_room(count, weight, most, RACES) {
-            return;
-        }
-
-        let seat = &raw mut (*lock).seat;
-        let tail = &raw mut (*lock).tail;
-        let mut flags: [u32; 2] = [0, 0];
-        let node = &raw mut flags as *mut u32;
-
-        queue::enqueue(tail, node);
-        word::demand(seat);
-        queue::dequeue(tail, node);
-        count::demand(count, weight, most, enough);
-        word::give(seat);
-    }
-}
-
-/// Enters a semaphore that has no level, unless it finds no room or a thread that is waiting.
-pub unsafe fn try_acquire(lock: *mut RawLock, weight: u32, most: u32) -> bool
-    spec rows { specs.semaphore.Tries }
-{
-    unsafe { count::enter_if_room(&raw mut (*lock).word, weight, most, RACES) }
-}
-
-/// `negated` is 2^32 less the weight that the holder gives up, which may be only part of its own.
-pub unsafe fn release(lock: *mut RawLock, negated: u32)
-    spec rows { specs.semaphore.Releases }
-{
-    unsafe { count::leave(&raw mut (*lock).word, negated) }
-}

@@ -7,11 +7,3 @@
 -- dimension the constructor is not the face's term.
 
 data S : Type 0 where
-  b : S
-
-data Q : Type 0 where
-  hub : (f : S → Q) → Q
-  sp : (s : S) → (f : S → Q) → (i : 𝕀) → Q [i = 0 ↦ hub f | i = 1 ↦ f s]
-
-claim : (s : S) (f : S → Q) (i : 𝕀) → Path Q (sp s f i) (f s)
-claim = λ s f (i : 𝕀). ⟨_⟩ f s

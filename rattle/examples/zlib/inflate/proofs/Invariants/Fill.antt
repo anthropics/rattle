@@ -33,38 +33,3 @@ tables-put_lengths = record {
               now.args.totals.old
           → Sound (Entry (lengths_of now.code.now) ds) now.bits now.steps.old now.totals.old);
   symbols-measure = λ now. get_or now.code.first (now.bits + 1) 0 - now.k;
-  runs = λ now. AreRuns (lengths_of now.code.now) now.runs.old now.count;
-  runs-measure = λ now. 32 - now.count;
-}
-
-abbrev pub tables-put_pairs : tables-put_pairs-given
-tables-put_pairs = record {
-  second = λ now.
-      get_or now.code.now.first now.b 0 ≤ now.j
-      × ((ds : List ℕ)
-          → Sound (Entry (lengths_of now.code.now) ds) (now.a + now.b) now.args.steps.old
-              now.args.totals.old
-          → Sound (Entry (lengths_of now.code.now) ds) (now.a + now.b) now.steps.old
-              now.totals.old);
-  second-measure = λ now. now.b_end - now.j;
-  first = λ now.
-      get_or now.code.now.first now.a 0 ≤ now.i
-      × ((ds : List ℕ)
-          → Sound (Entry (lengths_of now.code.now) ds) (now.a + now.b) now.args.steps.old
-              now.args.totals.old
-          → Sound (Entry (lengths_of now.code.now) ds) (now.a + now.b) now.steps.old
-              now.totals.old);
-  first-measure = λ now. now.a_end - now.i;
-}
-
-abbrev pub tables-put_matches : tables-put_matches-given
-tables-put_matches = record {
-  loop-j = λ now.
-      now.j ≤ get_or now.back.now.first (now.rest + 1) 0
-      × ((ls : List ℕ)
-          → IsRun ls now.run
-          → Sound (Entry ls (lengths_of now.back.now)) now.bits now.args.steps.old
-              now.args.totals.old
-          → Sound (Entry ls (lengths_of now.back.now)) now.bits now.steps.old now.totals.old);
-  loop-j-measure = λ now. now.j;
-}

@@ -32,36 +32,3 @@ theorem TrOv.CategoryTheory.Comonad.ComonadicityInternal.unitFork_π_app : type_
 
 theorem TrOv.CategoryTheory.Monad.MonadicityInternal.counitCofork_ι_app : type_of% @_root_.CategoryTheory.Monad.MonadicityInternal.counitCofork_ι_app.{a, b, c} := by
   intro C D _ _ G F adj B j
-  cases j
-  · exact (Monad.MonadicityInternal.counitCofork adj B).condition
-  · rfl
-
-theorem TrOv.CategoryTheory.Comonad.beckCoalgebraFork_π_app : type_of% @_root_.CategoryTheory.Comonad.beckCoalgebraFork_π_app.{a, b} := by
-  intro C _ T X j
-  cases j <;> rfl
-
-theorem TrOv.CategoryTheory.Monad.beckAlgebraCofork_ι_app : type_of% @_root_.CategoryTheory.Monad.beckAlgebraCofork_ι_app.{a, b} := by
-  intro C _ T X j
-  cases j <;> rfl
-
-theorem TrOv.CategoryTheory.Limits.«ofιCongr._proof_2» : type_of% @ofιCongr._proof_2.{a, b} := by
-  intro C _ _ X Y f P ι ι' w h j
-  subst h
-  exact (Category.id_comp _).symm
-
-theorem TrOv.CategoryTheory.Limits.«isoOfι._proof_2» : type_of% @isoOfι._proof_2.{a, b} := by
-  intro C _ _ X Y f s j
-  cases j
-  · exact (Category.id_comp _).symm
-  · exact s.app_one_eq_ι_comp_left.trans (Category.id_comp _).symm
-
-theorem TrOv.CategoryTheory.«regularOfIsPullbackSndOfRegular._proof_8» : type_of% @regularOfIsPullbackSndOfRegular._proof_8.{a, b} := by
-  intro C _ P Q R S f g h k hr comm s p _ (m : s.pt ⟶ P) (z : m ≫ g = (p : s.pt ⟶ P) ≫ g)
-  exact (Category.assoc m f h).trans <| (congrArg (m ≫ ·) comm).trans <| (Category.assoc m g k).symm.trans <| (congrArg (· ≫ k) z).trans <|
-    (Category.assoc _ g k).trans <| (congrArg (p ≫ ·) comm.symm).trans (Category.assoc _ f h).symm
-
-open private InternalProjectivityProof.cocone InternalProjectivityProof.cocone_ι_app from Mathlib.Condensed.Light.Sequence in
-theorem TrOv.InternalProjectivityProof.cocone_ι_app : type_of% @InternalProjectivityProof.cocone_ι_app := by
-  intros
-  rename WalkingParallelPair => j
-  cases j <;> (simp only [InternalProjectivityProof.cocone, Cocone.ofCofork, Cofork.ofπ_ι_app]; simp)

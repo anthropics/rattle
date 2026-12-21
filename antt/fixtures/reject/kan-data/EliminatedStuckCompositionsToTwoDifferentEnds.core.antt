@@ -5,10 +5,3 @@
 -- plain sort it is stuck and elim blocks on it (docs/kernel/kan-data.md, "Composition"). Two such differ if their ends do.
 -- Twin: accept/kan-data/EliminatedStuckCompositionsToTwoDifferentEndsTwin.
 
-data Two : Type 0 where
-  a : Two
-  b : Two
-
-bad : (x : Two) (Q : Two → Type 0) (i j : 𝕀)
-  → Q (elim Two {0} (λ u. Two) a b (hcom 0 i Two [] x)) → Q (elim Two {0} (λ u. Two) a b (hcom 0 j Two [] x))
-bad = λ x Q (i j : 𝕀) q. q

@@ -24,28 +24,3 @@ mod Set where
   pub from mathlib.Order.Interval.Set.Defs.Set use Icc
 
 pub wave : UniformContinuous λ (x : ℝ). # 3 * x + Real.sin x
-wave = search lipschitz_rules
-
-pub commutator {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃uG : UniformSpace G⦄ ⦃gG : Group G⦄ ⦃u : IsUniformGroup G⦄
-    → UniformContinuous λ (p : G × G). p.0 * p.1 * p.0 ⁻¹ * p.1 ⁻¹
-commutator = search lipschitz_rules depth 8
-
--- On a compact space continuity is enough.
-pub square : UniformContinuous λ (x : ↥ (Set.Icc 𝟘ℝ 𝟙)). x.0 * x.0
-square = search (lipschitz_rules, continuity)
-
--- The search finds a constant, and the last argument compares it with the one stated.
-pub contraction : LipschitzWith (𝟙 / # 2) λ (x : ℝ). Real.cos x / # 2 + 𝟙
-contraction = lipschitz_by (search lipschitz_rules) (by_real tt (simp natively (reify reals)) tt)
-
-pub two_distances {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃mX : PseudoMetricSpace X⦄ (a b : X)
-    → LipschitzWith (# 2) λ x. dist x a + dist x b
-two_distances a b =
-    lipschitz_by (search lipschitz_rules) (by_real tt (simp natively (reify reals)) tt)
-
-pub own_function :
-    (f : ℝ → ℝ) (K : ℝ≥0) → LipschitzWith K f → LipschitzWith (K + 𝟙) λ (x : ℝ). f x - Real.cos x
-own_function f K h =
-    lipschitz_by (search (lipschitz_after h, lipschitz_rules))
-      (by_real tt (simp natively (reify reals)) tt)

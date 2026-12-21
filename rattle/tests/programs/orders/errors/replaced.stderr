@@ -20,24 +20,3 @@ error: an impl here rests on another impl of `Count` than this module would use
   --> replaced.rt:82:30
    |
 82 |     fn through_a_result() -> impl Recount + Drop {
-   |                              ^^^^^^^^^^^^^^^^^^^
-
-error: `PartialEq` is built in for the types of a bound here, so a named impl can't meet it
-   --> replaced.rt:129:9
-    |
-129 |         is_yes("no")
-    |         ^^^^^^^^^^^^
-
-error: `PartialEq` is built in for the types of a bound here, so a named impl can't meet it
-   --> replaced.rt:133:9
-    |
-133 |         is_zero(1)
-    |         ^^^^^^^^^^
-
-error: `From` is built in for the types of a bound here, so a named impl can't meet it
-   --> replaced.rt:137:9
-    |
-137 |         pass_on::<super::Zeroed>(Err(1))
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-found 7 errors

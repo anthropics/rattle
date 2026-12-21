@@ -20,24 +20,3 @@ fn samples() -> Vec<u128> {
     all
 }
 
-fn mixed(total: u128, more: u128) -> u128 {
-    total.rotate_left(7).wrapping_mul(31).wrapping_add(more)
-}
-
-fn main() {
-    let all = black_box(samples());
-    let (mut quotients, mut remainders) = (0, 0);
-    let (mut signed_quotients, mut signed_remainders) = (0, 0);
-    for &x in &all {
-        for &y in all.iter().filter(|&&y| y != 0) {
-            quotients = mixed(quotients, x / y);
-            remainders = mixed(remainders, x % y);
-            let (x, y) = (x as i128, y as i128);
-            signed_quotients = mixed(signed_quotients, x.wrapping_div(y) as u128);
-            signed_remainders = mixed(signed_remainders, x.wrapping_rem(y) as u128);
-        }
-    }
-    println!("{quotients}\n{remainders}\n{signed_quotients}\n{signed_remainders}");
-    println!("{} {}", black_box(i128::MIN) / 7, black_box(i128::MIN) % -7);
-    println!("{} {}", black_box(u128::MAX) / 10, black_box(u128::MAX) % 10);
-}

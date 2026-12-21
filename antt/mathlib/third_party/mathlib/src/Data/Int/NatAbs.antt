@@ -26,30 +26,3 @@ pub mod Int where
   pub from mathlib.Base.Int.Int use nat_abs
   pub from mathlib.Base.Int.Facts.Int use nat_abs-mul
 
-mod Omega where
-  pub mod Int where
-    pub from mathlib.Core.Omega.Int.Omega.Int use of_nat-nat_abs
-
-pub mod Int where
-  -- `Int.nat_abs` as a bundled `MonoidWithZeroHom`.
-  unfoldable pub nat_abs_hom : ℤ →*₀ ℕ
-  nat_abs_hom = record {
-    to_zero_hom = record { to_fun = nat_abs; map_zero'' = in_eq nat_abs-zero };
-    map_one'' = in_eq nat_abs-one;
-    map_mul'' = recode nat_abs-mul;
-  }
-
-  pub nat_abs_hom_apply : (m : ℤ) → ⟦ nat_abs_hom ⟧ m ≡ nat_abs m
-  unfolding DFunLike.coe nat_abs_hom
-  nat_abs_hom_apply m = refl
-
-  pub nat_abs-nat_cast-sub-nat_cast_of_ge : {a b : ℕ} (h : b ≤ a) → nat_abs (↑ℤ a - ↑ℤ b) ≡ a - b
-  nat_abs-nat_cast-sub-nat_cast_of_ge {a} {b} h =
-      grind (Omega.Int.of_nat-nat_abs (ℕ↑ a - ℕ↑ b), nat_arith, int_arith)
-
-  pub nat_abs-nat_cast-sub-nat_cast_of_le : {a b : ℕ} (h : a ≤ b) → nat_abs (↑ℤ a - ↑ℤ b) ≡ b - a
-  nat_abs-nat_cast-sub-nat_cast_of_le {a} {b} h =
-      grind (Omega.Int.of_nat-nat_abs (ℕ↑ a - ℕ↑ b), nat_arith, int_arith)
-
--- ── rulesets
-pub ruleset simps = (Int.nat_abs_hom_apply)

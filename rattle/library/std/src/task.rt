@@ -29,33 +29,3 @@ impl<W: Wake + Drop + Send + Sync + 'static> From<Arc<W>> for Waker {
 /// It is empty only between `wake` and its drop.
 #[derive(Drop)]
 struct Shared<W>(Option<Arc<W>>);
-
-impl<W: Wake + Drop + Send + Sync + 'static> Task for Shared<W> {
-    #[partial]
-    fn wake_by_ref(&self) {
-        if let Some(task) = &self.0 {
-            task.wake_by_ref();
-        }
-    }
-
-    #[partial]
-    fn waker(&self) -> Waker {
-        Waker::new(Shared(self.0.clone()))
-    }
-
-    #[partial]
-    fn wake(&mut self) {
-        if let Some(task) = self.0.take() {
-            task.wake();
-        }
-    }
-
-    /// The byte before the value is in this task's block, where nothing else can point. The value's own address
-    /// is past the block if it has no size.
-    fn id(&self) -> usize {
-        match &self.0 {
-            Some(task) => Arc::as_ptr(task).addr().wrapping_sub(1),
-            None => 0,
-        }
-    }
-}

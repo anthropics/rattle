@@ -29,34 +29,3 @@ ite_ind P c d t e f g = go d.decide d.reflects_decide'
 mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
   mod _ (o : LinearOrder α) where
     pub total : (a b : α) → ¬ Le o.to_preorder a b → Le o.to_preorder b a
-    total a b n = Or.«elim» (El-prop _) (out_or (o.le_total' a b)) (λ h. absurd (n h)) λ h. h
-
-    pub max_law :
-        (a b c : α) → Le o.to_preorder (o.max a b) c ↔ (Le o.to_preorder a c × Le o.to_preorder b c)
-    max_law a b c =
-        let P : α → Type 0 =
-          λ m. Le o.to_preorder m c ↔ (Le o.to_preorder a c × Le o.to_preorder b c) in
-        subst⁻¹ P (out_eq (o.max_def' a b)) (
-          ite_ind P _ (o.to_decidable_le a b) b a (λ h. (λ k. (o.le_trans' a b c h k, k), λ w. w.1))
-            λ n. (λ k. (k, o.le_trans' b a c (total a b n) k), λ w. w.0))
-
-    pub min_law :
-        (a b c : α) → Le o.to_preorder c (o.min a b) ↔ (Le o.to_preorder c a × Le o.to_preorder c b)
-    min_law a b c =
-        let P : α → Type 0 =
-          λ m. Le o.to_preorder c m ↔ (Le o.to_preorder c a × Le o.to_preorder c b) in
-        subst⁻¹ P (out_eq (o.min_def' a b)) (
-          ite_ind P _ (o.to_decidable_le a b) a b (λ h. (λ k. (k, o.le_trans' c a b k h), λ w. w.0))
-            λ n. (λ k. (o.le_trans' c b a k (total a b n), k), λ w. w.1))
-
-  abbrev pub in_linear : ⦃o : LinearOrder α⦄ → α → Over α
-  in_linear ⦃o⦄ x =
-      let S = in_partial ⦃o = o.to_partial_order⦄ x in
-      record S {
-        join = o.max;
-        meet = o.min;
-        kind = record S.kind { total = true; joins = true; meets = true };
-        le_of_not_le = λ _. total o;
-        join_le_iff = λ _. max_law o;
-        le_meet_iff = λ _. min_law o;
-      }

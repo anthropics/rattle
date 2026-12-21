@@ -19,24 +19,3 @@ data ℕ : Type 0 where
   suc  : ℕ → ℕ
 
 data Tree (A : Type 0) : Type 0 | Forest : ℕ → Type 0 where
-  node  : A → (n : ℕ) → Forest A n → Tree A
-  fnil  : Forest A zero
-  fcons : (n : ℕ) → Tree A → Forest A n → Forest A (suc n)
-
-throughComposite : (L : Path (Type 0) ℕ ℕ) → Tree (L @ 0) → Tree (L @ 1)
-throughComposite = λ L t. coe 0 1 (i. Tree (L @ i)) (hcom 0 1 (Tree (L @ 0)) [] t)
-
-compositeOfCoe : (L : Path (Type 0) ℕ ℕ) → Tree (L @ 0) → Tree (L @ 1)
-compositeOfCoe = λ L t. hcom 0 1 (Tree (L @ 1)) [] (coe 0 1 (i. Tree (L @ i)) t)
-
-same : (L : Path (Type 0) ℕ ℕ) (t : Tree (L @ 0)) → Path (Tree (L @ 1)) (throughComposite L t) (compositeOfCoe L t)
-same = λ L t. ⟨_⟩ (throughComposite L t)
-
-tubes1 : (L : Path (Type 0) ℕ ℕ) (u : 𝕀 → Tree (L @ 0)) (x : 𝕀) → Tree (L @ 1)
-tubes1 = λ L u (x : 𝕀). coe 0 1 (i. Tree (L @ i)) (hcom 0 1 (Tree (L @ 0)) [x = 0 ↦ j. u j | x = 1 ↦ j. u 0] (u 0))
-
-tubes2 : (L : Path (Type 0) ℕ ℕ) (u : 𝕀 → Tree (L @ 0)) (x : 𝕀) → Tree (L @ 1)
-tubes2 = λ L u (x : 𝕀). hcom 0 1 (Tree (L @ 1)) [x = 0 ↦ j. coe 0 1 (i. Tree (L @ i)) (u j) | x = 1 ↦ j. coe 0 1 (i. Tree (L @ i)) (u 0)] (coe 0 1 (i. Tree (L @ i)) (u 0))
-
-sameTubes : (L : Path (Type 0) ℕ ℕ) (u : 𝕀 → Tree (L @ 0)) (x : 𝕀) → Path (Tree (L @ 1)) (tubes1 L u x) (tubes2 L u x)
-sameTubes = λ L u (x : 𝕀). ⟨_⟩ (tubes1 L u x)

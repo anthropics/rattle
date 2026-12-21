@@ -13,17 +13,3 @@ from std.Logic use inl, inr
 from std.Path use ap, refl
 
 pub decode-actions-resolve-returns-clause-steps :
-    goal.decode-actions-resolve-returns-clause-steps-goal
-decode-actions-resolve-returns-clause-steps known = elim known.if-is_closed.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (rw way.if-is_closed.is (
-            steps_to (when_closed way.value.ensures.steps) λ declarations table _ _ resolved other.
-              (resolved other,
-                way.value.ensures.given declarations table
-                  (ap is_some (has_unit known.args.terms.old table).1) other)),
-          refl))
-  | inr way ↦ bridge.but known.args.terms.new (
-      simp (way.end-terms, way.value-is)
-        (rw way.if-is_closed.is (stays known.args.terms.old λ _ _ _. refl), refl))
-]

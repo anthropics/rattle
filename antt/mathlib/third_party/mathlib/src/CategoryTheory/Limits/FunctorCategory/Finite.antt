@@ -32,36 +32,3 @@ pub mod Functor {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Categ
     ⦃cK : Coded K⦄ ⦃𝒦 : Category {μ, ν} K⦄ where
   instance pub has_finite_limits : ⦃flC : HasFiniteLimits 𝒞⦄ → HasFiniteLimits (𝒦 ⥤ᶜ 𝒞)
   has_finite_limits = HasFiniteLimits.mk λ A 𝒥 fJ.
-      functor_category_has_limits_of_shape ⦃cJ = A.coded⦄ ⦃𝒥 = _⦄
-        ⦃losJC = has_limits_of_shape_of_has_finite_limits C A.carrier ⦃cJ = A.coded⦄ ⦃𝒥 = 𝒥⦄
-          ⦃finJ = fJ⦄⦄
-
-  instance pub has_finite_products : ⦃fpC : HasFiniteProducts 𝒞⦄ → HasFiniteProducts (𝒦 ⥤ᶜ 𝒞)
-  has_finite_products = HasFiniteProducts.mk λ n. functor_category_has_limits_of_shape
-
-  instance pub has_finite_colimits : ⦃fcC : HasFiniteColimits 𝒞⦄ → HasFiniteColimits (𝒦 ⥤ᶜ 𝒞)
-  has_finite_colimits = HasFiniteColimits.mk λ A 𝒥 fJ.
-      functor_category_has_colimits_of_shape ⦃cJ = A.coded⦄ ⦃𝒥 = _⦄
-        ⦃cosJC = has_colimits_of_shape_of_has_finite_colimits C A.carrier ⦃cJ = A.coded⦄ ⦃𝒥 = 𝒥⦄
-          ⦃finJ = fJ⦄⦄
-
-  instance pub has_finite_coproducts : ⦃fcC : HasFiniteCoproducts 𝒞⦄ → HasFiniteCoproducts (𝒦 ⥤ᶜ 𝒞)
-  has_finite_coproducts = HasFiniteCoproducts.mk λ n. functor_category_has_colimits_of_shape
-
-pub from Functor use
-    has_finite_limits as Functor-has_finite_limits,
-    has_finite_products as Functor-has_finite_products,
-    has_finite_colimits as Functor-has_finite_colimits,
-    has_finite_coproducts as Functor-has_finite_coproducts
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {K : Type μ} ⦃cK : Coded K⦄
-    ⦃𝒦 : Category {μ, ν} K⦄ where
-  instance pub preserves_finite_limits_evaluation :
-      ⦃flC : HasFiniteLimits 𝒞⦄ (k : K) → PreservesFiniteLimits ((evaluation 𝒦 𝒞).obj k)
-  preserves_finite_limits_evaluation ⦃flC⦄ k = PreservesFiniteLimits.mk λ A i f.
-      evaluation_preserves_limits_of_shape ⦃cJ = A.coded⦄ ⦃𝒥 = i⦄ ⦃losJC = flC.out' A i f⦄ k
-
-  instance pub preserves_finite_colimits_evaluation :
-      ⦃fcC : HasFiniteColimits 𝒞⦄ (k : K) → PreservesFiniteColimits ((evaluation 𝒦 𝒞).obj k)
-  preserves_finite_colimits_evaluation ⦃fcC⦄ k = PreservesFiniteColimits.mk λ A i f.
-      evaluation_preserves_colimits_of_shape ⦃cJ = A.coded⦄ ⦃𝒥 = i⦄ ⦃cosJC = fcC.out' A i f⦄ k

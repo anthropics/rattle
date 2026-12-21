@@ -8,13 +8,3 @@ from Rattle.machine.specs.Sizes use size
 from Rattle.machine.types use Size
 from Rattle.mid.specs.Ops use bin, un
 from Rattle.mid.types use BinOp, UnOp
-from RattleLemmas.Words use truncate
-
-abbrev pub low : Size → ℕ → ℕ
-low s x = truncate (size s) x
-
-abbrev pub at : Size → BinOp → ℕ → ℕ → ℕ
-at s o x y = bin o (size s) (low s x) (low s y)
-
-abbrev pub one : Size → UnOp → ℕ → ℕ
-one s o x = un o (size s) (low s x)

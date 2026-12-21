@@ -11,16 +11,3 @@ data ℕ : Type 0 where
 data Bool : Type 0 where
   true false : Bool
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
-
-abbrev H : ℕ → Type 0
-H zero = ℕ
-H (suc n) = Bool
-
-abbrev Q : ℕ → Type 0
-Q zero = ℕ → ℕ
-Q (suc n) = ℕ
-
-abbrev h : ℕ
-h = let m : ℕ = _ in let x : H m = zero in let y : ℕ = x in let q : Eq ℕ m y = rfl in zero

@@ -33,37 +33,3 @@ fn a_level_over_a_parameter_that_the_declaration_lacks_is_refused() {
             level: u_or_v(),
             params: vec![],
             fields: vec![],
-        };
-        judged(Globals::on(antt_terms::StackBudget::UNLIMITED))
-            .add_record(&sig)
-            .map(drop)
-    };
-    let data = |over: &[&str]| {
-        let sort = SortSig {
-            name: "D".into(),
-            indices: vec![],
-        };
-        let sig = DataSig {
-            level_names: names(over),
-            level: u_or_v(),
-            params: vec![],
-            sorts: vec![sort],
-            cons: vec![],
-        };
-        judged(Globals::on(antt_terms::StackBudget::UNLIMITED))
-            .add_data(&sig)
-            .map(drop)
-    };
-    let hold = |what: &str, over_u: Result<(), Error>, over_both: Result<(), Error>| {
-        match over_u {
-            Ok(()) => panic!("{what} over u alone was admitted"),
-            Err(e) => assert_eq!(e.kind, ErrorKind::LevelScope, "{what} over u alone: {e}"),
-        }
-        if let Err(e) = over_both {
-            panic!("{what} over u and v was refused: {e}");
-        }
-    };
-    hold("a definition", definition(&["u"]), definition(&["u", "v"]));
-    hold("a record", record(&["u"]), record(&["u", "v"]));
-    hold("a data declaration", data(&["u"]), data(&["u", "v"]));
-}

@@ -20,24 +20,3 @@
 data S¹ : Type 0 where
   base : S¹
   loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
-
-twice : Path S¹ base base
-twice = ⟨i⟩ hcom 0 1 S¹ [i = 0 ↦ j. base | i = 1 ↦ j. loop j] (loop i)
-
-idS : S¹ → S¹
-idS = λ x. elim S¹ {0} (λ _. S¹) base (⟨i⟩ loop i) x
-
-aroundTwice : Path S¹ base base
-aroundTwice = ⟨i⟩ idS (twice @ i)
-
--- the elimination of the composite, built at a variable i, restricted afterward
-elim-tube : (i : 𝕀) (y : S¹) → Path S¹ (idS (hcom 0 1 S¹ [i = 0 ↦ j. base | i = 1 ↦ j. loop j] (loop i))) y
-          → [i = 1] → Path S¹ base y
-elim-tube = λ (i : 𝕀) y α. λ [i = 1]. α
-
-elim-cap : (i k : 𝕀) (y : S¹) → Path S¹ (idS (hcom 0 k S¹ [i = 0 ↦ j. base | i = 1 ↦ j. loop j] (loop i))) y
-         → [k = 0] → Path S¹ (loop i) y
-elim-cap = λ (i k : 𝕀) y α. λ [k = 0]. α
-
--- a dependent elimination over the composite, its com written out by hand and its faces, is
--- fixtures/accept/hits/ElimOnComposite.core.antt

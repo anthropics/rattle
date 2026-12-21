@@ -7,12 +7,3 @@
 data Bool : Type 0 where
   true  : Bool
   false : Bool
-
-sq : Ext (i j. Bool) [i = 0 ∧ j = 0 ↦ false]
-sq = ⟨i j⟩ false
-
-diag : (s : Ext (i j. Bool) [i = 0 ∧ j = 0 ↦ false]) → Path Bool false (s @ 1 1)
-diag = λ s. ⟨k⟩ s @ k k
-
-ok : Path Bool false false
-ok = diag sq

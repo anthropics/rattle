@@ -10,15 +10,3 @@ impl Drop for Loud {
     fn drop(&mut self) {
         let late = LOUD.try_with(|it| it.0);
         println!("{:?} {}", late, late.unwrap_err());
-    }
-}
-
-thread_local! {
-    static LOUD: Loud = Loud(1);
-    static COUNT: Cell<u8> = Cell::new(2);
-}
-
-fn main() {
-    println!("{:?} {:?}", COUNT.try_with(|count| count.replace(3)), COUNT.try_with(Cell::get));
-    thread::spawn(|| println!("{:?}", LOUD.try_with(|it| it.0))).join().unwrap();
-}

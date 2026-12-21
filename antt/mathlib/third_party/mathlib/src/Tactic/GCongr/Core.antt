@@ -7,12 +7,3 @@
 
 from mathlib.Order.Defs.Unbundled use IsTrans
 use mathlib.Order.Defs.Unbundled.IsTrans
-from mathlib.Prelude.Base use Coded, El, Ω
-
-pub mod GCongr where
-  pub rel_imp_rel {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃transαr : IsTrans α r⦄ {a b c d : α}
-      (h₁ : El (r c a)) (h₂ : El (r b d))
-      → El (r a b)
-      → El (r c d)
-  rel_imp_rel h₁ h₂ h = grind IsTrans.trans

@@ -7,12 +7,3 @@ set -uo pipefail
 
 program=$(realpath "$1")
 cd "$TEST_TMPDIR"
-echo kept > in
-
-echo lost > out
-"$program"
-[[ $? == 0 && ! -s out ]] || exit 1
-
-ln -f in out || exit 1
-"$program"
-[[ $? == 2 && $(< in) == kept ]]

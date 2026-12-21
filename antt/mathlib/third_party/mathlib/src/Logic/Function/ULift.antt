@@ -16,21 +16,3 @@ pub mod ULift where
   pub from mathlib.Core.Prelude.ULift use up
 
 pub mod ULift where
-  pub down-Injective {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Injective λ (a : ULift {κ, ℓ} α). a.lower
-  unfolding Injectiveᵖ
-  down-Injective {α} =
-      let f : (a₁ a₂ : ULift {κ, ℓ} α) → a₁.lower ≡ a₂.lower → a₁ ≡ a₂ = λ a b. ap up in enc f
-
-  pub down_inj {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {a b : ULift {κ, ℓ} α} → a.lower ≡ b.lower ↔ a ≡ b
-  down_inj = grind down-Injective
-
-pub mod PLift where
-  pub down-Injective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Injective λ (a : PLift α). a.lower
-  down-Injective = Injective.fold λ a b. ap up
-
-  pub down_inj {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {a b : PLift α} → a.lower ≡ b.lower ↔ a ≡ b
-  down_inj = grind down-Injective
-
--- ── rulesets
-pub ruleset simps = (ULift.down_inj, PLift.down_inj)

@@ -30,35 +30,3 @@ mod _ (c : Context) (f : Function) (old new : List MirTy)
 
   pub is_propagation :
       Propagates c old new f.body body → IsPropagation c f (map ty_of adds.0.more) body
-  is_propagation (ending, it) = record {
-    has_layouts = adds.1;
-    ending = ending;
-    of_body = subst₂ (λ a b. Propagated c a b [] [] f.body body ending) has_locals new_locals it;
-  }
-
-  pub is_split :
-      Splits c old new (length f.parameters) f.body body → IsSplit c f (map ty_of adds.0.more) body
-  is_split (parts, first, start, rest, is_body, holds) =
-      let it =
-        subst₂
-          (λ a b.
-            let s : Splitting = record {
-              context = c;
-              old_types = a;
-              new_types = b;
-              parts = parts;
-              first_temporary = first;
-            } in
-            IsWellFormed s × Starts s (length f.parameters) start × Split s f.body rest)
-          has_locals new_locals holds in
-      record {
-        parts = parts;
-        first_temporary = first;
-        start = start;
-        rest = rest;
-        has_layouts = adds.1;
-        is_well_formed = it.0;
-        of_parameters = it.1;
-        of_body = it.2;
-        is_body = is_body;
-      }

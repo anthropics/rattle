@@ -24,29 +24,3 @@ pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering use
 unfoldable pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering use
     copy, support, support_add_subgroup
 pub mod HasIdealSupport where
-  pub from mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.HasIdealSupport use
-      neg-smul-mem, of_IsUnit-two, smul-mem
-  pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.HasIdealSupport use
-      encodes, iff, mere, mk
-pub mod IsOrdering where
-  pub from mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.IsOrdering use iff, mk'
-  pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.IsOrdering use encodes, mere, mk
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.coe-mk',
-    mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.mem-mk',
-    mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.support-eq-bot,
-    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.coe-Set-mk,
-    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.coe-copy,
-    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.coe-to_subsemiring,
-    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.mem-copy,
-    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.mem-mk,
-    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.mem-to_subsemiring,
-    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.mul_self_mem,
-    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.pow-two-mem,
-    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.support_add_subgroup-eq,
-    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.to_subsemiring_inj)
-
-pub ruleset gcongr =
-    (mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.to_subsemiring-le-to_subsemiring-gcongr,
-      mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.to_subsemiring-lt-to_subsemiring-gcongr)

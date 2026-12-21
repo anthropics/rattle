@@ -20,25 +20,3 @@ abbrev pub chooser-losses-find_lent_enum : goal.chooser-losses-find_lent_enum-gi
 chooser-losses-find_lent_enum = record {
   loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
 }
-
-abbrev pub chooser-losses-is_ever_dropped : goal.chooser-losses-is_ever_dropped-given {0}
-chooser-losses-is_ever_dropped = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub chooser-losses-is_left_to_a_drop : goal.chooser-losses-is_left_to_a_drop-given {0}
-chooser-losses-is_left_to_a_drop = record {
-  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
-}
-
-abbrev pub chooser-losses-is_pointed_to : goal.chooser-losses-is_pointed_to-given {0}
-chooser-losses-is_pointed_to = record {
-  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
-}
-
-abbrev pub chooser-losses-lose_lent_enums : goal.chooser-losses-lose_lent_enums-given {0}
-chooser-losses-lose_lent_enums = record {
-  loop-chooser = λ now. HasContext now.args.chooser.now.out now.joined.old;
-}

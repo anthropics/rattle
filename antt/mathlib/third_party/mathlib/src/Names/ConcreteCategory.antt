@@ -18,22 +18,3 @@ pub from mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory use
     injective-eq-monomorphisms, injective-eq-monomorphisms_iff, injective-le-monomorphisms, mono,
     surjective-eq-epimorphisms, surjective-eq-epimorphisms_iff, surjective-le-epimorphisms
 unfoldable pub from mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory use
-    functorial_surjective_injective_factorization_data
-pub from mathlib.CategoryTheory.ConcreteCategory.Forget.ConcreteCategory use
-    forget-map-eq-of_hom, forget₂-comp_apply
-pub from mathlib.CategoryTheory.MorphismProperty.Concrete.ConcreteCategory use
-    FunctorialSurjectiveInjectiveFactorizationData, HasFunctorialSurjectiveInjectiveFactorization,
-    HasFunctorialSurjectiveInjectiveFactorizationᵖ, HasSurjectiveInjectiveFactorization,
-    HasSurjectiveInjectiveFactorizationᵖ
-pub mod FunctorialSurjectiveInjectiveFactorizationData where
-  pub from mathlib.CategoryTheory.MorphismProperty.Concrete.ConcreteCategory.FunctorialSurjectiveInjectiveFactorizationData use
-      coded
-
--- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory.hom-of_hom,
-    mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory.of_hom-hom)
-
-pub ruleset unmarked = (mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory.epi,
-    mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory.forget₂_preserves_epimorphisms,
-    mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory.forget₂_preserves_monomorphisms,
-    mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory.mono)

@@ -34,39 +34,3 @@ has_message() {
   [[ $message == *"$(sed 's/../ &/g' <<< "$1")"* ]]
 }
 
-errors=$(mktemp)
-trap 'rm "$errors"' EXIT
-
-passed=0 failed=0
-while read -r id name expected text; do
-  if [ "$expected" = ignored ]; then
-    echo "ignored $name"
-    continue
-  fi
-
-  for executable in "$harness" "$io_harness"; do
-    # The outer redirection hides only the shell's own report of a signal.
-    status=0
-    { timeout "${4:-60}" "$executable" "$id" < /dev/null 2> "$errors"; } 2> /dev/null || status=$?
-    cat "$errors" >&2
-    [ $status = 52 ] || break
-  done
-
-  reason=
-  case $expected:$status in
-    :50) ;;
-    panics:132) has_message "$text" || reason="panicked without the expected message" ;;
-    *) reason=$(reason_for $status) ;;
-  esac
-
-  if [ -z "$reason" ]; then
-    echo "ok      $name"
-    passed=$((passed + 1))
-  else
-    echo "FAILED  $name: $reason"
-    failed=$((failed + 1))
-  fi
-done < "$3"
-
-echo "$passed passed, $failed failed"
-[ $failed = 0 ]

@@ -26,31 +26,3 @@ fn sweep<T: PartialOrd + Copy>(name: &str, usual: T, odd: T) {
 
 thread_local! {
     static CALLS: Cell<u32> = Cell::new(0);
-}
-
-/// It is as large as a scalar, and counts its comparisons.
-#[derive(Clone, Copy, PartialEq)]
-struct Counted(u8);
-
-impl PartialOrd for Counted {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        CALLS.with(|calls| calls.set(calls.get() + 1));
-        self.0.partial_cmp(&other.0)
-    }
-}
-
-fn main() {
-    sweep("u8", 200u8, 100);
-    sweep("i8", 5i8, -5);
-    sweep("u16", 1u16, 40_000);
-    sweep("i32", -1i32, 1);
-    sweep("char", 'b', 'a');
-    sweep("bool", true, false);
-    sweep("u64", 1u64 << 63, 1);
-    sweep("f32", 0.0f32, f32::NAN);
-    sweep("f64", -0.0f64, 0.0);
-    sweep("u128", 1u128 << 64, 1);
-
-    let items = [Counted(1); 200];
-    println!("{} {}", items.is_sorted(), CALLS.with(Cell::get));
-}

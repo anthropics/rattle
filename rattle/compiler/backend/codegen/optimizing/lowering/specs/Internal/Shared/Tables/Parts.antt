@@ -19,23 +19,3 @@ from Rattle.wide_run.specs.Run use Bytes
 from RattleLanguage.Types use Concrete
 from std.Bool use true
 from std.List use [], ◌∷◌
-from std.Path use ◌≡◌
-
-abbrev pub IsPlaced : Run → Located → (start : ℕ) → Concrete → MirState → Facts
-IsPlaced it value start ty now regs _ = IsAt (cache_in it now.tables) regs value start ty
-
-abbrev pub KeepsPlace : Run → Located → (start : ℕ) → Concrete → (Kept : MirState → Facts) → Type 0
-KeepsPlace it value start ty Kept =
-    (now : MirState) (regs : Regs) (bytes : Bytes)
-    → Kept now regs bytes
-    → IsPlaced it value start ty now regs bytes
-
-pub record AddressesField (old new : Builder) (before after : Slots) (whole : Located)
-    (variant index : ℕ) (result : Addr) : Type 0 where
-  pub reckons :
-      Replies old new
-        (IsMember whole after [ (variant, index) ])
-        λ it regs. address_in regs result ≡ (it.address + it.offset) % 2 ^ 64
-  pub asks : AreMore before after
-  pub is_there : is_earlier_address (count new) result ≡ true
-  pub is_based : is_based result ≡ true

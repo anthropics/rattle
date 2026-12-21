@@ -10,14 +10,3 @@ fn step(index: usize) -> u8 {
     STEPS[index]
 }
 
-fn all() -> &'static [u8] {
-    &STEPS
-}
-
-pub fn check() {
-    STEPS[0] = 9;
-    let mut own = STEPS;
-    own[1] = 0;
-    assert!(step(0) == 1 && step(1) == 2 && own[1] == 0);
-    assert!(all().len() == 10 && LAST == 46);
-}

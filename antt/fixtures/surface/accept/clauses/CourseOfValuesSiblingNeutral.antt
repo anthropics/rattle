@@ -13,18 +13,3 @@ data ℕ : Type 0 where
 
 data Bool : Type 0 where
   true false : Bool
-
-abbrev tag : Bool → ℕ
-tag true = zero
-tag false = suc zero
-
-data P : Type 0 where
-  pr : ℕ → Bool → P
-
-abbrev g : P → P → ℕ → ℕ
-g q (pr m b) zero = tag b
-g q (pr m b) (suc zero) = tag b
-g q (pr m b) (suc (suc n)) = g q q n
-
-abbrev r : ℕ
-r = g (pr zero true) (pr zero false) (suc (suc zero))

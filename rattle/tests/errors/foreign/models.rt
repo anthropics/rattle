@@ -8,12 +8,3 @@ extern "Rust" {
     type Named;
 }
 
-type Alias = Named;
-
-impl std::marker::Model for Empty {
-    ghost Value = { ⊥ };
-}
-
-unsafe impl std::marker::Owns for Owned {}
-
-unsafe impl std::marker::Owns for Alias {}

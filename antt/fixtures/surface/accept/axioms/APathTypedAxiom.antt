@@ -10,14 +10,3 @@
 data Seg : Type 0 where
   a : Seg
   b : Seg
-
-axiom seg : Path Seg a b
-
-abbrev at-zero : Id Seg (seg 0) a
-at-zero = refl
-
-abbrev at-one : Id Seg (seg 1) b
-at-one = refl
-
-abbrev back : Path Seg b a
-back = λ i. hcom 0 1 a [ i = 0 ↦ j. seg j | i = 1 ↦ _. a ]

@@ -9,14 +9,3 @@ from mathlib.Algebra.Arithmetic.Int use cases_on
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_mul as Nat-has_mul
 use mathlib.Core.Data.UInt.BasicAux.UInt64
 from mathlib.Core.Prelude use Hashable, UInt64
-from mathlib.Prelude.Base use ℤ, ◌*◌, ◌+◌
-
-pub mod Int where
-  instance abbrev pub has_hashable : Hashable ℤ
-  has_hashable = record {
-    hash = λ x.
-        cases_on {motive = λ _. UInt64} x (λ a. UInt64.of_nat (2 * a))
-          λ a. UInt64.of_nat (2 * a + 1);
-  }
-
-pub from Int use has_hashable as Int-has_hashable

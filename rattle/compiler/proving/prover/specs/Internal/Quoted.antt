@@ -20,25 +20,3 @@ abbrev pub StaysDirect : (old new : Libraries) → Type 0
 StaysDirect old new = All IsDirect old → All IsDirect new
 
 abbrev pub HasAllOf : (old new : Libraries) → Type 0
-HasAllOf old new = (it : Path × Library) → IsIn it old → IsIn it new
-
-abbrev pub path_of : Layer → Path
-path_of it = it.quoted
-
-abbrev pub AreQuotedIn : Libraries → List Layer → Type 0
-AreQuotedIn _ [] = ⊤
-AreQuotedIn libraries (first ∷ rest) =
-    IsQuotedIn libraries (path_of first) first.mir × AreQuotedIn libraries rest
-
--- The last comes first, and `later` follows the first.
-abbrev pub backward : {X : Type 0} → (Layer → X) → List Layer → (later : List X) → List X
-backward _ [] later = later
-backward part (first ∷ rest) later = backward part rest (part first ∷ later)
-
-abbrev pub cite_code : Path → Term
-cite_code path = global path (codes "code")
-
-abbrev pub code_onto : List Layer → (later : Term) → Term
-code_onto [] later = later
-code_onto (first ∷ rest) later =
-    code_onto rest (item "RattleGenerated" "Terms" "cons" · cite_code (path_of first) · later)

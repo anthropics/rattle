@@ -12,17 +12,3 @@ rattle_library(
     threads = 4,
     deps = [
         "//compiler/backend/codegen/optimizing/ir/equation",
-        "//compiler/backend/codegen/optimizing/ir/low:wide_low",
-        "//compiler/backend/codegen/optimizing/run:wide_run",
-        "//compiler/backend/codegen/optimizing/theory/back/alloc:alloc_theory",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "merged_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":merged_tests",
-)

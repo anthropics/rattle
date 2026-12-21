@@ -20,25 +20,3 @@ call-results-impl-Codegen-a-load_words = record {
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index
         λ index-at. Emits now.args.self.old now.self.old λ plan.
-          ForEach index-at
-            λ index. WordOf plan (result_register index) (operand_of now.args.value) (8 * index);
-}
-
-abbrev pub call-results-impl-Codegen-a-store_while_more :
-    goal.call-results-impl-Codegen-a-store_while_more-given {0}
-call-results-impl-Codegen-a-store_while_more = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. at ≤ 6) now.index
-        λ index-at.
-          Adds now.args.self.old now.self.old
-            (ForEach index-at (StoreIfMore now.args.bytes now.args.done));
-}
-
-abbrev pub call-results-impl-Codegen-a-store_words :
-    goal.call-results-impl-Codegen-a-store_words-given {0}
-call-results-impl-Codegen-a-store_words = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. Adds now.args.self.old now.self.old (ForEach index-at (StoreAt now.args.bytes));
-}

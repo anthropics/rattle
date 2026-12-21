@@ -32,37 +32,3 @@ assoc_filler_4_aux-base_loop y j i =
     hcom 0 j (rot_inv_2 (◌·◌ (loop y) base) (◌·◌ (◌·◌ (loop y) base) (inv_looper (loop y))) i) [
       | i = 0 ↦ k.
           ◌·◌ (◌·◌ (inv_looper (◌·◌ (◌·◌ (loop y) base) (inv_looper (loop y)))) (◌·◌ (loop y) base))
-            (rot_inv_1 base (loop y) k)
-      | i = 1 ↦ k. ◌·◌ (rev {A = S¹} (λ k'. rot_inv_4 (loop y) (◌·◌ (loop y) base) k') k) base
-      | y = 0 ↦ k. ◌·◌ (rev_f {A = S¹} (λ _. base) k i) base
-      | y = 1 ↦ k. ◌·◌ (rev_f {A = S¹} (λ _. base) k i) base
-    ]
-
-abbrev assoc_filler_4_aux-loop_base : (i : 𝕀) → (i' : 𝕀) → (i'' : 𝕀) → S¹
-assoc_filler_4_aux-loop_base x j i =
-    hcom 0 j (rot_inv_2 (◌·◌ base (loop x)) (◌·◌ (◌·◌ base (loop x)) (inv_looper base)) i) [
-      | i = 0 ↦ k.
-          ◌·◌ (◌·◌ (inv_looper (◌·◌ (◌·◌ base (loop x)) (inv_looper base))) (◌·◌ base (loop x)))
-            (rot_inv_1 (loop x) base k)
-      | i = 1 ↦ k. ◌·◌ (rev {A = S¹} (λ k'. rot_inv_4 base (◌·◌ base (loop x)) k') k) (loop x)
-      | x = 0 ↦ k. ◌·◌ (rev_f {A = S¹} (λ _. base) k i) base
-      | x = 1 ↦ k. ◌·◌ (rev_f {A = S¹} (λ _. base) k i) base
-    ]
-
-abbrev pub assoc_filler_4_aux : (i : 𝕀) → (i' : 𝕀) → (i'' : 𝕀) → (i''' : 𝕀) → S¹
-assoc_filler_4_aux x y j i =
-    hcom 0 j
-      (rot_inv_2 (◌·◌ (loop y) (loop x)) (◌·◌ (◌·◌ (loop y) (loop x)) (inv_looper (loop y))) i)
-      [
-        | i = 0 ↦ k.
-            ◌·◌
-              (◌·◌ (inv_looper (◌·◌ (◌·◌ (loop y) (loop x)) (inv_looper (loop y))))
-                (◌·◌ (loop y) (loop x)))
-              (rot_inv_1 (loop x) (loop y) k)
-        | i = 1 ↦ k.
-            ◌·◌ (rev {A = S¹} (λ k'. rot_inv_4 (loop y) (◌·◌ (loop y) (loop x)) k') k) (loop x)
-        | x = 0 ↦ k. assoc_filler_4_aux-base_loop y k i
-        | x = 1 ↦ k. assoc_filler_4_aux-base_loop y k i
-        | y = 0 ↦ k. assoc_filler_4_aux-loop_base x k i
-        | y = 1 ↦ k. assoc_filler_4_aux-loop_base x k i
-      ]

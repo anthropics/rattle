@@ -27,32 +27,3 @@ abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} �
 ap f p = λ i. f (p i)
 
 abbrev +-zero : (n : ℕ) → n + zero ≡ n
-+-zero zero = refl
-+-zero (suc n) = ap suc (+-zero n)
-
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
-
-abbrev fb : Bool → ℕ
-fb true = suc zero
-fb false = zero
-
-data Q : ℕ → Type 0 where
-  q : (n : ℕ) → Q n
-
-abbrev QQ : Bool → Type 0
-QQ b = (u : Q (fb b)) × Eq Bool b true
-
-abbrev useOne : Q (suc zero) → ℕ
-useOne u = zero
-
-abbrev useEq : Eq Bool true true → ℕ
-useEq e = zero
-
-data P : ℕ → Type 0 where
-  mkP : (n : ℕ) → P n
-
-data H : Type 0 where
-  pt : (k : ℕ) → P k → ℕ → H
-  seg : (x : QQ _) (r : H) (k : ℕ) (i : 𝕀) → H
-        [ i = 0 ↦ pt (k + zero) (simp (+-zero, useOne x.0) (mkP k)) zero | i = 1 ↦ pt k (mkP k) (useEq x.1) ]

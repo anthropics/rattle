@@ -9,13 +9,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-data Glued : Type 0 where
-  g0 : ℕ → Glued
-  g1 : ℕ → Glued
-  glue : (n : ℕ) (i : 𝕀) → Glued [ i = 0 ↦ g0 n | i = 1 ↦ g1 n ]
-
-not-apart : (a x y : ℕ) → g0 a ≡ g1 a → x ≡ y
-not-apart a x y h = cc

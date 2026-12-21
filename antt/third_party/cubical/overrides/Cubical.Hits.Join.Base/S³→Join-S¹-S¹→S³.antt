@@ -15,20 +15,3 @@ abbrev S³→Join-S¹-S¹→S³-k01 : (j i m l : 𝕀) → S³
 S³→Join-S¹-S¹→S³-k01 j i m l = hcom 1 i (connection 1 m l 0) [
   | j = 0 ↦ i'. connection i' m l 0
   | j = 1 ↦ i'. connection i' m l 0
-  | m = 0 ↦ _. S3Base.base
-  | m = 1 ↦ _. S3Base.base
-  | l = 1 ↦ _. S3Base.base
-]
-
-abbrev pub S³→Join-S¹-S¹→S³ : (x : S³) → ◌≡◌ {0} {A = S³} (Join-S¹-S¹→S³ (S³→Join-S¹-S¹ x)) x
-S³→Join-S¹-S¹→S³ S3Base.base = λ l. S3Base.base
-S³→Join-S¹-S¹→S³ (surf j k i) = λ l. hcom 1 0 (surf j k i) [
-  | i = 1 ↦ m. connection i m l 0
-  | j = 0 ↦ m. connection i m l 0
-  | j = 1 ↦ m. connection i m l 0
-  | i = 0 ↦ m. S³→Join-S¹-S¹→S³-k01 j i m l
-  | k = 0 ↦ m. S³→Join-S¹-S¹→S³-k01 j i m l
-  | k = 1 ↦ m. S³→Join-S¹-S¹→S³-k01 j i m l
-  | l = 0 ↦ m. Join-S¹-S¹→S³ (border_contraction i j k m)
-  | l = 1 ↦ _. surf j k i
-]

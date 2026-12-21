@@ -17,21 +17,3 @@ edge_count (Term.Jcc c a b) = 2
 edge_count (Term.JccEither c d a b) = 2
 edge_count (Term.Table i b t cases) = cases.len
 edge_count Term.Ret = 0
-edge_count Term.Trap = 0
-
-abbrev pub CasesFit : {C : Type 0} → Term C → Type 0
-CasesFit (Term.Jmp l) = Unit {0}
-CasesFit (Term.Jcc c a b) = Unit {0}
-CasesFit (Term.JccEither c d a b) = Unit {0}
-CasesFit (Term.Table i b t cases) = cases.first + cases.len ≤ CASES
-CasesFit Term.Ret = Unit {0}
-CasesFit Term.Trap = Unit {0}
-
-abbrev pub edge_at : {O C : Type 0} → Func O C → Term C → ℕ → Label
-edge_at f (Term.Jmp l) n = l
-edge_at f (Term.Jcc c a b) n = cond (eqb n 0) a b
-edge_at f (Term.JccEither c d a b) n = cond (eqb n 0) a b
-edge_at f (Term.Table i b t cases) n =
-    (get_or f.cases (cases.first + n) (record { key = 0; to = record { id = 0 } })).to
-edge_at f Term.Ret n = record { id = 0 }
-edge_at f Term.Trap n = record { id = 0 }

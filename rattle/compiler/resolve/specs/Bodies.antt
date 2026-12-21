@@ -30,35 +30,3 @@ abbrev pub CanResolve : BodyScope → Inference → Type 0
 CanResolve scope types =
     IsClosed scope.items × Knows scope.items types.table × (scope.types ≤ count types.table)
 
-abbrev pub Resolves : (old new : BodyScope) (before after : Inference) → Type 0
-Resolves old new before after =
-    (new.items ≡ old.items)
-    × (new.item ≡ old.item)
-    × CanResolve new after
-    × Grows before.table after.table
-
-abbrev pub item_of_value : Value → Option ℕ
-item_of_value (Value.Item id _) = Some id
-item_of_value _ = None
-
-abbrev pub arguments_of_value : Value → List Ty
-arguments_of_value (Value.Item _ arguments) = arguments
-arguments_of_value _ = []
-
-abbrev pub type_of_value : Value → Option Ty
-type_of_value (Value.Item _ _) = None
-type_of_value (Value.Constructor ty _) = Some ty
-type_of_value (Value.ConstParameter ty) = Some ty
-
-abbrev pub IsValue : Items → Table → Value → Type 0
-IsValue items table value =
-    IfSome (item_of_value value) (IsItem items)
-    × HasAll table (arguments_of_value value)
-    × HasAny table (type_of_value value)
-    × IfSome (item_of_value value) λ id. parameters_at items id ≤ length (arguments_of_value value)
-
-abbrev pub IsMethod : Items → Method → Type 0
-IsMethod items it = IsIn items it.item.now × (it.item.now.kind ≡ ItemKind.Function it.signature.now)
-
-abbrev pub AreMethods : Items → List Method → Type 0
-AreMethods items = All (IsMethod items)

@@ -30,34 +30,3 @@ pub(super) fn role_of<'a>(
     terms: &mut Terms<'a>,
 ) -> Result<Role<'a>, Error> {
     let at = terms.scope.own();
-    match &function.owner() {
-        OwnerRef::Trait(owner, _) => Ok(Role::TraitMethod(
-            owner.id(),
-            inherited_arguments(owner.item(), &at)
-                .values
-                .last()
-                .cloned()
-                .ok_or(Error::IllFormed(Flaw::MissingArgument))?,
-        )),
-        OwnerRef::Impl(owner) if let Some(it) = owner.with_trait() => {
-            // Every `async fn` ensures what its future does.
-            let has_ensures = if function.get().is_async() {
-                !plain_clauses(written.syntax, "ensures").is_empty()
-                    || !plain_clauses(written.syntax, "canceled").is_empty()
-            } else {
-                summary.has_ensures
-            };
-            if summary.has_requires && written.closure.is_none()
-                || has_ensures
-                || has_starred_clause(written.syntax)
-                || !summary.ghosts.is_empty()
-            {
-                return Err(Error::ClauseOnImplMethod);
-            }
-
-            let (method, witness) = terms.implemented(it, function, &at)?;
-            Ok(Role::ImplMethod(method, witness))
-        }
-        _ => Ok(Role::Function),
-    }
-}

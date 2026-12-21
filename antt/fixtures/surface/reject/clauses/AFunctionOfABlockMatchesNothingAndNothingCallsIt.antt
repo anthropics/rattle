@@ -9,13 +9,3 @@
 -- twin: accept/clauses/EachFunctionOfABlockRecursesOnOneOfItsArgumentsTwin.antt; its `f-k`; broken: `f-k` stands in the block
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
-
-data ⊥ : Type 0 where
-
-abbrev mutual
-  f : ℕ → ⊥ → ℕ
-  f n y = elim y [ ]
-  g : ℕ → ℕ
-  g zero    = zero
-  g (suc n) = g n

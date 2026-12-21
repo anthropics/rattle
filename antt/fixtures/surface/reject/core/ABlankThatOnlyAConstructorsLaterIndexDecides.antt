@@ -11,15 +11,3 @@ data ℕ : Type 0 where
 data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
-abbrev sel : ℕ → ℕ → ℕ
-sel zero n = suc n
-sel (suc m) n = zero
-
-data T : ℕ → Type 0 where
-  inj : (m n : ℕ) → T (sel m n)
-
-data D : (i : ℕ) → T i → Type 0 where
-  mk : (m n : ℕ) → D (sel m n) (inj m n)
-
-abbrev f : (n : ℕ) → D (suc n) (inj zero n)
-f n = mk _ _

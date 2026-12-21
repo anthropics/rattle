@@ -25,30 +25,3 @@ on_128_bits = refl
 
 on_512_bits :
     M.vpaddw M.zmm17 M.zmm2 (M.at M.rsi 0)
-    ≡ W.wide (N.vpadd N.size16 17 2 (N.vaddress (N.at N.rsi 0)))
-on_512_bits = refl
-
-into_a_mask : M.vpcmpeqb M.k1 M.zmm0 M.zmm1 ≡ W.vpcmp W.same N.size8 1 0 (N.vreg 1)
-into_a_mask = refl
-
-widths_differ : assemble true [ M.add M.rax M.ecx ] ≡ none
-widths_differ = refl
-
-lengths_differ : assemble true [ M.vpaddd M.ymm0 M.ymm1 M.zmm2 ] ≡ none
-lengths_differ = refl
-
-no_size_is_given : assemble true [ M.mov (M.at M.rdi 0) (M.imm 1) ] ≡ none
-no_size_is_given = refl
-
-no_such_scale : assemble true [ M.lea M.rax (M.indexed M.rdi M.rsi 3 0) ] ≡ none
-no_such_scale = refl
-
-compares_into_a_mask :
-    assemble true [ M.vcmpltps M.k1 M.zmm0 M.zmm1 ] ≡ some [ 0x62, 0xf1, 0x7c, 0x48, 0xc2, 0xc9, 1 ]
-compares_into_a_mask = refl
-
-needs_a_mask : assemble true [ M.vcmpltps M.zmm2 M.zmm0 M.zmm1 ] ≡ none
-needs_a_mask = refl
-
-needs_avx512 : assemble false [ M.vminps M.zmm2 M.zmm0 M.zmm1 ] ≡ none
-needs_avx512 = refl

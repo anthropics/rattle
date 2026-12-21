@@ -11,15 +11,3 @@ namespace X86
 
 /-- Equal, or running with different remains of an instruction. -/
 inductive Processor.EqUpToRest (c : Processor) : Processor → Prop
-  | same : EqUpToRest c c
-  | running {entry : EntryPoint} {rest other : Prog Regs} (busy : c.status = .running entry rest) :
-      EqUpToRest c { c with status := .running entry other }
-
-/-- Equal but for what remains of unfinished instructions, and with the same outcome. -/
-structure Machine.EqUpToRest {n : Nat} (s t : X86Machine n) : Prop where
-  processors : ∀ i, (s.processors.get i).EqUpToRest (t.processors.get i)
-  mem : s.mem = t.mem
-  platform : s.platform = t.platform
-  outcome : s.outcome = t.outcome
-
-end X86

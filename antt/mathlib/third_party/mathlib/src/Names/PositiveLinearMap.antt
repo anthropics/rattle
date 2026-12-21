@@ -29,33 +29,3 @@ pub from mathlib.Analysis.CStarAlgebra.PositiveLinearMap.PositiveLinearMap use
 pub mod Gns where
   pub from mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.Gns use coded
 pub mod PreGns where
-  pub from mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.PreGns use
-      add_comm_group, has_module, inner_def, inner_product_space, norm-sq, norm_def, norm_def',
-      seminormed_add_comm_group
-  unfoldable pub from mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.PreGns use
-      coded, unwrap, wrap
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.coe-to_linear_map,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.comp-id,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.comp-zero,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.comp_apply,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.id-comp,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.id_apply,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.map-smul_of_tower,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.to_linear_map-comp,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.to_linear_map-id,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.to_linear_map_inj,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.to_order_hom-comp,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.to_order_hom-id,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.zero-comp,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.gns_non_unital_star_alg_hom_apply_coe,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.gns_star_alg_hom_apply,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.left_mul_map_pre_gns-mul-eq-comp,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.left_mul_map_pre_gns_apply,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.of_pre_gns-to_pre_gns,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.to_pre_gns-of_pre_gns)
-
-pub ruleset unmarked =
-    (mathlib.Analysis.CStarAlgebra.PositiveLinearMap.PositiveLinearMap.continuous_linear_map_class_complex)

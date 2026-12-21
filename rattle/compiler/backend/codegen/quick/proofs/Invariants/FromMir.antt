@@ -32,37 +32,3 @@ from_mir-impl-Reader-body = record {
 }
 
 abbrev pub from_mir-impl-Reader-declare : goal.from_mir-impl-Reader-declare-given {0}
-from_mir-impl-Reader-declare = record {
-  loop-declared = λ now.
-      loops.Yielded now.declared-iterator-initial now.declared-iterator λ declared-yielded. record {
-        meaning :
-            HasGiven now.declared-iterator-initial declared-yielded now.declared-iterator
-            × Declares now.args.self.old now.self.old declared-yielded
-            × (now.self.old.l.arguments ≡ now.args.self.old.l.arguments);
-        plain :
-            now.args.has_lanes ≡ false
-            → ArePlain now.args.self.old.homes
-            → ArePlain now.self.old.homes;
-        flows : KeepsFlow now.args.self.old.l.b now.self.old.l.b;
-        exists :
-            StaysBacked now.args.self.old.l now.self.old.l
-            × HomesExist now.self.old
-            × KeepsAims now.args.self.old now.self.old
-            × (now.self.old.wants_table ≡ now.args.self.old.wants_table);
-      };
-}
-
-abbrev pub from_mir-impl-Reader-declare_locals : goal.from_mir-impl-Reader-declare_locals-given {0}
-from_mir-impl-Reader-declare_locals = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
-          meaning : HasListed now.self-initial.old now.self.old index-at;
-          exists :
-              ArgumentsFit now.self.old.l
-              × (now.self.old ≡ record now.self-initial.old {
-                l = record now.self-initial.old.l { arguments = now.self.old.l.arguments };
-              });
-        };
-}

@@ -3,8 +3,3 @@
 
 declare!(below);
 
-pub const ONE: u8 = 1;
-
-pub fn two() -> u8 {
-    below::TWO
-}

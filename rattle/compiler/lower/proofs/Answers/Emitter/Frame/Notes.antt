@@ -21,26 +21,3 @@ pub emitter-frame-note-returns-else-it : goal.emitter-frame-note-returns-else-it
 emitter-frame-note-returns-else-it known = rw known.end-emitter (
     writes_as (λ s fits. has_no_code fits (note_of (number s) (tables s) known.args.it) grind_qf)
       (writes_nothing known.args.emitter.old))
-
-pub emitter-frame-find-returns-else-home : goal.emitter-frame-find-returns-else-home-goal
-emitter-frame-find-returns-else-home known = rw known.end-emitter (
-    writes_as
-      (λ s fits.
-        let found : get_elem? (tables s).declarations known.args.variable.field-0
-            ≡ some known.declaration.result.now =
-          rw fits.erasure.0 at known.declaration.ensures.value in
-        finds_nothing fits known.args.variable.field-0
-          (lives_elsewhere s _ _ found λ there. grind_qf))
-      (writes_nothing known.args.emitter.old))
-
-pub emitter-frame-find-returns : goal.emitter-frame-find-returns-goal
-emitter-frame-find-returns known =
-    let has_frame : IsSome known.args.emitter.old.frame = grind (usual, elements) in
-    writes_as
-      (λ s fits.
-        let found : get_elem? (tables s).declarations known.args.variable.field-0
-            ≡ some known.declaration.result.now =
-          rw fits.erasure.0 at known.declaration.ensures.value in
-        finds_in_frame fits known.args.variable.field-0 has_frame (lives_there s _ _ found grind_qf)
-        ∙ rw (known.local.ensures.value, fits.first_variable))
-      known.point_into_frame.ensures.value

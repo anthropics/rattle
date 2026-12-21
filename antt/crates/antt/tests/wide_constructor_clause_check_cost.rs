@@ -25,29 +25,3 @@ fn takes_room_in_proportion(data: &'static str, left: &'static str) {
         2 * large <= 5 * small,
         "{small} bytes at 2,000 fields, {large} at 4,000"
     );
-}
-
-const INDEXED: &str = "data P : ℕ → Type 0 where\n  mk : {n : ℕ} → FIELDSP (suc n)\n\n";
-
-#[test]
-fn at_a_plain_type() {
-    takes_room_in_proportion(
-        "data P : Type 0 where\n  mk : FIELDSP\n\n",
-        "abbrev p : P → ℕ\np",
-    );
-}
-
-/// Reading the pattern solves one variable (`k := suc n`).
-#[test]
-fn at_an_indexed_family() {
-    takes_room_in_proportion(INDEXED, "abbrev p : (k : ℕ) → P k → ℕ\np k");
-}
-
-/// A `refl` pattern solves a variable before the fields are bound.
-#[test]
-fn after_a_solution() {
-    takes_room_in_proportion(
-        INDEXED,
-        "abbrev p : (a b : ℕ) → Id ℕ a b → (k : ℕ) → P k → ℕ\np a b refl k",
-    );
-}

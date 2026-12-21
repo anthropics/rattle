@@ -35,39 +35,3 @@ pub(crate) fn renamed_constructors(libraries: &[Library], stack: StackBudget) ->
         let name = format!("{}{JOINER}", library.name);
         used.iter().any(|it| name.starts_with(it))
     });
-
-    let mut errors = Vec::new();
-    for (_, file) in in_reach.flat_map(Library::files) {
-        let renames = renames_in(&file.text, stack).unwrap_or_default();
-        for (item, range) in renames {
-            if ordered.contains(&item) {
-                let message = "a constructor can be passed on only under its declared name";
-                errors.push(Error::in_file(file.location_id, range, message));
-            }
-        }
-    }
-    errors
-}
-
-/// Each item that the file passes on under another name, with the place of that name. A file that
-/// doesn't parse has none, and checking it says why.
-fn renames_in(text: &str, stack: StackBudget) -> Option<Vec<(String, Range<u32>)>> {
-    let tokens = layout(text, lex(text).ok()?).ok()?;
-    let file = parse(text, &tokens, stack).ok()?;
-
-    let mut found = Vec::new();
-    for leaf in file.uses().into_iter().chain(file.uses_in_the_body()) {
-        // With no braces it names a module.
-        let passes_on_an_item = leaf.public && !leaf.groups.is_empty();
-        let Some(alias) = leaf.alias.filter(|_| passes_on_an_item) else {
-            continue;
-        };
-        let whole = unescaped(&leaf.whole(text, &tokens));
-        let item = whole.rsplit('.').next().unwrap_or_default();
-        if item != unescaped(tokens.text(text, alias)) {
-            let span = tokens.toks.get(alias.0 as usize)?.span;
-            found.push((item.to_string(), span.start..span.end));
-        }
-    }
-    Some(found)
-}

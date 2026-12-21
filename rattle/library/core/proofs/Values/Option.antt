@@ -33,37 +33,3 @@ option-impl-Option-T-take x = record {
 
 pub option-impl-Option-T-2-unwrap_or :
     (x : needs.option-impl-Option-T-2-unwrap_or-subject.contract.Generics)
-    → needs.option-impl-Option-T-2-unwrap_or-needs x
-option-impl-Option-T-2-unwrap_or x = record {
-  returns-clause-chooses = λ it.
-      let chosen = λ (self : Option x.T.Value). elim self as (λ _. x.T.Value) [
-        | some value ↦ value
-        | none ↦ it.args.default
-      ] in
-      elim it.match-self.branch [
-        | inl h ↦ h.value-is ∙ ap chosen (sym h.in-Some.is)
-        | inr h ↦ h.value-is ∙ ap chosen (sym h.in-None.is)
-      ];
-  returns-clause-drops_unused = λ it value is_some. elim it.match-self.branch [
-    | inl h ↦ h.drop.ensures.value
-    | inr h ↦ absurd (none-ne-some value (sym h.in-None.is ∙ is_some))
-  ];
-}
-
-pub option-Option-impl-Drop-drop :
-    (x : needs.option-Option-impl-Drop-drop-subject.contract.Generics)
-    → needs.option-Option-impl-Drop-drop-needs x
-option-Option-impl-Drop-drop x = record {
-  drop-value-field-0-ends = λ it.
-      subst (OptionEnds (x.T-Drop.drop-total_if it.this-call)) it.in-Some.is;
-  drop-value-field-0-allowed = λ it.
-      subst (OptionPanics (x.T-Drop.drop-allows it.this-call)) (sym it.in-Some.is);
-}
-
-pub option-impl-Option-T-is_none :
-    (generics : _) → needs.option-impl-Option-T-is_none-needs generics
-option-impl-Option-T-is_none _ = record { returns = λ it. grind }
-
-pub option-impl-Option-T-3-ok_or :
-    (generics : _) → needs.option-impl-Option-T-3-ok_or-needs generics
-option-impl-Option-T-3-ok_or _ = record { returns = λ it. grind }

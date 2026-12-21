@@ -20,24 +20,3 @@ accesses-impl-Accesses-fill generics = record {
       loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
         λ b-at. Unit;
   loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (get_or now.order.now.starts now.b 0 + now.block.now.insts.len ≤ INDICES)
-          × (now.block.now.insts.first + now.block.now.insts.len ≤ now.f.now.ninsts)
-          × (now.f.now.ninsts ≤ INSTS);
-}
-
-abbrev pub accesses-impl-Accesses-inst :
-    (generics : _) → goal.accesses-impl-Accesses-inst-given {0} generics
-accesses-impl-Accesses-inst generics = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub accesses-impl-Accesses-note_all : goal.accesses-impl-Accesses-note_all-given {0}
-accesses-impl-Accesses-note_all = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}

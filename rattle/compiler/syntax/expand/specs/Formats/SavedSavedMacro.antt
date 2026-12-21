@@ -6,10 +6,3 @@ from Rattle.encoding.specs.Formats.Bool use format as format_of_bool
 from Rattle.encoding.specs.Primitives use byte_string, text
 from Rattle.expansion.types use saved-SavedMacro as Of-SavedMacro
 
-abbrev pub format : Format Of-SavedMacro
-format = do
-  writes ← format_of_bool
-  asks ← format_of_bool
-  names ← text
-  tokens ← byte_string
-  return (record { writes = writes; asks = asks; names = names; tokens = tokens })

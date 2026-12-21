@@ -15,19 +15,3 @@ macro_rules! after_path {
 
 macro_rules! after_fragment {
     ($first:meta) => { #[$first never_panics] fn fourth() {} };
-}
-
-macro_rules! as_value {
-    () => { #[doc = total] fn sixth() {} };
-}
-
-macro_rules! same {
-    ($($token:tt)*) => { $($token)* };
-}
-
-after_arguments!();
-after_value!();
-after_path!();
-after_fragment!(allow(unused));
-as_value!();
-same!(#[allow(unused), never_panics] struct Fifth;);

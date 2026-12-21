@@ -14,19 +14,3 @@ fn halve(level: u8) -> u8
 fn shade(level: f64) -> u8 {
     halve(level as u8)
 }
-
-fn offset(distance: f32) -> isize {
-    distance as isize
-}
-
-fn toward_zero() -> i64
-    ensures { result ≡ pos 2 }
-{
-    2.75f64 as i64
-}
-
-fn too_bright() -> u8
-    ensures { result ≡ 255 }
-{
-    300.0f32 as u8
-}

@@ -12,17 +12,3 @@
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
-
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil  : Vec A zero
-  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
-
-len : (n : ℕ) → Vec ℕ n → ℕ
-len = λ n v. elim Vec {0} ℕ (λ _ _. ℕ) zero (λ m x xs ih. suc ih) n v
-
-along : (p : Path ℕ zero zero) → (Vec ℕ (p @ 0) → ℕ) → Vec ℕ (p @ 1) → ℕ
-along = λ p g. coe 0 1 (i. Vec ℕ (p @ i) → ℕ) g
-
-transported : ℕ
-transported = along (⟨i⟩ zero) (len zero) vnil

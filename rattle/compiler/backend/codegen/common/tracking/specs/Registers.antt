@@ -21,26 +21,3 @@ IsEarly _ (Operand.Imm _) = Unit
 
 abbrev pub AreEarly : Taken → List Operand → Type 0
 AreEarly _ [] = Unit
-AreEarly taken (first ∷ rest) = IsEarly taken first × AreEarly taken rest
-
-abbrev pub KeepsRegisters : Taken → (old new : Regs) → Type 0
-KeepsRegisters taken old new =
-    (register : ℕ) → register < taken.registers → new register ≡ old register
-
-mod _ (it : Run) where
-  -- No local is kept there.
-  abbrev pub IsTemporary : (register : ℕ) → Type 0
-  IsTemporary register =
-      (it.plan.is_pinned register ≡ false)
-      × ((local : Local) → uses (it.plan.home local) register ≡ false)
-
-  -- Nor has the statement used it.
-  abbrev pub IsFresh : Taken → (register : ℕ) → Type 0
-  IsFresh taken register = (taken.registers ≤ register) × IsTemporary register
-
-  abbrev pub KeepsBytes : Scope → Taken → (old new : Bytes) → Type 0
-  KeepsBytes scope taken old new =
-      (address : ℕ)
-      → base it + scope.depth ≤ address
-      → address < base it + taken.depth
-      → new address ≡ old address

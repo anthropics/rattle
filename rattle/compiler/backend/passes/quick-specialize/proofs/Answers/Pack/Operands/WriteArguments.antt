@@ -32,36 +32,3 @@ pack-operands-write_arguments-write-requires known =
     let (span, all) = known.requires (omega known.loop-index-test.is) in
     can_write_one _ _ index-holds.1 all (
       in_at _ known.loop-index.index (
-        read_within known.args.terms.old.arguments known.args.arguments known.loop-index.index span
-          known.loop-index-test.is
-          (rw (known.at.ensures.value, index-holds.0.0.arguments) at
-            known.item-argument.ensures.value)))
-
-pub pack-operands-write_arguments-loop-index-preserved :
-    goal.pack-operands-write_arguments-loop-index-preserved-goal
-pack-operands-write_arguments-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = ((writes_then index-holds.0.0 known.write.ensures.writes,
-            rw known.push.ensures.value (
-              adds_argument known.args.arguments known.loop-index.index _ _ _
-                known.loop-index-test.is
-                (rw known.at.ensures.value at (
-                  item_or known.loop-index.terms.arguments known.at.result 0
-                    known.item-argument.ensures.value))
-                index-holds.0 known.write.ensures.steps known.write.ensures.writes)),
-          means_after index-holds.1 known.write.ensures.steps known.write.ensures.writes);
-    })
-
-pub pack-operands-write_arguments-returns : goal.pack-operands-write_arguments-returns-goal
-pack-operands-write_arguments-returns known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let index-stays = index-loop.stays in
-    let all : known.loop-index.index ≡ known.args.arguments.len =
-      omega (known.loop-index-test.is, index-stays) in
-    rw (ended_at known.args.out known.end-out, ended_at known.args.terms known.end-terms)
-      (rw all at index-holds.0.1)

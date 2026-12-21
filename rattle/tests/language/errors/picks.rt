@@ -12,16 +12,3 @@ impl Into<u8> for Source {
     }
 }
 
-// A `From<Source>` for another number could compete with this impl.
-fn by_into() {
-    let mut number = 0;
-    number = Source.into();
-}
-
-unsafe trait Tag {
-    ghost id: { ℕ } = { 0 };
-}
-
-unsafe impl Tag for u8 {}
-
-fn assumed() where u8: Tag {}

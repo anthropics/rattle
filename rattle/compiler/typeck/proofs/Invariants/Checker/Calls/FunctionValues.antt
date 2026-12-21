@@ -35,39 +35,3 @@ checker-calls-function_values-impl-Checker-constructor_as_closure = record {
 }
 
 abbrev pub checker-calls-function_values-impl-Checker-leads_to_binder :
-    goal.checker-calls-function_values-impl-Checker-leads_to_binder-given {0}
-checker-calls-function_values-impl-Checker-leads_to_binder = record {
-  loop-self = λ now. HasTy now.self.now.cx now.pointer;
-  loop-bound =
-      λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index. Unit;
-}
-
-abbrev pub checker-calls-function_values-impl-Checker-lists_only_calls :
-    goal.checker-calls-function_values-impl-Checker-lists_only_calls-given {0}
-checker-calls-function_values-impl-Checker-lists_only_calls = record {
-  loop-bound =
-      λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index. Unit;
-}
-
-abbrev pub checker-calls-function_values-impl-Checker-operands_for :
-    goal.checker-calls-function_values-impl-Checker-operands_for-given {0}
-checker-calls-function_values-impl-Checker-operands_for = record {
-  loop-index = λ now.
-      Grows now.self-initial.old.cx now.self.old.cx × All (HasExpr now.self.old.cx) now.operands;
-}
-
-abbrev pub checker-calls-function_values-impl-Checker-takes_in_place :
-    goal.checker-calls-function_values-impl-Checker-takes_in_place-given {0}
-checker-calls-function_values-impl-Checker-takes_in_place = record {
-  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index. Unit;
-}
-
-abbrev pub checker-calls-function_values-impl-Checker-unnamed_parameters :
-    goal.checker-calls-function_values-impl-Checker-unnamed_parameters-given {0}
-checker-calls-function_values-impl-Checker-unnamed_parameters = record {
-  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index.
-      Grows now.self-initial.old.cx now.self.old.cx
-      × All (HasSubpattern now.self.old.cx) now.patterns
-      × All (HasExpr now.self.old.cx) now.values
-      × (length now.values ≡ ty-index);
-}

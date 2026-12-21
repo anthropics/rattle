@@ -21,25 +21,3 @@ mod Set where
   pub from mathlib.Data.Set.Operations.Set use image2
 
   pub mod Finite where
-    pub from mathlib.Basic.Finite.Prod.Set.Finite use image2
-
-pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Bilinear.Submodule use map₂, map₂-span-span
-  pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fg
-
-  pub mod Fg where
-    pub from mathlib.RingTheory.Finiteness.Defs.Submodule.Fg use def
-
-pub mod Submodule where
-  pub mod Fg where
-    pub map₂ {ℓ κ μ ν} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-        {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃mN : AddCommMonoid N⦄ ⦃mP : AddCommMonoid P⦄ ⦃modRM : Module R M⦄ ⦃modRN : Module R N⦄
-        ⦃modRP : Module R P⦄ (f : M →ₗ⟨ R ⟩ N →ₗ⟨ R ⟩ P) {p : Submodule R M} {q : Submodule R N}
-        (hp : Fg p) (hq : Fg q)
-        → Fg (Submodule.map₂ f p q)
-    map₂ {R} f hp hq = def.1 (
-        obtain (def.0 hp) λ sm hm. obtain (def.0 hq) λ sn hn.
-          ∣ (Set.image2 (λ m n. ⟦ f ⟧₂ m n) sm sn, (Set.Finite.image2 (λ m n. ⟦ f ⟧₂ m n) hm.0 hn.0,
-            sym (map₂-span-span R f sm sn) ∙ ap₂ (Submodule.map₂ f) hm.1 hn.1)) ∣₁)

@@ -21,25 +21,3 @@ rattle_library(
         "//compiler/engine",
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/limits",
-        "//compiler/mir",
-        "//compiler/pool",
-        "//compiler/resolve",
-        "//compiler/types",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "driver_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":driver_tests.tests",
-)
-
-rattle_test(
-    name = "driver_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":driver_tests",
-    proved = False,
-)

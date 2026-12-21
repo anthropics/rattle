@@ -10,15 +10,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 data Unit : Type 0 where
-  tt : Unit
-
-data T (A : Type 0) : ℕ → Type 0 where
-  pt : T A zero
-  cell : (i : 𝕀) → T A zero [i = 0 ↦ hcom 0 1 (T A zero) [] pt | i = 1 ↦ pt]
-
-data U : ℕ → Unit → Type 0 where
-  pu : U zero tt
-  cu : (i : 𝕀) → U zero tt [i = 0 ↦ hcom 0 1 (U zero tt) [] pu | i = 1 ↦ pu]
-
-end : (A : Type 0) → Path (T A zero) (cell A 1) pt
-end = λ A. ⟨_⟩ pt

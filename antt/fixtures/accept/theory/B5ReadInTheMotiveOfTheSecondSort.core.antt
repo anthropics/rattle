@@ -8,13 +8,3 @@
 
 data A : Type 0 | B : Type 0 where
   a0 : A
-  b0 : B
-  bl : (i : 𝕀) → B [i = 0 ↦ b0 | i = 1 ↦ b0]
-  sq : (i j k : 𝕀) → B [i = 0 ↦ hcom 0 k B [j = 0 ↦ z. b0 | j = 1 ↦ z. bl z] b0]
-
-row : (PA : A → Type 0) (PB : B → Type 0) (ma : PA a0) (mb : PB b0) (ml : PathP (i. PB (bl i)) mb mb)
-  (ms : Ext (i j k. PB (sq i j k))
-    [i = 0 ↦ hcom 0 k (PB (hcom 0 k B [j = 0 ↦ z. b0 | j = 1 ↦ z. bl z] b0))
-      [j = 0 ↦ z. coe z k (w. PB b0) mb | j = 1 ↦ z. coe z k (w. PB (bl w)) (ml @ z)]
-      (coe 0 k (w. PB (hcom 0 w B [j = 0 ↦ z. b0 | j = 1 ↦ z. bl z] b0)) mb)]) (x : B) → PB x
-row = λ PA PB ma mb ml ms x. elim B {0} PA PB ma mb ml ms x

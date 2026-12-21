@@ -5,10 +5,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data T : Type 0 where
-  leaf : T
-  hub : (ℕ → T) → T
-
-all : (P : T → Type 0) → P leaf → ((g : ℕ → T) → P (g zero) → P (hub g)) → (t : T) → P t
-all P l s = elim [ leaf ↦ l | hub (g → h) ↦ s g search ]

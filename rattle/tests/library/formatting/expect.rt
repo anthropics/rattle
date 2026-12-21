@@ -9,14 +9,3 @@ use std::fmt::{self, Debug, Formatter};
 struct Loud;
 
 impl Debug for Loud {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        println!("the error is shown");
-        f.write_str("Loud")
-    }
-}
-
-fn main() {
-    println!("{} {}", Option::expect(Some(1), "none"), "2".parse::<u8>().expect("no number"));
-    println!("{}", "x".parse::<u8>().expect_err("a number"));
-    Err::<(), Loud>(Loud).expect("this panics");
-}

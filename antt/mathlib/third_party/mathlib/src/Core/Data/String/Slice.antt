@@ -21,25 +21,3 @@
 --   manner
 
 from mathlib.Base.Std.Types use Option
-from mathlib.Core.Data.Char.Basic use Char-inhabited
-from mathlib.Core.Prelude use Char, default
-use mathlib.Core.Prelude.Option
-
-pub mod String where
-  pub from mathlib.Core.Data.String.Defs.String use Slice
-
-  pub mod Slice where
-    pub from mathlib.Core.Data.String.Defs.String.Slice use start_pos
-
-    pub mod Pos where
-      pub from mathlib.Core.Data.String.Basic.String.Slice.Pos use get?
-
-pub mod String where
-  pub mod Slice where
-    -- Returns the first character in `s`. If `s` is empty, returns `none`.
-    unfoldable pub front? : (s : Slice) → Option Char
-    front? s = Pos.get? (start_pos s)
-
-    -- Returns the first character in `s`. If `s` is empty, returns `default`.
-    unfoldable pub front : (s : Slice) → Char
-    front s = Option.get_d (front? s) default

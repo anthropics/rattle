@@ -22,26 +22,3 @@ from mathlib.MeasureTheory.Measure.MeasureSpaceDef use Measure, Measure-coded
 from mathlib.MeasureTheory.Measure.Module use Measure-add_comm_monoid
 use mathlib.MeasureTheory.Measure.Module.Measure as ModuleMeasure
 from mathlib.Prelude.Base use Coded
-from mathlib.SolverAdapter.Copies.Roads use Algebra-to_module'
-from mathlib.SolverAdapter.Copies.Scalars use EnnReal-nn_real_algebra
-
-pub mod Measure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
-    instance abbrev pub module_enn_real : Module ℝ≥0∞ (Measure α)
-    module_enn_real = ModuleMeasure.has_module
-
-    instance abbrev pub module_nn_real : Module ℝ≥0 (Measure α)
-    module_nn_real = ModuleMeasure.has_module
-
-    -- The same action as most of the library's statements have it: `c • μ` computes to
-    -- `↑ℝ≥0∞ c • μ`.
-    instance abbrev pub module_nn_real' : Module ℝ≥0 (Measure α)
-    module_nn_real' = EnnReal.module_nn_real
-
-    instance pub nn_real_is_scalar_tower : IsScalarTower ℝ≥0 ℝ≥0∞ (Measure α)
-    nn_real_is_scalar_tower = ModuleMeasure.is_scalar_tower
-
-pub from Measure use module_enn_real as Measure-module_enn_real
-pub from Measure use module_nn_real as Measure-module_nn_real
-pub from Measure use module_nn_real' as Measure-module_nn_real'
-pub from Measure use nn_real_is_scalar_tower as Measure-nn_real_is_scalar_tower

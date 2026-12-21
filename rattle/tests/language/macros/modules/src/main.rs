@@ -19,24 +19,3 @@ first! {
 }
 
 declare!();
-
-mod outer {
-    first! { { pub mod inner; } else {} }
-}
-
-macro_rules! version { () => { 1 }; }
-
-// A call after the module gets that file's macro.
-first! {
-    {
-        const BEFORE: u8 = version!();
-        mod newer;
-        const AFTER: u8 = version!();
-        const TEXT: &str = std::concat!(version!());
-    } else {}
-}
-
-fn main() {
-    assert!(BEFORE == 1 && AFTER == 2 && TEXT == "2");
-    assert!(one!() + chosen::below::TWO + declared::THREE == outer::inner::SIX);
-}

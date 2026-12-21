@@ -9,14 +9,3 @@ use Rattle.x64_encode.crate.given {𝓁} as goal
 from RattleLemmas.Lists use overwrite
 from native.List use length
 from std.List use [], ◌∷◌
-from std.Path use ◌≡◌
-
-abbrev pub emit-little : goal.emit-little-given {0}
-emit-little = record {
-  loop-end = λ now.
-      (now.end ≤ now.at + now.count)
-      × (length now.out.old ≡ length now.out-initial.old)
-      × (overwrite now.out.old now.end (little (now.at + now.count - now.end) now.rest [])
-          ≡ overwrite now.out-initial.old now.at (little now.count now.bits []));
-  loop-end-measure = λ now. now.at + now.count - now.end;
-}

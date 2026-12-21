@@ -27,31 +27,3 @@ from mathlib.Topology.CompactOpen use ContinuousMap-compact_open
 from mathlib.Topology.ContinuousMap.Algebra use ContinuousMap-add_comm_monoid
 pub mod ContinuousMap where
   pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use tsum_apply
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
-  unfoldable pub from mathlib.Topology.Algebra.Monoid.ContinuousMap use add_right
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const
-mod Equiv where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use tsum-eq
-  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Equiv use add_right
-
--- ### Summing translates of a function
-
-pub mod ContinuousMap where
-  -- Summing the translates of `f` by `ℤ • p` gives a map which is periodic with period `p`. (This
-  -- is true without any convergence conditions, since if the sum doesn't converge it is taken to be
-  -- the zero map, which is periodic.)
-  pub Periodic-tsum-comp-add-zsmul {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃gX : AddCommGroup X⦄ ⦃caX : ContinuousAdd X⦄ ⦃mY : AddCommMonoid Y⦄
-      ⦃caY : ContinuousAdd Y⦄ ⦃t2Y : T2Space Y⦄ (f : X →ᶜ Y) (p : X)
-      → Periodic ⟦ ∑' (λ (n : ℤ). comp f (add_right (n • p))) ⟧ p
-  unfolding AddUnits.add_right add_right const DFunLike.coe Equiv.add_right to_add_units
-  Periodic-tsum-comp-add-zsmul f p = Periodic.fold λ x.
-      by_em (Summableᵘ λ (n : ℤ). comp f (add_right (n • p)))
-        (λ h.
-          rw (← tsum_apply h, ← tsum_apply h)
-            (ap (λ g. ∑' g)
-                (fun_ext
-                  λ n. ap (λ z. ⟦ f ⟧ z) (rw (add-one-zsmul, add_comm (n • p) p, add_assoc) refl))
-              ∙ Equiv.tsum-eq (Equiv.add_right (ℤ# 1)) λ (n : ℤ). ⟦ comp f (add_right (n • p)) ⟧ x))
-        λ h. rw (tsum-eq-zero_of_not-Summable h)

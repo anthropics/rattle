@@ -17,21 +17,3 @@ from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullback-encodes
 from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
     IsRegularEpiCategory, regular_epi_category_of_split_epi_category
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimits_of_size
-from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit
-use mathlib.CategoryTheory.Limits.Types.Limits.Types
-from mathlib.Prelude.Base use SameCode-refl, U, U-coded, recode
-from mathlib.Prelude.Basic use Finite-of_fintype, Opposite-coded, Option-coded
-from mathlib.Prelude.Category use
-    Category-opposite, Functor-coded, HasLimit-encodes, WalkingPair-coded, split_epi_category_type,
-    types, ⌜◌⌝, ⌜◌⌝ₛ, ◌ᵒᵖᶜ, ◌⥤ᶜ◌
-
-pub mod SSet where
-  instance pub is_regular_epi_category {ℓ} :
-      IsRegularEpiCategory (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
-  is_regular_epi_category =
-      let instance i = univ_le_of_max {0, ℓ} in
-      Functor.is_regular_epi_category ⦃h = λ _ _ f _. recode (Types.has_limit (cospan f f))⦄
-
-pub from SSet use is_regular_epi_category as SSet-is_regular_epi_category

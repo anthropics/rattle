@@ -17,21 +17,3 @@ rattle_library(
         "//compiler/pool/parallel",
         "//compiler/types",
         "//compiler/types/tests/expecting",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "types_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":types_tests.tests",
-)
-
-rattle_test(
-    name = "types_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":types_tests",
-    proved = False,
-)

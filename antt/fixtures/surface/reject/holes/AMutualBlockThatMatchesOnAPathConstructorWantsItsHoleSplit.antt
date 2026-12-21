@@ -10,14 +10,3 @@ data ℕ : Type 0 where
 
 data Line : Type 0 where
   end : Line
-  on : Line → Line
-  back : (x : Line) (i : 𝕀) → Line [ i = 0 ↦ on (on x) | i = 1 ↦ x ]
-
-mutual
-  here : Line → ℕ
-  here end = zero
-  here (on x) = there x
-  here (back x i) = there (back x i)
-
-  there : Line → ℕ
-  there x = ?

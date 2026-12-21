@@ -30,34 +30,3 @@ toR : (A : Type 0) (B : A → Type 0) → RN A B → R A B
 toR = λ A B n. record {x = n.x; l = n.l; e = n.e}
 
 dToR : (A : Type 0) (B : A → Type 0) → D A B → R A B
-dToR = λ A B d. elim D {0} A B (λ _. R A B) (λ x l e. record {x = x; l = l; e = e}) d
-
-coeR : (A : 𝕀 → Type 0) (B : (z : 𝕀) → A z → Type 0) (r s : 𝕀) → R (A r) (B r) → R (A s) (B s)
-coeR = λ A B (r s : 𝕀) v. coe r s (z. R (A z) (B z)) v
-
--- hand-written: x along A; l along z. Ext (i. B z (fill_x z)) []; e along z. Path (B z (fill_x z)) (fill_l z @ 0) (fill_l z @ 1)
-xCoe : (A : 𝕀 → Type 0) (B : (z : 𝕀) → A z → Type 0) (r s : 𝕀) → R (A r) (B r) → A s
-xCoe = λ A B (r s : 𝕀) v. coe r s (z. A z) v.x
-
-lCoe : (A : 𝕀 → Type 0) (B : (z : 𝕀) → A z → Type 0) (r s : 𝕀) (v : R (A r) (B r)) → Ext (i. B s (xCoe A B r s v)) []
-lCoe = λ A B (r s : 𝕀) v. coe r s (z. Ext (i. B z (xCoe A B r z v)) []) v.l
-
-eCoe : (A : 𝕀 → Type 0) (B : (z : 𝕀) → A z → Type 0) (r s : 𝕀) (v : R (A r) (B r))
-   → Path (B s (xCoe A B r s v)) (lCoe A B r s v @ 0) (lCoe A B r s v @ 1)
-eCoe = λ A B (r s : 𝕀) v. coe r s (z. Path (B z (xCoe A B r z v)) (lCoe A B r z v @ 0) (lCoe A B r z v @ 1)) v.e
-
-agree : (A : 𝕀 → Type 0) (B : (z : 𝕀) → A z → Type 0) (r s : 𝕀) (v : R (A r) (B r))
-  → Path (R (A s) (B s)) (coeR A B r s v) (record {x = xCoe A B r s v; l = lCoe A B r s v; e = eCoe A B r s v})
-agree = λ A B (r s : 𝕀) v. ⟨_⟩ coeR A B r s v
-
-agreeN : (A : 𝕀 → Type 0) (B : (z : 𝕀) → A z → Type 0) (r s : 𝕀) (n : RN (A r) (B r))
-  → Path (R (A s) (B s)) (toR (A s) (B s) (coe r s (z. RN (A z) (B z)) n)) (coeR A B r s (toR (A r) (B r) n))
-agreeN = λ A B (r s : 𝕀) n. ⟨_⟩ coeR A B r s (toR (A r) (B r) n)
-
-agreeD : (A : 𝕀 → Type 0) (B : (z : 𝕀) → A z → Type 0) (r s : 𝕀) (n : RN (A r) (B r))
-  → Path (R (A s) (B s)) (dToR (A s) (B s) (coe r s (z. D (A z) (B z)) (mk n.x n.l n.e))) (coeR A B r s (toR (A r) (B r) n))
-agreeD = λ A B (r s : 𝕀) n. ⟨_⟩ coeR A B r s (toR (A r) (B r) n)
-
-coeRR : (A : 𝕀 → Type 0) (B : (z : 𝕀) → A z → Type 0) (r : 𝕀) (n : RN (A r) (B r))
-  → Path (RN (A r) (B r)) (coe r r (z. RN (A z) (B z)) n) n
-coeRR = λ A B (r : 𝕀) n. ⟨_⟩ n

@@ -27,32 +27,3 @@ opaque_type it regions = record {
   Value = it.Value;
   read = it.read;
   name = λ context.
-      it.name context.declarations λ index. get_or regions index static context;
-}
-
--- Its guarantees are about each poll and the drop.
-abbrev pub async_clauses :
-    (Output : Type 0) (bounds : List (List Method)) (ensures : Output → Type 𝓁) (canceled : Type 𝓁)
-    (total_if : Ending Unit []) (allows : Limiting Unit [])
-    → AsyncClauses Output
-async_clauses _ bounds ensures canceled total_if allows = record {
-  ensures = ensures;
-  canceled = canceled;
-  total_if = ends_if Unit [] bounds total_if tt;
-  allows = allowed_by Unit [] bounds allows tt;
-}
-
--- A linear future has no drop.
-abbrev pub KeepsClauses : {Self Context Output : Type 0}
-    → Self
-    → AsyncClauses Output
-    → Future Self Context (Poll Output)
-    → Option (Drop Self)
-    → Type 𝓁
-KeepsClauses it clauses future none = record {
-  promises : Promises Pending future clauses (λ x. Ready x) it;
-}
-KeepsClauses it clauses future (some drop) = record {
-  promises : Promises Pending future clauses (λ x. Ready x) it;
-  cancels : Cancels Pending future clauses drop it;
-}

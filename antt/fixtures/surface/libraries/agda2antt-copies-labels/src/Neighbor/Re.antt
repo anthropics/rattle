@@ -15,19 +15,3 @@ Inner-app n y c c' = R-app {A = ℕ} {Z = ℕ} c c'
 abbrev pub Inner-fst0 : (n : ℕ) → (y : R (R ℕ ℕ) (ℕ → ℕ)) → (c : R ℕ ℕ) → ℕ
 Inner-fst0 n y c = (c).Neighbor-R-fst0
 
--- @generated Inner-inner
-abbrev pub Inner-inner : (n : ℕ) → (y : R (R ℕ ℕ) (ℕ → ℕ)) → (c : R ℕ ℕ) → Fn ℕ ℕ
-Inner-inner n y c = (c).Neighbor-R-inner
-
--- @generated Alone-app
-abbrev pub Alone-app : (n : ℕ) → (c : R ℕ ℕ) → (c' : ℕ) → ℕ
-Alone-app n = R-app
-
--- @generated Alone-fst0
-abbrev pub Alone-fst0 : (n : ℕ) → (c : R ℕ ℕ) → ℕ
-Alone-fst0 n = λ c. (c).Neighbor-R-fst0
-
--- @generated Alone-inner
-abbrev pub Alone-inner : (n : ℕ) → (c : R ℕ ℕ) → Fn ℕ ℕ
-Alone-inner n = λ c. (c).Neighbor-R-inner
-

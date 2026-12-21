@@ -15,19 +15,3 @@ infixl 6 ◌+◌
 abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
-
-abbrev step : (a b : ℕ) → Id ℕ a b → Id ℕ (suc a) (suc b)
-step a b refl = refl
-
-abbrev idr : (m : ℕ) → Id ℕ (m + zero) m
-idr m = elim m [ zero ↦ refl | suc (k → h) ↦ step (k + zero) k h ]
-
-abbrev idr-λ : (m : ℕ) → Id ℕ (m + zero) m
-idr-λ = elim [ zero ↦ refl | suc (k → h) ↦ step (k + zero) k h ]
-
-abbrev idr-as : (m : ℕ) → Id ℕ (m + zero) m
-idr-as m = elim m as (λ x. Id ℕ (x + zero) x) [ zero ↦ refl | suc (k → h) ↦ step (k + zero) k h ]
-
-abbrev idr-clauses : (m : ℕ) → Id ℕ (m + zero) m
-idr-clauses zero = refl
-idr-clauses (suc k) = step (k + zero) k (idr-clauses k)

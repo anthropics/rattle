@@ -25,29 +25,3 @@ pub mod Set where
   pub from mathlib.Data.Set.NAry.Set use
       image-image2_right_comm, image2-image_left_comm, image2_distrib_subset_left,
       image2_distrib_subset_right
-
-pub mod Set where
-  -- `Set α` has distributive negation if `α` has.
-  -- This instance is in no set of instances: bring it in by name.
-  instance abbrev pub has_distrib_neg {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ ⦃dnα : HasDistribNeg α⦄ → HasDistribNeg (Set α)
-  has_distrib_neg = record {
-    to_involutive_neg = involutive_neg;
-    neg_mul' =
-        unfold law in λ _ _. simp (← image-neg-eq-neg) (in_eq (image2-image_left_comm neg-mul));
-    mul_neg' =
-        unfold law in λ _ _. simp (← image-neg-eq-neg) (in_eq (image-image2_right_comm mul-neg));
-  }
-
-  -- Note that `Set α` is not a `Distrib` because `s * t + s * u` has cross terms that `s * (t + u)`
-  -- lacks.
-
-  pub mul-add-subset {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃disα : Distrib α⦄ (s t u : Set α) → s * (t + u) ⊆ s * t + s * u
-  mul-add-subset s t u = search (image2_distrib_subset_left, mul-add)
-
-  pub add-mul-subset {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃disα : Distrib α⦄ (s t u : Set α) → (s + t) * u ⊆ s * u + t * u
-  add-mul-subset s t u = search (image2_distrib_subset_right, add-mul)
-
-pub from Set use has_distrib_neg as Set-has_distrib_neg

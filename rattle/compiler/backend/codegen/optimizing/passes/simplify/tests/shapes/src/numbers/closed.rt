@@ -33,37 +33,3 @@ fn stores(f: &mut Func, count: u64) {
     }
     let end = Term::Switch {
         on: KEY,
-        cases: support::run::from(first, first + ROWS),
-        otherwise: Otherwise::Goto { to: other },
-    };
-    build::end(f, entry, end);
-    for k in 0..ROWS {
-        build::start(f, arms[k]);
-        store(f, Width::W64, at(PLACE, 24 * (k * k) as i32), imm(1));
-        jump(f, arms[k], join);
-    }
-    build::start(f, other);
-    store(f, Width::W8, at(PLACE, 1), imm(2));
-    jump(f, other, join);
-    build::start(f, join);
-    give(f, join, imm(0));
-}
-
-fn has_default(f: &Func) -> bool {
-    (0..f.nblocks).any(|b| {
-        matches!(
-            f.blocks[b].term,
-            Term::Switch {
-                otherwise: Otherwise::Goto { .. },
-                ..
-            }
-        )
-    })
-}
-
-pub fn cases(r: &mut Run) {
-    for (count, stays) in [(6, false), (7, true)] {
-        stores(&mut r.f, count);
-        assert!(has_default(r.simplified(false)) == stays);
-    }
-}

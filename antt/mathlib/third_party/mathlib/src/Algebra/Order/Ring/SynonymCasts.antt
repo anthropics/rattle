@@ -13,18 +13,3 @@ from mathlib.Order.OrderDual use OrderDual-wrap-cast, ◌ᵒᵈ
 
 pub mod NatCast where
   abbrev pub via_order_dual {ℓ} : {α : Type ℓ} (x : NatCast α) → NatCast (α ᵒᵈ)
-  via_order_dual x = record { nat_cast = λ a. ⇑ (nat_cast ⦃i = x⦄ a) }
-
-pub mod IntCast where
-  abbrev pub via_order_dual {ℓ} : {α : Type ℓ} (x : IntCast α) → IntCast (α ᵒᵈ)
-  via_order_dual x = record { int_cast = λ a. ⇑ (int_cast ⦃i = x⦄ a) }
-
--- ### Lexicographical order
-
-pub mod NatCast where
-  abbrev pub via_lex {ℓ} : {α : Type ℓ} (x : NatCast α) → NatCast (Lex α)
-  via_lex x = record { nat_cast = λ a. ⇑ (nat_cast ⦃i = x⦄ a) }
-
-pub mod IntCast where
-  abbrev pub via_lex {ℓ} : {α : Type ℓ} (x : IntCast α) → IntCast (Lex α)
-  via_lex x = record { int_cast = λ a. ⇑ (int_cast ⦃i = x⦄ a) }

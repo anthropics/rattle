@@ -10,15 +10,3 @@ from Rattle.proof_terms.crate.given {𝓁} use
 
 abbrev pub ownership-values-impl-Builder-a-with_field :
     ownership-values-impl-Builder-a-with_field-given {0}
-ownership-values-impl-Builder-a-with_field = record {
-  loop-other = λ now.
-      loops.Ranged now.other-initial (λ at. now.other-initial ≤ now.other-end → at ≤ now.other-end)
-        now.other λ other-at. Unit;
-}
-
-abbrev pub ownership-values-impl-Typed-a-tuple : ownership-values-impl-Typed-a-tuple-given {0}
-ownership-values-impl-Typed-a-tuple = record {
-  loop-field = λ now. Unit;
-  loop-field-else-len-ge1 = λ now.
-      loops.Counted now.field-iterator-initial now.field-iterator λ field-else-len-ge1-index. Unit;
-}

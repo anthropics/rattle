@@ -20,24 +20,3 @@
 -- Modified by Anthropic, 2026-12-13
 module
 
-public import X86.Encode.GeneralField
-
-/-! Forms of string instructions.
-
-Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
-
-@[expose] public section
-namespace X86.Encode
-open Insn Decode
-
-def stringOp (sizes : List Operands) : StringOp → List Form
-  | .movs s n => op 0xA4 [] (dataSeg s :: times n :: sizes)
-  | .stos n => op 0xAA [] (times n :: sizes)
-  | .lods s n => op 0xAC [] (dataSeg s :: times n :: sizes)
-  | .cmps s r => op 0xA6 [] (dataSeg s :: rep r :: sizes)
-  | .scas r => op 0xAE [] (rep r :: sizes)
-
-def stringForms (i : StringInstr) : List Form :=
-  stringOp [opSizeOrByte i.size, addressSize i.addressSize] i.op
-
-end X86.Encode

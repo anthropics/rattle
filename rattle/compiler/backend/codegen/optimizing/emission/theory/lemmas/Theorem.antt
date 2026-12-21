@@ -30,35 +30,3 @@ assembled_is_emitted names floats places function constants code it linked x86 e
       start =
     let (weight, is_weight) = has_weight it.laid in
     let setup : Setup = record {
-      linked = linked;
-      x86 = x86;
-      names = names;
-      floats = floats;
-      places = places;
-      function = function;
-      constants = constants;
-      items = it.items;
-      size = it.size;
-      lines = it.lines;
-      laid = it.laid;
-      rewritten = it.rewritten;
-      address = line_address it.relocated entry;
-      label = label_address it.relocated entry;
-      pool = pool_address it.relocated entry;
-      behaves = relocated_behaves it.relocated linked x86 entry is_loaded;
-      weight = weight;
-      is_weight = is_weight;
-      start = start;
-    } in
-    let starts : line_address it.relocated entry 0 ≡ entry =
-      omega only it.relocated.is_assembled.first in
-    (base setup,
-      subst
-        (λ address.
-          Emitted
-            (frame_at
-              (scene_of (host_of x86) names floats address (pool_address it.relocated entry)
-                (meaning places function))
-              start (base setup))
-            (meaning places function))
-        starts (is_emitted setup))

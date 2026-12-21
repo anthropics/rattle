@@ -24,28 +24,3 @@ is_valid _ = true
 
 abbrev pub IsValid : Model → Type 0
 IsValid it = is_valid it ≡ true
-
-mod _ (compose : Composition) where
-  abbrev pub composed : Model → Model → Model
-  composed a b = compose (pair a b)
-
-  abbrev pub IsAlgebra : Type 0
-  IsAlgebra =
-      ((a b : Model) → composed a b ≡ composed b a)
-      × ((a b c : Model) → composed (composed a b) c ≡ composed a (composed b c))
-      × ((a b : Model) → IsValid (composed a b) → IsValid b)
-
-  abbrev pub MaySplit : (old : Model) (new : Model × Model) → Type 0
-  MaySplit old new =
-      IsValid (composed new.0 new.1)
-      × ((others : Model)
-        → IsValid (composed old others)
-        → IsValid (composed (composed new.0 new.1) others))
-
--- What a contract sees of an `Element`.
-pub record Owned : Type 0 where
-  pub name : ℕ
-  pub part : Model
-
-abbrev pub owned_of : Model → Owned
-owned_of m = record { name = number_of (left_of m); part = right_of m }

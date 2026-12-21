@@ -13,17 +13,3 @@ pair!();
 #[formatter::skip::attributes(derive)]
 #[derive(Clone)]
 struct Point {
-    #[formatter::skip]
-    x: u8,
-}
-
-#[cfg_attr(all(), formatter::skip)]
-fn main() {
-    #[formatter::skip]
-    let point = Point { x: PAIR[1] }.clone();
-    match point.x {
-        #[formatter::skip]
-        2 => {}
-        _ => unreachable!(),
-    }
-}

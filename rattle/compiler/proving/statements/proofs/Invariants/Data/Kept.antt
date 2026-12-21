@@ -18,23 +18,3 @@ data-kept-impl-Data-w-a-define_bounds = record {
       λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-2-index. Unit;
 }
 
-abbrev pub data-kept-impl-Terms-a-draft_bounds : goal.data-kept-impl-Terms-a-draft_bounds-given {0}
-data-kept-impl-Terms-a-draft_bounds = record {
-  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index. Unit;
-}
-
-abbrev pub data-kept-impl-Terms-a-draft_by_members :
-    goal.data-kept-impl-Terms-a-draft_by_members-given {0}
-data-kept-impl-Terms-a-draft_by_members = record {
-  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index. Unit;
-}
-
-abbrev pub data-kept-kept_slots : goal.data-kept-kept_slots-given {0}
-data-kept-kept_slots = record {
-  loop-slot = λ now.
-      loops.Counted now.slot-iterator-initial now.slot-iterator
-        λ slot-index. All (λ (it : Slot). 0 < least_path it.sort) now.kept;
-}
-
-abbrev pub data-kept-unkept_names : goal.data-kept-unkept_names-given {0}
-data-kept-unkept_names = record { loop-parameter = λ now. Unit }

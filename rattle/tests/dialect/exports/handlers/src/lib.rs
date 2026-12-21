@@ -22,27 +22,3 @@ impl Handler<markers::Signed> for i32 {
     }
 }
 
-impl Handler<()> for u8 {
-    fn code(&self) -> u8 {
-        2
-    }
-}
-
-pub fn run<M, H: Handler<M>>(handler: H) -> u8 {
-    handler.code()
-}
-
-/// Its impl below puts this in the interface, though it is private.
-struct Fault(Box<u8>);
-
-pub struct Error(pub u8);
-
-impl From<Fault> for Error {
-    fn from(fault: Fault) -> Self {
-        Error(*fault.0)
-    }
-}
-
-pub fn fail() -> Result<(), Error> {
-    Err(Fault(Box::new(3)))?
-}

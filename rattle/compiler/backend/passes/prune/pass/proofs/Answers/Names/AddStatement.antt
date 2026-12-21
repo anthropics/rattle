@@ -26,30 +26,3 @@ names_nothing (Statement-variants.Call _ _ _) _ _ differs _ = absurd (differs _ 
 names_nothing (Statement-variants.WithWitness _ _ _ _ _) _ _ _ differs =
     absurd (differs _ _ _ _ _ refl)
 names_nothing _ _ _ _ _ = refl
-
-pub names-add_statement-returns : goal.names-add_statement-returns-goal
-names-add_statement-returns known = elim known.match-statement.branch [
-  | inl way ↦ grind_qf
-  | inr (inl way) ↦ grind_qf
-  | inr (inr (inl way)) ↦ bridge.but (way.statement-is 0) (
-      simp (way.statement-is, way.statement-field-2-is_full-is, way.statement-field-3-is_full-is,
-          way.statement-field-4-is_full-is, way.statement-is_full-is)
-        (adds_as (of_statement known.args.statement ∙ ap statement_names way.in-Call.is)
-            way.add_callee.ensures.value,
-          refl))
-  | inr (inr (inr (inl way))) ↦ bridge.but (way.statement-is 0) (
-      simp (way.statement-is, way.statement-field-2-is_full-is, way.statement-field-3-is_full-is,
-          way.statement-field-4-is_full-is, way.statement-is_full-is)
-        (adds_as (of_statement known.args.statement ∙ ap statement_names way.in-WithWitness.is)
-            way.add_terms.ensures.value,
-          refl))
-  | inr (inr (inr (inr way))) ↦ bridge.but known.args.out.new (
-      simp (way.end-out, way.statement-is, way.statement-field-2-is_full-is,
-          way.statement-field-3-is_full-is, way.statement-field-4-is_full-is,
-          way.statement-is_full-is)
-        (adds_as
-            (of_statement known.args.statement
-              ∙ names_nothing known.args.statement grind_qf grind_qf grind_qf grind_qf)
-            adds_nothing,
-          refl))
-]

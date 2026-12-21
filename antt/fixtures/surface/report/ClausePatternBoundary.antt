@@ -13,18 +13,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev pointwise : (f g : ℕ → ℕ) → Path (ℕ → ℕ) f g → Path (ℕ → ℕ) f g
-pointwise f g q i n = ?facesAtN
-
-abbrev square : (a : ℕ) (p : Path ℕ a a) → Path (Path ℕ a a) p p
-square a p i j = ?fourFaces
-
-abbrev underHyp : (a : ℕ) (i : 𝕀) → [ (i = 0) ∨ (i = 1) ] → Path ℕ a a
-underHyp a i j = ?perBranch
-
-abbrev viaHelper : Path ℕ zero zero
-viaHelper i = helper where
-  helper : ℕ
-  helper = ?noBoundaryHere

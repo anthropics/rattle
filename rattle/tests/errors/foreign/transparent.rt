@@ -10,14 +10,3 @@ use std::mem::MaybeUninit;
 #[repr(transparent)]
 struct Pair((u8, u32));
 
-#[repr(C)]
-struct Own(Pair);
-
-#[repr(C)]
-struct Hidden(MaybeUninit<String>);
-
-extern "C" fn own(_: Own) {}
-
-extern "C" fn hidden(_: Hidden) {}
-
-fn main() {}

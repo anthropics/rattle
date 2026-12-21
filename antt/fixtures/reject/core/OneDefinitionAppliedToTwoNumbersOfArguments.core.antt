@@ -9,13 +9,3 @@
 
 data N : Type 0 where
   z : N
-  s : N → N
-
-g : N → N
-g = λ y. y
-
-idf : (A : Type 0) → A → A
-idf = λ A y. y
-
-thm : Path N (g (idf (N → N) (λ y. s y) z)) (g (idf N z))
-thm = ⟨_⟩ g (idf (N → N) (λ y. s y) z)

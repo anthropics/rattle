@@ -27,31 +27,3 @@ fn nested() -> impl Drop {
     (above(1), counter())
 }
 
-/// Its bound makes it `Send`, and it is `Sync` if `T` is.
-fn listed<T: Send + Drop>(it: T) -> impl Send + Drop {
-    Some(it)
-}
-
-async fn pause() {}
-
-fn later() -> impl Future<Output = ()> + Drop {
-    pause()
-}
-
-fn promised() -> impl Future<Output = ()> + Send + Drop {
-    pause()
-}
-
-async fn awaits_both() {
-    promised().await;
-    later().await;
-}
-
-pub fn each<T: Send + Drop>(it: T, byte: &'static u8) {
-    sent(above(1));
-    sent(nested());
-    sent(beside(it, byte));
-    sent(listed(counter()));
-    sent(later());
-    sent(awaits_both());
-}

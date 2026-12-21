@@ -23,27 +23,3 @@ fn t() {
     let p = P(&L(1));
     let q = Some(&L(2));
     let r = 'a: { &L(3) };
-    let s = match 0u8 {
-        _ => &L(4),
-    };
-    let t = unsafe { &L(5) };
-    let u = &L(6) as *const L;
-    let v = &*&L(7);
-    let w = &(&L(8),).0;
-    let x = &&L(9);
-    let y = *&&L(10);
-    let z = [&L(11); 1];
-    let a = &*W(L(12));
-    let b = &(&L(13),);
-    let ref c = (&L(14),);
-    let ref d = *&L(15);
-    let e: &[L] = &[L(16)];
-    let f = &[L(17)][0];
-    let g: &L = &W(L(18));
-    end();
-    Q::t();
-}
-fn main() -> u8 {
-    t();
-    0
-}

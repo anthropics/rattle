@@ -28,32 +28,3 @@ def pdptes (r : Paging) : Sem (List PageEntry) :=
 
 /-- 32-bit paging with the upper half of CR3 set is not modelled where that half may count. -/
 def checkShortRoot (r : Paging) : Sem Unit := do
-  let wide := r.cr0.pg && !r.cr4.pae && r.cr3.frame >>> 20 != 0#40
-  stuckIf (wide && (← quirk .shortPagingWideRoot))
-
-/-- The top entries with reserved bits. -/
-def badPdptes (r : Paging) (top : List PageEntry) : Sem (List PageEntry) := do
-  let c ← cpu
-  pure (top.filter fun e => PageEntry.hasReservedBit e c r .paePdpt)
-
-def keepPdptes (top : List PageEntry) : Sem Unit := do
-  when ((← regs).paging.usesEpt && !top.isEmpty)
-    (persist fun r => { r with virt.space.pdptes := top })
-
-def dropPdptes : Sem Unit := do when (← regs).paging.usesPae (ask (.changeTlb .dropPdptes))
-
-/-- Run when an exception is raised (`Tlb.afterFault`). Faults in the second table are left to
-`TlbOp.settle`. -/
-def dropFaulted : Exception → Sem Unit
-  | .pageFault _ _ (.nested _) => pure ()
-  | .pageFault la acc _ => ask (.changeTlb (.faulted la acc))
-  | _ => pure ()
-
-/-- Change the registers, then the cached translations. Older stores reach memory first. -/
-def changeTlbAfter (change : Regs → Regs) (v : TlbOp) : Sem Unit := do
-  fence .drain
-  persist change
-  ask (.changeTlb v)
-  serialize
-
-end X86.Sem

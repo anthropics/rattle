@@ -9,13 +9,3 @@ from std.List use List
 from std.Path use ◌≡◌
 
 abbrev pub IsAsciiIn : (bytes : List ℕ) (start end : ℕ) → Type 0
-IsAsciiIn bytes start end = (i byte : ℕ) → start ≤ i → i < end → HasAt bytes i byte → byte < 0x80
-
-abbrev pub SameButCaseIn : (one other : List ℕ) (start end : ℕ) → Type 0
-SameButCaseIn one other start end =
-    (i x y : ℕ)
-    → start ≤ i
-    → i < end
-    → HasAt one i x
-    → HasAt other i y
-    → to_ascii_lowercase x ≡ to_ascii_lowercase y

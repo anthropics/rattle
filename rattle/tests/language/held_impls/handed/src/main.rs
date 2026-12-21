@@ -22,27 +22,3 @@ trait Job {
     fn run<N: Next>(&self, depth: u64) -> u64;
 }
 
-impl Job for u64 {
-    fn run<N: Next>(&self, depth: u64) -> u64 {
-        if depth == 0 { *self } else { N::next(depth) + *self }
-    }
-}
-
-fn bulky(at: u64) -> u64 {
-    let mut buffer = [0u8; 2000];
-    buffer[at as usize % 2000] = 1;
-    black_box(&mut buffer)[7] as u64
-}
-
-#[inline(never)]
-fn step(depth: u64) -> u64 {
-    if depth == u64::MAX {
-        return bulky(depth);
-    }
-    let job: &dyn Job = black_box(&1u64);
-    black_box(job.run::<Down>(depth))
-}
-
-fn main() {
-    assert_eq!(step(black_box(10_000)), 10_001);
-}

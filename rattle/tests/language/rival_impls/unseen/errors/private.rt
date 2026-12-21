@@ -13,18 +13,3 @@ struct Wall;
 
 struct Broom;
 
-trait Dirty {}
-
-impl<T: Stains<Wall>> Dirty for T {}
-
-impl<T> Dirty for LinkedList<T> {}
-
-trait Sweepable {}
-
-impl<T: Sub<Broom>> Sweepable for T {}
-
-impl<T> Sweepable for Tray<T> {}
-
-impl<T> Sweepable for Box<Tray<T>> {}
-
-fn main() {}

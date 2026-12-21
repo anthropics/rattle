@@ -11,16 +11,3 @@ fn reading<'a>(it: &'a u8, _: &u8) -> impl Future<Output = u8> + 'a { async move
 fn unpromised(it: &u8) -> impl Future<Output = u8> { async move { *it } }
 
 fn promised(key: &u8) { let it = lasting(key, || 1u8); spawn(async move { it.await }) }
-fn uncaptured(key: &u8) { let copy = *key; spawn(async move { copy }) }
-fn closure(key: &u8) { let copy = *key; let get = move || copy; spawn(async move { get() }) }
-fn other_argument(key: &u8) { let it = reading(&1, key); spawn(async move { it.await }) }
-fn generic<T: Clone>(key: &u8, _: T) { let it = lasting(key, || 1u8); spawn(async move { it.await }) }
-
-fn bad_reference(key: &u8) { spawn(async move { *key }) }
-fn bad_local() { let byte = 1u8; spawn(async { byte }) }
-fn bad_beside(key: &u8) { let it = (lasting(key, || 1u8), key); spawn(async move { let all = it; *all.1 }) }
-fn bad_promised(key: &u8) { let it = reading(key, &1); spawn(async move { it.await }) }
-fn bad_unpromised(key: &u8) { let it = unpromised(key); spawn(async move { it.await }) }
-fn bad_closure(key: &u8) { let get = move || *key; spawn(async move { get() }) }
-fn bad_block(key: &u8) { let it = async move { *key }; spawn(async move { it.await }) }
-fn bad_object<'a>(it: Box<dyn Fn() + 'a>) { spawn(async move { it() }) }

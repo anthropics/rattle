@@ -34,39 +34,3 @@ impl Model for Twins {
     ghost Twins = { λ left _. left };
 }
 
-impl Twins {
-    /// It measures a field that the model forgets.
-    #[total]
-    pub fn drain(&mut self) {
-        while self.right > 0 {
-            self.right -= 1;
-        }
-        self.left = 0;
-    }
-}
-
-#[total]
-pub fn drained(mut twins: Twins) -> Twins {
-    while twins.left > 0 {
-        twins.left -= 1;
-    }
-    twins.right = 0;
-    twins
-}
-
-pub struct Visit<'a> {
-    twins: &'a mut Twins,
-    marks: [u8; 2],
-}
-
-impl Visit<'_> {
-    /// The struct is behind two references.
-    #[total]
-    pub fn drain(&mut self) {
-        while self.twins.right > 0 {
-            self.twins.right -= 1;
-            self.marks[0] = 1;
-        }
-        self.twins.left = 0;
-    }
-}

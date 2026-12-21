@@ -24,28 +24,3 @@ IsBrief side =
 abbrev pub IsOwnHalf : (side made : Side) → Type 0
 IsOwnHalf side made =
     (side.count ≡ made.count)
-    × IsBrief side
-    × (side.value.ty ≡ words_of (side.count * side.lane.size))
-
-abbrev pub IsHalf : (side made : Side) → Type 0
-IsHalf side made = (side.count ≡ 0) ⊎ IsOwnHalf side made
-
-abbrev pub Fits : Each → (made a b c : Side) → Type 0
-Fits each made a b c =
-    (is_in_place each ≡ true) × IsBrief made × (IsHalf a made × IsHalf b made × IsHalf c made)
-
-abbrev pub twice_made : Side → Side
-twice_made made = record made { count = made.count + made.count }
-
-abbrev pub Doubles : (old new : Lowerer) (side result : Side) → Type 1
-Doubles old new side result =
-    (Unit {1} × (side.count ≡ 0) × (new ≡ old) × (result ≡ side))
-    ⊎ (JoinsAt old new (side.count * side.lane.size) side.value side.value result.value
-        × (result ≡ record side { value = result.value; count = side.count + side.count })
-        × (result.value.ty
-            ≡ words_of (side.count * side.lane.size + side.count * side.lane.size))
-        × ¬ (side.count ≡ 0))
-
--- Where the second copy comes from.
-abbrev pub back : (len index : ℕ) → ℕ
-back len index = cond (ltb index len) index (index - len)

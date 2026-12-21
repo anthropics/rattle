@@ -34,39 +34,3 @@ fn a_hole_in_each_case(cases: usize) -> String {
          with : (P : N → Type 0) (c : N) {{x : N}} → (Spec P x c → Spec P 1 c) → N\nwith P c p = z\n\
          data K : Type 0 where\n  {} : K\n\
          f : (P : N → Type 0) → K → N\n{}",
-        names.join(" "),
-        String::from_iter(names.iter().map(case)),
-    )
-}
-
-#[test]
-fn later_clauses_do_not_pay_for_calls_that_met_over_a_hole() {
-    antt_terms::with_large_stack(|_| {
-        let steps = [20, 80].map(|cases| {
-            let c = check_file(
-                &a_hole_in_each_case(cases),
-                antt_terms::StackBudget::UNLIMITED,
-            );
-            let d = c.decls.iter().find(|d| d.name == "f").expect("f");
-            assert_eq!(d.status, Status::HasHoles, "{:?}", d.errors);
-            d.steps.elaboration
-        });
-        println!("{steps:?} elaboration steps");
-        assert!(steps[1] < 6 * steps[0], "{steps:?}");
-    });
-}
-
-#[test]
-fn later_clauses_do_not_pay_for_what_an_earlier_one_has_split() {
-    antt_terms::with_large_stack(|_| {
-        let steps = [4, 200].map(|cases| {
-            let text = cases_after_a_long_look_up(cases);
-            let c = check_file(&text, antt_terms::StackBudget::UNLIMITED);
-            let d = c.decls.iter().find(|d| d.name == "f").expect("f");
-            assert_eq!(d.status, Status::HasHoles, "{:?}", d.errors);
-            d.steps.elaboration
-        });
-        println!("{steps:?} elaboration steps");
-        assert!(steps[1] < steps[0] + 60_000, "{steps:?}");
-    });
-}

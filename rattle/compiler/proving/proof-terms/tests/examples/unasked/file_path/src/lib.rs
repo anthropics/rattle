@@ -6,10 +6,3 @@
 
 pub mod file {
     pub fn path() -> u8 {
-        1
-    }
-}
-
-pub fn next() -> u8 {
-    file::path() + 1
-}

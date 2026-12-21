@@ -27,32 +27,3 @@ fn first_error_on_a_small_stack(decls: &str, name: &'static str) -> Option<Strin
         .expect("a thread")
         .join()
         .expect("the check answers")
-}
-
-/// Synthesizing a section shifts the application so far (`termmap`), before anything probed has
-/// walked the numeral.
-#[test]
-fn a_term_pass_over_a_numeral_probes_the_stack() {
-    let kind =
-        first_error_on_a_small_stack("abbrev t : ℕ\nt = let g = (65536 +◌) in g zero\n", "t");
-    assert_eq!(kind.as_deref(), Some("ResourceLimit"));
-}
-
-/// A recursive call's argument and a `where` function's body are scanned for what they mention by a
-/// recursion that holds no store and so cannot probe (`Scan::go`): it walks the chain in a loop.
-#[test]
-fn the_unifiers_scan_takes_no_stack_for_a_numeral() {
-    for (decls, name) in [
-        (
-            "abbrev f : ℕ → ℕ → ℕ\nf zero k = k\nf (suc n) k = f n 65536\n",
-            "f",
-        ),
-        (
-            "abbrev g : ℕ → ℕ\ng n = go n\n  where\n    go : ℕ → ℕ\n    go m = 65536\n",
-            "g",
-        ),
-    ] {
-        let kind = first_error_on_a_small_stack(decls, name);
-        assert_eq!(kind.as_deref(), Some("ResourceLimit"), "{name}");
-    }
-}

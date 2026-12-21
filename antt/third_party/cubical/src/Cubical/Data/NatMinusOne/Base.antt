@@ -6,11 +6,3 @@
 
 from cubical.Agda.Builtin.FromNat use Number
 from cubical.Agda.Builtin.Nat use Nat, suc
-
--- @generated ℕ₋₁
-pub record ℕ₋₁ : Type 0 where
-  pub n : Nat
-
--- @generated from_nat_ℕ₋₁
-abbrev pub from_nat_ℕ₋₁ : Number ℕ₋₁
-from_nat_ℕ₋₁ = record { Constraint = λ x. Unit; from_nat = λ n x. record { n = suc n } }

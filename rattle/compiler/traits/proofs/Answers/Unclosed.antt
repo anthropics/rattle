@@ -11,16 +11,3 @@ from Rattle.types.specs.Closure.Closed use HasItsTraits, NamesATrait
 from Rattle.types.types use item-Part as Part
 from RattleLemmas.Proofs.Rules use common_steps
 
-pub unclosed-declares_types-loop-index-preserved :
-    goal.unclosed-declares_types-loop-index-preserved-goal
-unclosed-declares_types-loop-index-preserved known =
-    loops.ranged_at (known.loop-index.index + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
-
-pub unclosed-trait_of_part-returns-in-Bound : goal.unclosed-trait_of_part-returns-in-Bound-goal
-unfolding HasItsTraits NamesATrait
-unclosed-trait_of_part-returns-in-Bound known = λ items traits.
-    let names =
-      traits.1.0 known.args.index (Part.Family 0) (grind usual) (grind usual)
-        known.in-Witness.field-0 (grind usual) in
-    grind usual

@@ -30,35 +30,3 @@ fn picked_on<O: Orchard>(orchard: &O, trip: usize) -> Option<&<Planted<O> as Tre
 }
 
 struct Pear;
-
-impl Tree for Pear {
-    type Fruit = (char, u16);
-}
-
-struct Hillside(Vec<Basket<Pear>>);
-
-impl Carries for Hillside {
-    type Load = Basket<Pear>;
-
-    fn load(&self, trip: usize) -> Option<&Basket<Pear>> {
-        self.0.get(trip)
-    }
-}
-
-impl Orchard for Hillside {
-    type Grown = Pear;
-}
-
-fn main() {
-    let hillside = Hillside(vec![
-        Basket { rows_walked: 2, picked: ('a', 410) },
-        Basket { rows_walked: 0, picked: ('c', 95) },
-        Basket { rows_walked: 5, picked: ('b', 1280) },
-    ]);
-    for trip in 0..4 {
-        match picked_on(&hillside, trip) {
-            Some(&(grade, grams)) => println!("trip {trip}: {grams} g of grade {grade}"),
-            None => println!("trip {trip}: nothing"),
-        }
-    }
-}

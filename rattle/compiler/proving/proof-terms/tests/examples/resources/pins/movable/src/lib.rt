@@ -26,30 +26,3 @@ pub fn moved(mut counter: Counter) -> Counter
     counter.set(3);
     counter
 }
-
-pub fn lent(mut counter: Counter) -> u8
-    ensures { result ≡ 0 }
-{
-    counter.set(3);
-    counter.clear();
-    counter.0
-}
-
-pub fn declared(counter: Counter) -> Counter
-    ensures { result.field-0 ≡ 3 }
-{
-    let pin mut pinned = counter;
-    pinned.set(3);
-    pinned
-}
-
-pub fn with_its_owner(mut pair: (Counter, u8)) -> (Counter, u8) {
-    pair.0.set(3);
-    pair
-}
-
-/// One that isn't can still end with no drop.
-pub fn ended() {
-    let mut fixed = core::marker::PhantomPinned;
-    let _pinned = &pin mut fixed;
-}

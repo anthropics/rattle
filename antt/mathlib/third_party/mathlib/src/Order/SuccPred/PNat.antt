@@ -25,29 +25,3 @@ pub mod PNat where
   pub from mathlib.Data.PNat.Notation.PNat use val
 
 pub mod PNat where
-  pub succ_order-hsucc-le_iff : (a b : ℕ+) → a + #' 1 ≤ b ↔ a < b
-  unfolding PNat ◌<ᵖ◌ ◌≤ᵖ◌
-  succ_order-hsucc-le_iff _ _ = Iff.rfl
-
-  instance abbrev pub succ_order : SuccOrder ℕ+
-  succ_order = SuccOrder.of_succ_le_iff (◌+ #' 1) succ_order-hsucc-le_iff
-
-  instance abbrev pub succ_add_order : SuccAddOrder ℕ+
-  succ_add_order = record {
-    to_succ_order = succ_order;
-    succ_eq_add_one' = unfold law in λ _. in_refl;
-  }
-
-  instance pub no_max_order : NoMaxOrder ℕ+
-  no_max_order = NoMaxOrder.intro λ n. ∣ (Nat.succ_pnat (val n), lt-succ_self n) ∣₁
-
-  pub succ-eq-add-one : (n : ℕ+) → Order.succ n ≡ n + #' 1
-  unfolding Order.succ
-  succ-eq-add-one n = refl
-
-pub from PNat use
-    succ_order as PNat-succ_order, succ_add_order as PNat-succ_add_order,
-    no_max_order as PNat-no_max_order
-
--- ── rulesets
-pub ruleset simps = (PNat.succ-eq-add-one)

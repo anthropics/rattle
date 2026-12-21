@@ -17,21 +17,3 @@ impl<'a> Builder<'a> {
         let (statements, calls) = if self.has_handwork() {
             (self.declare_hand_list(), self.declare_starred_calls())
         } else {
-            (x.list(&[]), Vec::new())
-        };
-        x.value(&[("statements", statements), ("calls", x.list(&calls))])
-    }
-
-    /// Declares the claims and each goal, and gives the `HandworkProofs`.
-    pub(crate) fn prove_handwork(&mut self, scene: Expr<'a>) -> Expr<'a> {
-        let x = self.exprs;
-        if !self.has_handwork() {
-            self.declare_claims_of(scene);
-            return x.pair(x.unit(), x.unit());
-        }
-
-        let scene = self.declare_scene(scene);
-        self.declare_starred_goals(scene);
-        x.pair(self.declare_hand_goals(scene), self.starred_proofs())
-    }
-}

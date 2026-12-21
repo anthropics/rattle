@@ -11,15 +11,3 @@ pick : (m : ℕ) → m ≡ m → ℕ
 pick m _ = m
 
 go : ℕ → ℕ → ℕ
-go zero          n = n
-go (suc zero)    n = n
-go (suc (suc f)) n = step
-  where
-  mid : ℕ
-  mid = go f n
-
-  typed : mid ≡ mid
-  typed = refl
-
-  step : ℕ
-  step = pick mid typed

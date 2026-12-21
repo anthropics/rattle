@@ -23,27 +23,3 @@ number-cast-cast_integer-returns known = elim known.after-match-to.branch [
     | inr (inr way_2) ↦ grind (usual, appending)
   ]
 ]
-
-pub number-cast-impl-Codegen-a-long_cast_from-returns :
-    goal.number-cast-impl-Codegen-a-long_cast_from-returns-goal
-number-cast-impl-Codegen-a-long_cast_from-returns known = elim known.after-match-from.branch [
-  | inl way ↦ grind (usual, appending)
-  | inr way ↦ elim way.after-match-from-2.branch [
-    | inl way_2 ↦ grind (usual, appending)
-    | inr (inl way_2) ↦ grind (usual, appending)
-    | inr (inr (inl way_2)) ↦ grind (usual, appending)
-    | inr (inr (inr (inl way_2))) ↦ grind (usual, appending)
-    | inr (inr (inr (inr way_2))) ↦ grind (usual, appending)
-  ]
-]
-
-pub number-cast-impl-Codegen-a-long_to_float-returns :
-    goal.number-cast-impl-Codegen-a-long_to_float-returns-goal
-number-cast-impl-Codegen-a-long_to_float-returns known = grind (usual, appending)
-
-pub number-cast-impl-Codegen-a-saturate_pair-returns :
-    goal.number-cast-impl-Codegen-a-saturate_pair-returns-goal
-number-cast-impl-Codegen-a-saturate_pair-returns known = elim known.match-as_long.branch [
-  | inl way ↦ grind (usual, appending)
-  | inr way ↦ grind (usual, appending)
-]

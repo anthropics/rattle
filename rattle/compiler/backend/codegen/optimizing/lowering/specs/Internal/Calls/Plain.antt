@@ -29,34 +29,3 @@ mod _ (pass : Lowering) where
   HasSlot source =
       (covers_slot pass.layouts.now (operand_type (types_of pass) (operand_of source)) ≡ true)
       × IsShort (word_for source)
-
-  abbrev pub HaveSlots : List Operand → Type 0
-  HaveSlots [] = Unit
-  HaveSlots (first ∷ rest) = HasSlot first × HaveSlots rest
-
-  abbrev pub AddsWords : (old new : List Word) → List Operand → (are_general : Bool) → Type 0
-  AddsWords old new operands are_general =
-      are_general ≡ true
-      → HaveSlots operands × (new ≡ old ++ words_for pass.layouts.now (types_of pass) operands)
-
--- It lowers the statement, or does nothing.
-pub record LowersIf (is_done : Bool) (old new : Lowering) (statement : Mir.Statement) : Type 1 where
-  pub if_done : is_done ≡ true → LowersStatement old new statement
-  pub if_not : is_done ≡ false → new ≡ old
-
--- The code calls, and returns what comes back, as the next statement says.
-abbrev pub Answers : (old new : Lowering) (local : ℕ) (calling : Mir.Statement) → Type 1
-Answers old new local calling =
-    MayWrite old calling
-    → IsReady old
-    → AsksMore old new
-      × Achieves old new λ it _ from to.
-        Admits it calling
-        → Passes it (scope_of old) [] (leaving [] [])
-            (run_body it.context (types it) (calling ⨾ Mir.return (Mir.copy local) ⨾ Mir.skip)) from
-            to
-
-pub record AnswersIf (is_done : Bool) (old new : Lowering) (local : ℕ) (calling : Mir.Statement)
-    : Type 1 where
-  pub if_done : is_done ≡ true → Answers old new local calling
-  pub if_not : is_done ≡ false → new ≡ old

@@ -22,26 +22,3 @@ pub fn by_a_supertrait<T: Number>(all: &[T]) -> T {
 }
 
 pub trait Accepts<I>: Drop {
-    fn accepts(&self, input: I) -> bool;
-
-    fn or<P: Accepts<I>>(self, other: P) -> (Self, P) {
-        (self, other)
-    }
-}
-
-impl<'a> Accepts<&'a u8> for u8 {
-    fn accepts(&self, input: &'a u8) -> bool {
-        *self == *input
-    }
-}
-
-pub fn leaves_one_unused<P: for<'a> Accepts<&'a u8>>(parser: &P) -> bool {
-    let local = 1u8;
-    parser.accepts(&local)
-}
-
-pub fn meets_each(bytes: &mut Vec<u8>, all: &[f64]) -> f64 {
-    append(bytes, 1);
-    leaves_one_unused(&1u8);
-    by_a_supertrait(all)
-}

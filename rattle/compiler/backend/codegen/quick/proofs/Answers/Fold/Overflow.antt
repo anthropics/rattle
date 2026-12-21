@@ -12,16 +12,3 @@ from std.Logic use inl, inr
 
 pub fold-overflow-signed-returns-clause-meaning :
     goal.fold-overflow-signed-returns-clause-meaning-goal
-fold-overflow-signed-returns-clause-meaning known =
-    let back = op_at (program_of known.args.b.now) known.args.back in
-    elim known.if-is_so.branch [
-      | inl way ↦ rw way.value-is (record {
-        more = cond (eqb back.x 12) back.b back.a;
-        kinds = grind_qf;
-        widths = grind_qf;
-        tests_sign = grind_qf;
-        tests_order = grind_qf;
-        computes = grind_qf;
-      })
-      | inr way ↦ rw way.value-is tt
-    ]

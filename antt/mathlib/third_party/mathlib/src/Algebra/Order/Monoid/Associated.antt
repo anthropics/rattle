@@ -20,24 +20,3 @@ from mathlib.Prelude.Base use
     Coded, El-mere, ap, in_eq, in_ex, in_refl, obtain, out_eq, out_ex, ◌*◌, ◌∙◌, ◌∣ᵖ◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Prelude.Basic use Preorder-to_le, Quotient-coded
 
-pub mod Associates where
-  instance pub is_ordered_monoid {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ → IsOrderedMonoid (Associates M)
-  unfolding ◌∣ᵖ◌ ◌≤ᵖ◌
-  is_ordered_monoid {M} =
-      IsOrderedMonoid.mk L λ a b h c. rw (mul_comm c a, mul_comm c b) (L a b h c)
-    where
-      L : (a b : Associates M) → a ≤ b → (c : Associates M) → a * c ≤ b * c
-      L a b h c =
-          obtain (out_ex h) λ d e. in_ex d (in_eq (ap (◌* c) (out_eq e) ∙ mul_right_comm a d c))
-
-  instance pub canonically_ordered_mul {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ → CanonicallyOrderedMul (Associates M)
-  unfolding ◌∣ᵖ◌ ◌≤ᵖ◌
-  canonically_ordered_mul =
-      CanonicallyOrderedMul.mk ⦃to_exists_mul_of_le = ExistsMulOfLe.mk λ a b h. h⦄
-        (λ a b. in_ex b (in_eq (mul_comm b a))) λ a b. in_ex b in_refl
-
-pub from Associates use
-    is_ordered_monoid as Associates-is_ordered_monoid,
-    canonically_ordered_mul as Associates-canonically_ordered_mul

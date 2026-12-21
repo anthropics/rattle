@@ -24,28 +24,3 @@ fn the_occurs_check_reads_a_solved_index_back_unfolded_only_to_confirm_an_occurr
             .expect("the fixture beside crates/");
         let src = std::fs::read_to_string(&path).expect("readable");
         let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_path(&path, &src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let steps = |name: &str| {
-            let d = checked
-                .decls
-                .iter()
-                .find(|d| d.name == name)
-                .unwrap_or_else(|| panic!("no declaration {name}: {:?}", checked.decls));
-            assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
-            d.steps.elaboration
-        };
-        // measured when set: hdLight 82,563, hdHeavy 87,100 (4,806,910 reading back unfolded)
-        let (light, heavy) = (steps("hdLight"), steps("hdHeavy"));
-        assert!(
-            heavy <= 105_000,
-            "`hdHeavy` took {heavy} elaboration steps (bound 105,000; 87,100 when set; `hdLight` takes \
-             {light}): matches §7.9's occurs check is probably reading the solved index back fully unfolded \
-             again (matches §7.9's solution step)"
-        );
-        assert!(
-            light <= 100_000,
-            "`hdLight` took {light} elaboration steps (bound 100,000; 82,563 when set)"
-        );
-    });
-}

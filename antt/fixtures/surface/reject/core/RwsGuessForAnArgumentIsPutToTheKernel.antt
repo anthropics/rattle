@@ -13,17 +13,3 @@ data 𝔹 : Type 0 where
   tt : 𝔹
 
 infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev not : 𝔹 → 𝔹
-not ff = tt
-not tt = ff
-
-abbrev D : (B : Type 0) → (ℕ → ℕ) → B → ℕ
-D B g b = zero
-
-abbrev bad : (Q : ℕ → Type 0) (n : ℕ)
-  (lem : (y : ℕ) (x : ℕ → ℕ) → D (ℕ → ℕ) (λ z. y) x ≡ x (suc zero))
-  → Q zero → Q (D (𝔹 → 𝔹) (λ z. z) not)
-bad Q n lem h = rw (lem, n) h

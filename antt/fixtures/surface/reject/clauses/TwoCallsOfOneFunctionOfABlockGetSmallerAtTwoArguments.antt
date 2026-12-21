@@ -12,17 +12,3 @@ data ℕ : Type 0 where
 data Bool : Type 0 where
   true false : Bool
 
-abbrev T : Bool → Type 0
-T true  = ℕ
-T false = Bool
-
-abbrev mutual
-  f : (b : Bool) → T b → ℕ → ℕ → ℕ
-  f true  (suc q) r (suc k) = f true zero q k
-  f true  (suc q) r zero    = g q
-  f true  zero    r k       = zero
-  f false true    r k       = zero
-  f false false   r k       = zero
-  g : ℕ → ℕ
-  g zero    = zero
-  g (suc m) = f true zero zero m

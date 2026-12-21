@@ -29,34 +29,3 @@ unsafe impl<level l> Owns for Snapshot logic l {
 impl Snapshot {
     pub fn of<T>(values: &[T]) -> Snapshot
         ensures { values_at T-decode result this-call.ends ≡ values.now }
-    {
-        Snapshot {}
-    }
-}
-
-/// A contract sees the ends.
-#[derive(Drop)]
-pub struct Now {}
-
-unsafe impl Owns for Now {
-    ghost Value = { Ends };
-    ghost decode = { λ ends _. ends };
-    ghost definition = { owns_nothing };
-}
-
-unsafe impl Send for Now {}
-
-unsafe impl Sync for Now {}
-
-impl Now {
-    pub fn new() -> Now
-        ensures { result ≡ this-call.ends }
-    {
-        Now {}
-    }
-
-    /// Tells the caller's proof that these are its own ends.
-    pub fn is_current(&self)
-        ensures { self.now ≡ this-call.ends }
-    {}
-}

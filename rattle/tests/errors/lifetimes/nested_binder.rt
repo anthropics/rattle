@@ -11,16 +11,3 @@ impl<T> Copy for Mapper<T> {}
 
 impl<T> Clone for Mapper<T> {
     fn clone(&self) -> Self {
-        loop {}
-    }
-}
-
-fn accepted<'a>(make: fn(&u8) -> Mapper<&u8>, byte: &'a u8) -> &'a u8 {
-    let map = make(byte).map;
-    map(byte)
-}
-
-fn refused(make: fn(&u8) -> Mapper<&u8>, byte: &u8, long: &'static u8) -> &'static u8 {
-    let map = make(byte).map;
-    map(long)
-}

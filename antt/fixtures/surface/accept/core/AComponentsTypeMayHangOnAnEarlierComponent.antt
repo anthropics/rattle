@@ -20,25 +20,3 @@ len n v = n
 
 abbrev len₂ : (n m : ℕ) → Vec ℕ (plus n m) → ℕ
 len₂ n m v = n
-
-abbrev one : {G : Type 0} → (G → ℕ) → ℕ
-one f = zero
-
-abbrev two : ℕ
-two = one (λ (n, v). len n v)
-
-abbrev three : ℕ
-three = one (λ (n, m, v). len₂ n m v)
-
-abbrev nested : ℕ
-nested = one (λ ((a, b), c). plus b (len a c))
-
-abbrev a-let-pattern : ℕ
-a-let-pattern = one (λ q. let (n, v) = q in len n v)
-
--- a projection that the author writes, at a blank that is applied to it
-abbrev pair : (B : ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0 → ℕ) → ℕ
-pair B f = zero
-
-abbrev written : ℕ
-written = pair _ (λ q b. len q.0 b)

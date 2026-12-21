@@ -15,19 +15,3 @@ record Cat : Type 1 where
   comp : {X Y Z : Ob} → Hom X Y → Hom Y Z → Hom X Z
 
 data Same {T : Type 0} (x : T) : T → Type 0 where
-  same : Same x x
-
-takes : {T : Type 0} → (x : T) → Same x x → ℕ
-takes x s = zero
-
-apply : {B : Type 1} → (B → ℕ) → ℕ
-apply f = zero
-
-k2 : (C : Cat) → ((A : C.Ob) → C.Hom A A → ℕ) → ℕ
-k2 C g = zero
-
-t : ℕ
-t = apply (λ C. k2 C (λ A f. takes (C.comp f f) same))
-
-under-a-dimension : 𝕀 → ℕ
-under-a-dimension i = apply (λ C. k2 C (λ A f. takes (C.comp f f) same))

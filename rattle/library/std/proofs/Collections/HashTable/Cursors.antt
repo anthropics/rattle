@@ -29,34 +29,3 @@ collections-hash_map-iter-impl-Iterator-for-Iter-a-K-V-next-get-key-requires _ i
 pub collections-hash_map-remains-impl-Remains-T-next-returns-else-next :
     needs.collections-hash_map-remains-impl-Remains-T-next-returns-else-next-goal
 collections-hash_map-remains-impl-Remains-T-next-returns-else-next _ it =
-    let none_left = no_entries it.fields_of-self.slots λ i.
-      sym (it.invariant_of-self.is_laid_out.which i)
-      ∙ (it.next-slot.ensures.ends it.in-None.is i).0 in
-    (it.fields_of-self.is ∙ none_left, it.end-self ∙ none_left)
-
-pub collections-hash_map-remains-impl-Remains-T-next-take-requires :
-    needs.collections-hash_map-remains-impl-Remains-T-next-take-requires-goal
-collections-hash_map-remains-impl-Remains-T-next-take-requires _ it =
-    let slot = it.in-Some.field-0 in
-    let step = it.next-slot.ensures.steps slot it.in-Some.is in
-    when_picked it.invariant_of-self.is_laid_out slot step.was_ahead
-
-pub collections-hash_map-remains-impl-Remains-T-next-invariant_of-self-2 :
-    needs.collections-hash_map-remains-impl-Remains-T-next-invariant_of-self-2-goal
-collections-hash_map-remains-impl-Remains-T-next-invariant_of-self-2 _ it =
-    let slot = it.in-Some.field-0 in
-    let step = it.next-slot.ensures.steps slot it.in-Some.is in
-    record {
-      is_laid_out =
-          layout_after slot none it.invariant_of-self.is_laid_out it.take.ensures.value
-            it.take.ensures.empties (λ i. grind only (step.passes i)) (grind only it.if-len-eq0.is);
-    }
-
-pub collections-hash_map-remains-impl-Remains-T-next-returns :
-    needs.collections-hash_map-remains-impl-Remains-T-next-returns-goal
-collections-hash_map-remains-impl-Remains-T-next-returns _ it =
-    let slot = it.in-Some.field-0 in
-    let step = it.next-slot.ensures.steps slot it.in-Some.is in
-    cc only (it.fields_of-self.is, it.end-self, it.take.ensures.empties,
-      first_entry it.fields_of-self.slots slot it.take.ensures.value
-        λ i low. sym (it.invariant_of-self.is_laid_out.which i) ∙ step.is_first i low)

@@ -7,12 +7,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data F : ℕ → Type 0 where
-  mkF : (n : ℕ) → F n
-
-abbrev one : ℕ
-one = suc zero
-
-abbrev f : F one → ℕ → ℕ → ℕ
-f = λ (x : F (suc zero)) (y z : ℕ). ?

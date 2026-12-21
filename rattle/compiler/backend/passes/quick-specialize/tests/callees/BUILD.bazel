@@ -16,21 +16,3 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/limits",
         "//compiler/mir",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "callee_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":callee_tests.tests",
-)
-
-rattle_test(
-    name = "callee_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":callee_tests",
-    proved = False,
-)

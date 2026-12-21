@@ -13,17 +13,3 @@ pub Stops-of_Spans : {r : Ray} {shape : Shape} (hit : Hit) (exit : Float)
     → IsFinite hit.t
     → Spans ε r shape (real hit.t) (real exit)
     → (𝟘 ≺ real exit) × (real hit.t ≤ real exit)
-    → (𝟘 ≺ real hit.t
-        → Touches ε r shape (real hit.t)
-        → (p n : Vec) × Lands hit p n × Strikes ε r shape (real hit.t) p n)
-    → Stops r shape hit
-unfolding StartsIn
-Stops-of_Spans hit exit finite span (ahead, order) strikes =
-    let touches = Spans-touches span _ (strictly ahead) (order, ≤_refl _) in
-    record {
-      finite = finite;
-      passes = Spans-passes span;
-      touches = (_, touches);
-      starts_in = λ early. (Spans-starts span (early, ≤_of_not-≤ _ _ ahead), _, touches);
-      strikes = λ late. strikes late (Spans-touches span _ (strictly late) (≤_refl _, order));
-    }

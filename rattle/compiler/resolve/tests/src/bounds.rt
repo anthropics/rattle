@@ -26,30 +26,3 @@ fn on_aliases() {
     assert_refused("type Y<T: B<Absent>> = T;", Error::UnknownName);
     assert_refused("type Y where Absent: B<u8> = u8;", Error::UnknownName);
     assert_refused("type Y: A = u8;", Error::MisplacedBound);
-    assert_refused(
-        "impl A for u8 { type X: B<u8> = u8; }",
-        Error::MisplacedBound,
-    );
-}
-
-#[test]
-fn on_negative_impls() {
-    assert_accepted("struct S<T: A + B<u8>>(T::X); impl<T: B<u8>> !Send for S<T> where T: A {}");
-    for text in [
-        "struct S<T>(T); impl<T: A> !Send for S<T> {}",
-        "struct S; impl !Send for S where u8: B<u8> {}",
-        "struct S<T>(T); impl !Send for S<u8> {}",
-        "struct S<T, U>(T, U); impl<T> !Send for S<T, T> {}",
-        "struct S<'a>(&'a u8); impl !Send for S<'static> {}",
-        "struct S<T>(T); impl<T: 'static> !Send for S<T> {}",
-        "struct S<T: A>(T::X); impl<T: A<X = u8>> !Send for S<T> {}",
-    ] {
-        assert_refused(text, Error::Impl(ImplError::ConditionalNegativeImpl));
-    }
-}
-
-#[test]
-fn only_a_parameter_can_have_none() {
-    assert_accepted("fn f<T>() where T: {}");
-    assert_refused("fn f() where Absent: {}", Error::MissingBound);
-}

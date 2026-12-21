@@ -6,10 +6,3 @@
 from Prim.Native.Nat use ℕ
 from Rattle.base.specs.Text use Bytes
 from Rattle.object.types use contents-Pointer as Pointer
-from std.List use List
-
-pub record Data : Type 0 where
-  pub bytes : Bytes
-  -- Each one overwrites eight of the bytes as the process starts.
-  pub pointers : List Pointer
-  pub align : ℕ

@@ -28,32 +28,3 @@ lone-impl-Lone-walk = record {
 }
 
 abbrev pub lone-impl-Lone-visit {𝓁} : given.lone-impl-Lone-visit-given {𝓁, _}
-lone-impl-Lone-visit = record {
-  loop-part = λ now.
-      Grows now.self.now (InParts now.self.now.tree.now now.node now.part) now.args.way
-        now.args.stack.old now.way now.stack.old;
-  loop-lane = λ now.
-      IsPart now.lane-iterator now.lane-iterator-initial
-      × Grows now.self.now
-          (λ shape.
-            (j : ℕ) × ((j < 8) × (now.lane-iterator j ≡ false))
-            × InLane now.self.now.tree.now now.node (8 * now.part + j) shape)
-          now.way-initial now.stack-initial.old now.way now.stack.old;
-}
-
-abbrev pub lone-impl-Lone-rows {𝓁} : given.lone-impl-Lone-rows-given {𝓁, _}
-lone-impl-Lone-rows = record {
-  loop-n = λ now.
-      Gains now.self.now (InRows now.self.now.tree.now (PARTS * (now.link / 8)) now.n) now.args.stop
-        now.stop;
-}
-
-abbrev pub lone-impl-Lone-balls {𝓁} : given.lone-impl-Lone-balls-given {𝓁, _}
-lone-impl-Lone-balls = record {
-  loop-lane = λ now.
-      IsPart now.lane-iterator now.lane-iterator-initial
-      × Gains now.self.now
-          (λ shape.
-            (j : ℕ) × ((j < 8) × (now.lane-iterator j ≡ false)) × IsRound (orb now.balls j) shape)
-          now.args.stop now.stop;
-}

@@ -14,19 +14,3 @@ items-settled-placed-impl-Placed-a-add = record {
   loop-position = λ now.
       let library = now.args.library.now in
       Adds now.args.self.old now.self.old now.args.number library
-      × (IsEven now.args.self.old
-        → CoversFirst now.self.old library now.args.number (now.args.is_part ≡ true) now.ids.now
-          now.position);
-}
-
-abbrev pub items-settled-placed-impl-Placed-a-of :
-    goal.items-settled-placed-impl-Placed-a-of-given {0}
-items-settled-placed-impl-Placed-a-of = record {
-  loop-number = λ now.
-      PlacesUpTo now.args.libraries.now now.args.pair now.args.parts.now now.placed now.number;
-}
-
-abbrev pub items-settled-placed-add_new : goal.items-settled-placed-add_new-given {0}
-items-settled-placed-add_new = record {
-  loop-position = λ now. AreAdded now.args.index.old now.index.old now.args.ids.now now.position;
-}

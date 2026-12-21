@@ -7,12 +7,3 @@
 data U {α} : Type 1 where
   u : U
 
-G : Type 1 → Type 1
-G = λ X. X → X
-
-h : (Q : Type 1 → Type 0) → ((X : Type 1) → Q X) → Q (U {1} → U {1})
-h = λ Q qq.
-  let a : Q (U {0} → U {0}) = qq (G (U {0})) in
-  let b : Q (U {0} → U {0}) = qq (G (U {0})) in
-  let c : Q (U {0} → U {0}) = qq (G (U {0})) in
-  qq (G (U {1}))

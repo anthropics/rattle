@@ -32,37 +32,3 @@ decode-push_parameters-loop-index-preserved known =
       holds =
           let b = record known.args.b.old {
             store = known.args.b.old.store;
-            terms = known.args.b.old.terms;
-            out = known.loop-index.b-out;
-            variables = known.args.b.old.variables;
-            floor = known.args.b.old.floor;
-            is_reachable = known.args.b.old.is_reachable;
-            first_list = known.args.b.old.first_list;
-            trail = known.args.b.old.trail;
-            stored = known.args.b.old.stored;
-          } in
-          let (whole, pushes) = index-holds in
-          rw (known.push.ensures.items, known.instruction.ensures.value)
-            (then whole (
-                put b _ b.is_reachable
-                  (record known.args.b.old {
-                    store = known.args.b.old.store;
-                    terms = known.args.b.old.terms;
-                    out = known.loop-index.b-out;
-                    variables = known.args.b.old.variables;
-                    floor = known.args.b.old.floor;
-                    is_reachable = known.args.b.old.is_reachable;
-                    first_list = known.args.b.old.first_list;
-                    trail = known.args.b.old.trail;
-                    stored = known.args.b.old.stored;
-                  }).stored
-                  (inl refl) whole.continues.can (can_put b _ (inl refl, refl, refl) (no_value b))),
-              next_parameter known.args.b.old b known.loop-index.index known.item-ty.result pushes
-                (found_at b.variables known.loop-index.index known.item-ty.ensures.value));
-    })
-
-pub decode-push_parameters-returns-clause-whole :
-    goal.decode-push_parameters-returns-clause-whole-goal
-decode-push_parameters-returns-clause-whole known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in rw (ended_at known.args.b known.end-b) index-holds.0

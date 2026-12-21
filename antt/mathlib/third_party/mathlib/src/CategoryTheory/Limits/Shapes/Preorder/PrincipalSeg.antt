@@ -25,29 +25,3 @@ mod Functor where
 pub mod PrincipalSeg where
   pub from mathlib.Order.InitialSeg.PrincipalSeg use lt-top, monotone
 
-pub mod PrincipalSeg where
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
-      ⦃oβ : PartialOrder β⦄ (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≺i λ (x₁ x₂ : β). x₁ <ᵖ x₂) {C : Type μ}
-      ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ (F : ⌜ β ⌝ₛ ⥤ 𝒞) where
-    pub cocone-naturality : (i j : α) (f' : i ⟶ₛ j)
-        → (Monotone.functor (monotone f) ⋙ F) $₁ f' ≫ F $₁ hom_of_le (le_of_lt (lt-top f j))
-          ≐ F $₁ hom_of_le (le_of_lt (lt-top f i))
-            ≫ (Functor.const ⌜ α ⌝ₛ 𝒞).obj (F.obj f.top) $₁ f'
-    cocone-naturality _ _ _ = rw (← Functor.map-comp _, Category.comp-id) in_refl
-
-    -- When f is a principal segment from α to β and `F : β ⥤ 𝒞` is a functor, this is the cocone
-    -- for `Monotone.functor (monotone f) ⋙ F` whose point is `F.obj f.top`.
-    abbrev pub cocone : Cocone (Monotone.functor (monotone f) ⋙ F)
-    cocone = record {
-      pt = F.obj f.top;
-      ι = ⇑ (record {
-        app = λ i. F $₁ hom_of_le (le_of_lt (lt-top f i));
-        naturality' = enc cocone-naturality;
-      });
-    }
-
-    pub cocone-pt : cocone.pt ≡ F.obj f.top
-    cocone-pt = refl
-
-    pub cocone-ι-app : (i : α) → (⇓ cocone.ι).app i ≡ F $₁ hom_of_le (le_of_lt (lt-top f i))
-    cocone-ι-app i = refl

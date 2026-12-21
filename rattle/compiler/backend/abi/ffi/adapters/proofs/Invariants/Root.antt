@@ -26,31 +26,3 @@ definitions = record {
       λ now. loops.Counted now.objects-iterator-initial now.objects-iterator λ objects-index. Unit;
   batches-2 = λ now.
       loops.Counted now.batches-iterator-initial now.batches-iterator λ batches-2-index. Unit;
-  definitions-2 = λ now.
-      loops.Counted now.definitions-iterator-initial now.definitions-iterator
-        λ definitions-2-index. Unit;
-}
-
-abbrev pub exports : goal.exports-given {0}
-exports = record {
-  loop-crossing = λ now.
-      loops.Counted now.crossing-iterator-initial now.crossing-iterator λ crossing-index. Unit;
-}
-
-abbrev pub imported_names : goal.imported_names-given {0}
-imported_names = record {
-  loop-crossing = λ now.
-      loops.Counted now.crossing-iterator-initial now.crossing-iterator λ crossing-index. Unit;
-}
-
-abbrev pub needs_image : goal.needs_image-given {0}
-needs_image = record {
-  loop-crossing = λ now.
-      loops.Counted now.crossing-iterator-initial now.crossing-iterator λ crossing-index. Unit;
-}
-
-abbrev pub thread_end : goal.thread_end-given {0}
-thread_end = record {
-  loop-crossing = λ now.
-      loops.Counted now.crossing-iterator-initial now.crossing-iterator λ crossing-index. Unit;
-}

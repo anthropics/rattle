@@ -16,21 +16,3 @@
 //! every short sequence of arena and door calls and asks that whatever was installed is what the
 //! caller built. [`model`] is a long random walk over the driver and several task arenas, against a
 //! model that knows what every handle ever issued should read as.
-//!
-//! Not covered: a handle shown to ANOTHER SESSION that holds something under the same number. Each
-//! session counts its scratch ids from the same first id, so the promise is one session's. So does a hand:
-//! of its handles the end of [`small`] shows that no door takes one.
-
-#![allow(
-    clippy::disallowed_types,
-    reason = "the ban is for what is printed or saved"
-)]
-
-use antt_text::door;
-
-mod common;
-mod every_sequence;
-#[path = "../common/judged.rs"]
-mod judged;
-mod model;
-mod small;

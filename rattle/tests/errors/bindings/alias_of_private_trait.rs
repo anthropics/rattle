@@ -8,13 +8,3 @@ mod sealed {
         fn reveal(&self) {}
     }
 
-    impl Secret for u8 {
-        type Output = u8;
-    }
-
-    pub type Output<T> = <T as Secret>::Output;
-}
-
-fn main() {
-    sealed::Output::reveal(&1u8);
-}

@@ -8,13 +8,3 @@ mod _ (F : Type 0) (G : ℕ → ℕ → F) where
     [ c f f₃ m ↦ λ q₁ q₂ q₃ q₄.
         J F (G f f₃) (λ w' _. (w₂' n' m' : ℕ) (q₂' : Id ℕ (suc f₃) n') (q₃' : Id ℕ m' (suc n')) (q₄' : Id ℕ m' w₂') → ℕ)
           (λ w₂' n' m' q₂' q₃' q₄'.
-             J ℕ (suc f₃) (λ n'' _. (m'' : ℕ) (q₃'' : Id ℕ m'' (suc n'')) (q₄'' : Id ℕ m'' w₂') → ℕ)
-               (λ m'' q₃'' q₄''.
-                  J' ℕ (suc (suc f₃)) (λ m''' _. (q₄''' : Id ℕ m''' w₂') → ℕ)
-                    (λ q₄'''. J ℕ (suc (suc f₃)) (λ w₃ _. ℕ) f₃ w₂' q₄''')
-                    m'' q₃'' q₄'')
-               n' q₂' m' q₃' q₄')
-          w q₁ w₂ n m q₂ q₃ q₄ ]) refl refl refl refl
-  -- the clauses, stated of the hand-written term
-  abbrev cl-1 : (f f₃ : ℕ) → Id ℕ (base·hand (G f f₃) (suc (suc f₃)) (suc f₃) (c f f₃ (suc (suc f₃)))) f₃
-  cl-1 f f₃ = refl

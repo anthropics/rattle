@@ -15,19 +15,3 @@ pub mod Bornology where
   unfolding Additive
   cast_additive x = x
 
-  abbrev pub via_additive {ℓ} : {α : Type ℓ} (x : Bornology α) → Bornology (Additive α)
-  via_additive {α} x = record {
-    cobounded = cast_additive (cobounded α ⦃i = x⦄);
-    le_cofinite' = unfold Additive in x.le_cofinite';
-  }
-
-  unfoldable abbrev pub cast_multiplicative {ℓ} :
-      {α : Type ℓ} (x : Filter α) → Filter (Multiplicative α)
-  unfolding Multiplicative
-  cast_multiplicative x = x
-
-  abbrev pub via_multiplicative {ℓ} : {α : Type ℓ} (x : Bornology α) → Bornology (Multiplicative α)
-  via_multiplicative {α} x = record {
-    cobounded = cast_multiplicative (cobounded α ⦃i = x⦄);
-    le_cofinite' = unfold Multiplicative in x.le_cofinite';
-  }

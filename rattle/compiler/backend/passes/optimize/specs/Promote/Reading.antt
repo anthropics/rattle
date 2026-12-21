@@ -25,29 +25,3 @@ AddsReads old new operands =
     (local : Local) → any (eqb local) new ≡ any (eqb local) old || any (reads local) operands
 
 abbrev pub step_operands : Projection → Items Operand
-step_operands (Projection.Element index) = [ operand_of index ]
-step_operands (Projection.Further count) = [ operand_of count ]
-step_operands _ = []
-
-abbrev pub read_by : Statement → Items Operand
-read_by (Syntax.assign _ rvalue) = operands_of rvalue
-read_by (Syntax.vector _ operation) = vector_operands operation
-read_by (Syntax.bulk _ _ sources) = sources
-read_by (Syntax.call _ callee arguments) = callee_operands callee ++ arguments
-read_by (Syntax.with_storage _ _ _) = []
-read_by statement = mentioned statement
-
-abbrev pub tables_in : Items Syntax.GenericArg → Items Operand
-tables_in [] = []
-tables_in (first ∷ rest) = table_operands first ++ tables_in rest
-
-abbrev pub tables_for : Syntax.FunctionRef → Items Operand
-tables_for (Syntax.function _ arguments) = tables_in arguments
-tables_for (Syntax.method _ _ _ arguments) = tables_in arguments
-tables_for _ = []
-
--- The tables that it passes as generic arguments, which `read_by` leaves out.
-abbrev pub passed_by : Statement → Items Operand
-passed_by (Syntax.call _ callee _) = tables_for callee
-passed_by (Syntax.assign _ (Syntax.function_pointer callee)) = tables_for callee
-passed_by _ = []

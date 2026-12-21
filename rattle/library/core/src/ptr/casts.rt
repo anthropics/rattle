@@ -22,26 +22,3 @@ impl<T> *const T {
         ensures { result ≡ true ↔ self.address ≡ 0 }
     {
         self.addr() == 0
-    }
-
-    #[inline]
-    pub const fn cast_mut(self) -> *mut T
-        ensures { result ≡ self }
-    {
-        self as *mut T
-    }
-}
-
-impl<T> *mut T {
-    #[inline]
-    pub const fn cast_const(self) -> *const T
-        ensures { result ≡ self }
-    {
-        self as *const T
-    }
-}
-
-#[inline]
-pub const fn from_mut<T>(item: &mut T) -> *mut T {
-    unsafe { intrinsics::retype(item) }
-}

@@ -27,32 +27,3 @@ pub slice-split-impl-Iterator-for-SplitInclusive-a-T-P-next-returns :
 slice-split-impl-Iterator-for-SplitInclusive-a-T-P-next-returns _ known =
     let halves = known.split_at_most-part.result in
     (known.in_ok-all.field-0, known.first_match.result, grind, grind, grind,
-      (halves.0, halves.1, grind, refl, grind))
-
-pub slice-split-impl-DoubleEndedIterator-for-SplitInclusive-a-T-P-next_back-returns :
-    needs.slice-split-impl-DoubleEndedIterator-for-SplitInclusive-a-T-P-next_back-returns-goal
-slice-split-impl-DoubleEndedIterator-for-SplitInclusive-a-T-P-next_back-returns _ known =
-    let halves = known.split_at_most-rest.result in
-    (known.in_ok-all.field-0, known.last_match.result, grind, grind, grind,
-      (halves.0, halves.1, grind, refl, grind))
-
-pub slice-split-impl-Iterator-for-ChunkBy-a-T-P-next-returns :
-    needs.slice-split-impl-Iterator-for-ChunkBy-a-T-P-next-returns-goal
-slice-split-impl-Iterator-for-ChunkBy-a-T-P-next-returns _ known =
-    let halves = known.split_at_most-part.result in
-    (known.in_ok-all.field-0, known.first_break.result, grind, grind, grind,
-      (halves.0, halves.1, grind, refl, grind))
-
-pub slice-split-impl-DoubleEndedIterator-for-ChunkBy-a-T-P-next_back-returns :
-    needs.slice-split-impl-DoubleEndedIterator-for-ChunkBy-a-T-P-next_back-returns-goal
-slice-split-impl-DoubleEndedIterator-for-ChunkBy-a-T-P-next_back-returns _ known =
-    let halves = known.split_at_most-rest.result in
-    (known.in_ok-all.field-0, known.last_break.result, grind, grind, grind,
-      (halves.0, halves.1, grind, refl, grind))
-
-pub slice-split_mut-impl-Iterator-for-SplitMut-a-T-P-next-returns :
-    needs.slice-split_mut-impl-Iterator-for-SplitMut-a-T-P-next-returns-goal
-slice-split_mut-impl-Iterator-for-SplitMut-a-T-P-next-returns g known =
-    let halves = known.around-part.result in
-    separates lent true (first_match g.P-FnMut.post) _ _ known.in_ok-all.field-0 (some known.in-Some.field-0) _
-      grind grind (halves.0, halves.1, grind, grind, grind)

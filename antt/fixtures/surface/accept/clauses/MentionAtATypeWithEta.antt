@@ -35,39 +35,3 @@ abbrev applied : (n : ℕ → ⊤) → Eq' (ℕ → ⊤) (λ _. record {}) n →
 applied n rfl' zero t a = a
 applied n rfl' (suc m) t a = applied n rfl' m t a
 
-data DA (A : Type 0) (a : A) : Type 0 where
-  da : DA A a
-
--- the declared type of the position is a parameter: the record once that is put in
-abbrev atParameter : (n : ⊤) → Eq' ⊤ (record {}) n → ℕ → DA ⊤ n → ℕ → ℕ
-atParameter n rfl' zero t a = a
-atParameter n rfl' (suc m) t a = atParameter n rfl' m t a
-
--- … and only after a definition is unfolded
-abbrev atAlias : (n : ⊤) → Eq' ⊤ (record {}) n → ℕ → DA (K2 ⊤ zero) n → ℕ → ℕ
-atAlias n rfl' zero t a = a
-atAlias n rfl' (suc m) t a = atAlias n rfl' m t a
-
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-data DP (p : Path ⊤ (record {}) (record {})) : Type 0 where
-  dp : DP p
-
--- at an extension type into the record
-abbrev atPath : (n : Path ⊤ (record {}) (record {})) → Eq' (Path ⊤ (record {}) (record {})) (λ _. record {}) n → ℕ → DP n → ℕ → ℕ
-atPath n rfl' zero t a = a
-atPath n rfl' (suc m) t a = atPath n rfl' m t a
-
-data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-
-data G : (n : ℕ) → (Fin n → ⊤) → Type 0 where
-  g0 : G zero (λ _. record {})
-  gs : (n : ℕ) → (f : Fin (suc n) → ⊤) → G (suc n) f
-
--- the second index equation is the compiler's own transport over the first, at a function type into the record
-abbrev r : (f : Fin (suc zero) → ⊤) → G (suc zero) f → ℕ → ℕ
-r f (gs m h) zero = m
-r f (gs m h) (suc k) = r f (gs m h) k

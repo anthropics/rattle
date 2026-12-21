@@ -29,33 +29,3 @@ lent_on_one_path = record {
 pub passed_on {𝓁} : passed_on-needs {𝓁}
 passed_on = record { returns = λ known. known.ranges.all-last_length }
 
-pub written_and_lent {𝓁} : written_and_lent-needs {𝓁}
-written_and_lent = record { in_bounds-all = λ known. omega; overflow_add-index = λ known. omega }
-
-pub back_on_one_way {𝓁} : back_on_one_way-needs {𝓁}
-back_on_one_way = record {
-  returns = λ known. known.len-2.ensures.value ∙ known.loop-again.first-keeps_length;
-}
-
-pub touched {𝓁} : touched-needs {𝓁}
-touched = record { returns = λ known. grind }
-
-pub front {𝓁} : front-needs {𝓁}
-front = record { split_at_mut-requires = λ known. known.requires; returns = λ known. known.borrow.length }
-
-pub rest {𝓁} : rest-needs {𝓁}
-rest = record {
-  split_at_mut-requires = λ known. known.ranges.cursor-invariant.inside;
-  invariant_of-cursor = λ known. record {
-    inside = omega (known.ranges.cursor-invariant.inside, known.borrow-split_at_mut.length);
-  };
-}
-
-pub marked {𝓁} : marked-needs {𝓁}
-marked = record {
-  in_bounds-cursor-bytes = λ known. known.requires;
-  invariant_of-cursor = λ known.
-      let cursor = known.args.cursor in
-      record { inside = omega (known.requires, length-set cursor.bytes.old cursor.at 1) };
-  returns = λ _. refl;
-}

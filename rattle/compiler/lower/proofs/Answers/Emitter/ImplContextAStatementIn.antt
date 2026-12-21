@@ -25,30 +25,3 @@ pub emitter-impl-Context-a-statement_in-statement-2-requires-clause-structured :
 emitter-impl-Context-a-statement_in-statement-2-requires-clause-structured known =
     grind (usual, elements)
 
-pub emitter-impl-Context-a-statement_in-statement-2-requires-clause-visited :
-    goal.emitter-impl-Context-a-statement_in-statement-2-requires-clause-visited-goal
-emitter-impl-Context-a-statement_in-statement-2-requires-clause-visited known =
-    let it = known.new-emitter.result in
-    let made = known.new-emitter.ensures in
-    let statement = known.statement.result.now in
-    let ready =
-      starts_ready known.args.self.now it made.started made.items made.local_items made.frame
-        (rw made.function known.requires.admitted) in
-    let stored =
-      is_in_body it known.args.point.field-0 statement
-        (rw made.function known.statement.ensures.value) in
-    let sound = stored_is_sound it statement ready stored in sound.visited
-
-pub emitter-impl-Context-a-statement_in-statement-2-requires-clause-inner :
-    goal.emitter-impl-Context-a-statement_in-statement-2-requires-clause-inner-goal
-emitter-impl-Context-a-statement_in-statement-2-requires-clause-inner known =
-    let it = known.new-emitter.result in
-    let made = known.new-emitter.ensures in
-    let statement = known.statement.result.now in
-    let ready =
-      starts_ready known.args.self.now it made.started made.items made.local_items made.frame
-        (rw made.function known.requires.admitted) in
-    let stored =
-      is_in_body it known.args.point.field-0 statement
-        (rw made.function known.statement.ensures.value) in
-    (known.args.point, rw made.function known.statement.ensures.inner)

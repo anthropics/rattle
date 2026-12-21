@@ -21,26 +21,3 @@ from std.Bool use Bool, cond
 from std.List use List
 from std.Path use ◌≡◌
 
--- x is f of what a holds
-abbrev pub Of : Walk → Operand → Operand → (ℕ → ℕ) → Type 0
-Of w x a f =
-    Live (out_of w) a
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → ToldAt fs sc w
-        → Has sc x
-        → Has sc a
-          × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-              → Under fs area ρ ρ' ε m
-              → operand ρ' x ≡ f (operand ρ' a)))
-
-abbrev pub Times : Walk → Operand → Scaled → Type 0
-Times w x s = (0 < s.by) × (s.by < 2 ^ 32) × Of w x s.a λ n. n * s.by % 2 ^ 64
-
-abbrev pub Cut : Walk → Operand → Part → Type 0
-Cut w x p = (bits (width p.w) ≤ 32) × Of w x p.of (truncate (width p.w))
-
-abbrev pub Extended : Walk → Operand → Part → Type 0
-Extended w x p = (bits (width p.w) ≤ 32) × Of w x p.of (sx (width p.w) (size Size.S64))
-
-abbrev pub Asks : Test → Asked → Type 0
-Asks t a = t ≡ Test.Int (cond a.differs Cond.Ne Cond.Eq) Width.W64 a.lhs a.rhs

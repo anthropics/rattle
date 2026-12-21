@@ -32,36 +32,3 @@ mod _ {ℓ} {R : Type ℓ} ⦃F : CharZero R⦄ where
 
   numerals : (x : R) → x ≢ 𝟘 → x / (nat 2 * x) + nat 1 / nat 3 ≡ nat 5 / nat 6
   numerals x h = field (reify atoms) tt search
-
-  five : (a b c d e : R)
-      → a ≢ 𝟘
-      → b ≢ 𝟘
-      → c ≢ 𝟘
-      → d ≢ 𝟘
-      → e ≢ 𝟘
-      → 𝟙 / a + 𝟙 / (a * b) + 𝟙 / (a * b * c) + 𝟙 / (a * b * c * d) + 𝟙 / (a * b * c * d * e)
-        ≡ (𝟙 + e * (𝟙 + d * (𝟙 + c * (𝟙 + b)))) / (a * b * c * d * e)
-  five a b c d e ha hb hc hd he = field (reify atoms) tt (ha, (hb, (hc, (hd, (he, tt)))))
-
-mod _ {ℓ} {R : Type ℓ} ⦃F : Nontrivial R⦄ where
-  infixl 65 ◌+◌ ◌-◌
-  infixl 70 ◌*◌ ◌/◌
-  open F.field use ◌/◌
-  open F.field.ring use ◌-◌
-  open F.field.ring.semiring use 𝟘, 𝟙, ◌+◌, ◌*◌, nat
-
-  halves : (x : R) → nat 2 ≢ 𝟘 → x / nat 2 + x / nat 2 ≡ x
-  halves x h = any_field (reify atoms) tt search
-
-  sixths : (x : R)
-      → x ≢ 𝟘
-      → nat 2 ≢ 𝟘
-      → nat 3 ≢ 𝟘
-      → 𝟙 / (nat 2 * x) - 𝟙 / (nat 3 * x) ≡ 𝟙 / (nat 2 * nat 3 * x)
-  sixths x h k l = any_field (reify atoms) tt search
-
-  signs : (x y : R) → x - y ≢ 𝟘 → y - x ≢ 𝟘 → x / (x - y) + y / (y - x) ≡ 𝟙
-  signs x y h k = any_field (reify atoms) tt search
-
-  mean : (x y z : R) → nat 2 ≢ 𝟘 → x + y ≡ z * nat 2 → (x + y) / nat 2 ≡ z
-  mean x y z h e = field_simp (equal_any F) (reify atoms) found assumption e

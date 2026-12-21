@@ -30,34 +30,3 @@ impl ParameterFields {
         if let Some(others) = self.vacant.get_mut(&parameter.ty) {
             others.push(parameter.variable);
         } else {
-            self.vacant.insert(parameter.ty, vec![parameter.variable]);
-        }
-    }
-
-    /// Gives those of a slot's members that find no field. A field serves only one slot.
-    pub fn take_in(&mut self, slot: &[Member]) -> Vec<Member> {
-        let (mut fields, mut others) = (HashMap::new(), Vec::new());
-        for &member in slot {
-            if self.place(member, &mut fields).is_none() {
-                others.push(member);
-            }
-        }
-        others
-    }
-
-    pub fn finish(mut self) -> Vec<Vec<Variable>> {
-        replace(&mut self.reused, Vec::new())
-    }
-
-    /// `fields` has those that its slot uses so far, by type.
-    fn place(&mut self, member: Member, fields: &mut HashMap<Ty, usize>) -> Option<()> {
-        if let Some(&field) = fields.get(&member.ty) {
-            self.reused.get_mut(field)?.push(member.variable);
-        } else {
-            let parameter = self.vacant.get_mut(&member.ty)?.pop()?;
-            fields.insert(member.ty, self.reused.len());
-            self.reused.push(vec![parameter, member.variable]);
-        }
-        Some(())
-    }
-}

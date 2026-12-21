@@ -8,13 +8,3 @@ data T : Type 0 where
   b : T
 
 id : T → T
-id = λ x. x
-
-thm : (ψ : 𝔽) (s : Sub T [ψ ↦ a]) (Q : T → Type 0) → Q a → T
-thm = λ (ψ : 𝔽) s Q q.
-  let x : T = out_s s in
-  let f : T → T = id in
-  let computes-x : [ψ] → Q (f x) = λ [ψ]. q in
-  let on : [ψ] → Q (f x) = λ [ψ]. q in
-  let off : Q (f x) = q in
-  a

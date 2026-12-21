@@ -8,12 +8,3 @@ from RattleIeee.Float use Float
 from RattleLanguage.Floats use FloatTy
 from RattleLanguage.Value use Value
 from RattleOwnership.Builtin {𝓁} use modeled_float
-from RattleOwnership.References use scalar_model
-from RattleSep.Proofs.Floats use Denotes, a_pattern
-from std.Path use refl, ◌≡◌
-
-pub models_float : {ty : FloatTy} {v : Value} {x : Float}
-    → Denotes ty v x
-    → modeled_float ty.format (scalar_model v) ≡ x
-models_float (a_pattern _ _) = refl
-models_float _ = refl

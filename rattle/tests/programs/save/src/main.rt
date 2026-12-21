@@ -21,26 +21,3 @@ fn copy(from: &mut StdinSession, to: &mut File) -> io::Result<bool>
         }
         let written = to.write(buffer.split_at(count).0)?;
         if written < count {
-            return Ok(false);
-        }
-    }
-}
-
-fn save() -> io::Result<bool>
-    requires io { length io.old ≡ 0 }
-    always io { specs.Kept specs.Saving io.log }
-{
-    let mut from = io::stdin_session();
-    let mut to = File::create("out")?;
-    copy(&mut from, &mut to)
-}
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Kept specs.Saving io.log }
-{
-    match save() {
-        Ok(true) => 0,
-        _ => 1,
-    }
-}

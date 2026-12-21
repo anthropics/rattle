@@ -8,13 +8,3 @@ trait Lends<'a> {
 }
 
 trait AlwaysLends: for<'a> Lends<'a, Item = &'a u8> {}
-
-trait Extends: AlwaysLends {
-    fn extend(short: &u8) -> &'static u8;
-}
-
-impl<T: AlwaysLends> Extends for T {
-    fn extend(short: &u8) -> Self::Item {
-        short
-    }
-}

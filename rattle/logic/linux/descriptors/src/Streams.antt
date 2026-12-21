@@ -25,30 +25,3 @@ pub data OpenFile : Type 0 where
   given_at : (position descriptor : ℕ) → OpenFile
 
 abbrev pub standard_input : OpenFile
-standard_input = at_launch 0
-
-abbrev pub standard_output : OpenFile
-standard_output = at_launch 1
-
-abbrev pub standard_error : OpenFile
-standard_error = at_launch 2
-
-mod _ (descriptor : ℕ) where
-  abbrev pub is_given_by : Event → Bool
-  is_given_by (replied _ call) = any (λ own. eqb own descriptor) (given call)
-  is_given_by _ = false
-
-  abbrev pub asks_to_remove : Event → Bool
-  asks_to_remove (requested _ request) = may_remove request descriptor
-  asks_to_remove _ = false
-
-  abbrev pub last_file_from : List Event → (position : ℕ) (so_far : OpenFile) → OpenFile
-  last_file_from [] _ so_far = so_far
-  last_file_from (event ∷ rest) position so_far =
-      last_file_from rest (suc position)
-        (cond (is_given_by event) (given_at position descriptor) so_far)
-
-  -- The file of the last reply that gave it, or else the one that it had at launch. That is the file in use only
-  -- while no call has asked to remove it.
-  abbrev pub last_file : (trace : List Event) → OpenFile
-  last_file trace = last_file_from trace 0 (at_launch descriptor)

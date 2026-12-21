@@ -17,21 +17,3 @@ done a >>= next = next a
 undefined >>= _ = undefined
 impossible >>= _ = impossible
 
-abbrev pub ◌>>◌ : {B : Type 0} → Result (Unit {0}) → Result B → Result B
-first >> second = first >>= λ _. second
-
--- What the program has to ensure.
-abbrev pub require : Bool → Result (Unit {0})
-require holds = cond holds (done tt) undefined
-
-abbrev pub required : {A : Type 0} → Option A → Result A
-required (some a) = done a
-required none = undefined
-
--- What the machine's choice has to meet.
-abbrev pub assume : Bool → Result (Unit {0})
-assume holds = cond holds (done tt) impossible
-
-abbrev pub assumed : {A : Type 0} → Option A → Result A
-assumed (some a) = done a
-assumed none = impossible

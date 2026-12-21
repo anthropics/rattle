@@ -7,12 +7,3 @@
 use agda2antt-copies.Base as Base⋅
 from agda2antt-copies.Base use refl, suc, zero, ℕ
 from agda2antt-copies.ParamF use Wrap, unwrap, wrap
-
--- @generated w
-abbrev pub w : Wrap (λ X. X)
-w = wrap (suc zero)
-
--- @generated unwrap-w
-abbrev pub unwrap-w : Base⋅.◌≡◌ {A = ℕ} (unwrap (λ X. X) w) (suc zero)
-unwrap-w = refl
-

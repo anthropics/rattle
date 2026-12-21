@@ -24,29 +24,3 @@ from std.Logic use ◌≢◌
 use std.Logic.Iff
 mod Units where
   pub from mathlib.Algebra.Group.Semiconj.Units.Units use conj-pow'
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use exists_iff_ne-zero
-
-pub mod GroupWithZero where
-  pub IsConj-iff₀ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : GroupWithZero α⦄ {a b : α}
-      → IsConj a b ↔ ∃ λ (c : α). c ≢ 𝟘 × c * a * c ⁻¹ ≡ b
-  IsConj-iff₀ =
-      Iff.trans (IsConj.unfold, IsConj.fold)
-        (Iff.trans Units.exists_iff_ne-zero (
-          ∃_congr λ c. and_congr_right λ hc. (λ h. (mul-inv-eq_iff_eq-mul₀ hc).1 (SemiconjBy.eq h),
-            λ h. SemiconjBy.fold ((mul-inv-eq_iff_eq-mul₀ hc).0 h))))
-
-  pub conj-pow₀ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : GroupWithZero α⦄ {s : ℕ} {a d : α} (ha : a ≢ 𝟘)
-      → (a ⁻¹ * d * a) ^ s ≡ a ⁻¹ * d ^ s * a
-  conj-pow₀ {s} {a} {d} ha =
-      Units.conj-pow'
-        (record {
-          val = a;
-          inv = a ⁻¹;
-          val_inv' = in_eq (mul-inv_cancel₀ ha);
-          inv_val' = in_eq (inv-mul_cancel₀ ha);
-        })
-        d s
-
--- ── rulesets
-pub ruleset simps = (GroupWithZero.IsConj-iff₀)

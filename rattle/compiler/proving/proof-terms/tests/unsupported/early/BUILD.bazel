@@ -10,14 +10,3 @@ package(default_visibility = ["//compiler/proving/proof-terms/tests/unsupported:
     rattle_library(
         name = name,
         const_eval = name == "thread_locals",
-        root = "src/%s.rt" % name,
-        tags = ["manual"],
-        deps = ["//library/std"],
-    )
-    for name in [
-        "futures",
-        "pointers",
-        "thread_locals",
-        "unstated",
-    ]
-]

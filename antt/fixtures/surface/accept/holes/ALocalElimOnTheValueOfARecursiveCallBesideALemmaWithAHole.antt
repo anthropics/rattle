@@ -10,15 +10,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 data Q : ℕ → Type 0 where
-  q : (k : ℕ) → Q k
-
-data W : ℕ → Type 0 where
-  w0 : W zero
-  ws : {m : ℕ} → W m → ((k : ℕ) → Q k) → W (suc m)
-
-abbrev base-case : ℕ
-base-case = ?
-
-abbrev cnt : (n : ℕ) → W n → ℕ
-cnt n w0 = base-case
-cnt n (ws {m} x mk) = elim (mk (cnt m x)) [ q k ↦ suc k ]

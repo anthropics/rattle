@@ -21,26 +21,3 @@ written-returns it =
     let key = it.args.key in
     let made = it.insert_entry.ensures in
     let is_for = it.entry.ensures.is_for in
-    grind only ((made.value default_hasher key is_for).0.lookups key,
-      it.get.ensures.value default_hasher key (made.goes_on.1 key is_for))
-
-pub modified-returns : needs.modified-returns-goal
-modified-returns it =
-    let key = it.args.key in
-    let is_for = it.entry.ensures.is_for in
-    let made = it.and_modify-entry.ensures in
-    let modifies = made.value default_hasher key is_for in
-    let gives = it.or_insert.ensures.value default_hasher key (made.goes_on.1 key is_for) in
-    by_bool (is_occupied it.entry.result)
-      (λ e.
-        let (value, is_three, (_, assigns)) = modifies.if_occupied e in
-        gives.if_present value.new (grind only (assigns.lookups key)) ∙ grind only is_three)
-      λ e. gives.if_absent (grind only (e, modifies.if_vacant e, it.entry.ensures.is_occupied default_hasher,
-        (it.entry.ensures.same default_hasher).lookups key))
-
-pub is_removed-returns : needs.is_removed-returns-goal
-is_removed-returns it =
-    let key = it.args.key in
-    let entry = it.entry.ensures in
-    let removes = it.remove.ensures.value default_hasher key (subst (IsFor eq key) it.in-Occupied.is entry.is_for) in
-    grind only (removes.1.lookups key, entry.writes_back, it.in-Occupied.is, it.contains_key.ensures.value default_hasher)

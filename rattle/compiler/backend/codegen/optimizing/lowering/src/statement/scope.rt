@@ -26,31 +26,3 @@ pub(super) enum Scope<'a> {
     },
     OnFalse { done: Label, after: Vec<Loan> },
     Arm {
-        switch: Switch,
-        before: Vec<Loan>,
-        arms: List<'a, Arm<'a>>,
-        otherwise: Body<'a>,
-    },
-    LastArm {
-        switch: Switch,
-        before: Vec<Loan>,
-        label: Label,
-    },
-}
-
-/// Its arms are written first, and then the code at `start` that picks one.
-#[derive(Drop)]
-pub(super) struct Switch {
-    pub(super) value: Operand,
-    pub(super) start: Label,
-    pub(super) done: Label,
-    pub(super) after: Vec<Loan>,
-    pub(super) cases: Vec<Choice>,
-    /// How many numbers the value seems to be among, or 0.
-    pub(super) count: u32,
-
-    ghost apart: { ¬ (start.id ≡ done.id) },
-}
-
-/// The body to enter, unless the statement is finished.
-pub(super) type Next<'a> = Option<(Scope<'a>, Body<'a>)>;

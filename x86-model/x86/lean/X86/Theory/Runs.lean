@@ -27,32 +27,3 @@ def ReadAhead.unused (shared : PAddr → Bool) (x : ReadAhead) : Bool :=
   x.reads.isEmpty && !x.marked.any (shared ·.addr)
 
 /-- The event may take effect before it shows. An early answer takes effect when its bytes were
-read. So do the stores, and the fences other than `drain`, that its processor made in between. -/
-def ProcessorEvent.moves : ProcessorEvent → Bool
-  | .memory (.fence .drain) => false
-  | .early _ | .memory (.store _ _) | .memory (.fence _) => true
-  | .tau | .memory _ | .platform _ _ | .receive _ | .commit _ _ | .raise _ | .interrupt _
-  | .speculative _ | .evict => false
-
-/-- Later events of the same processor stay behind it. -/
-def ProcessorEvent.blocks : ProcessorEvent → Bool
-  | .memory (.walkRead _ _) => false
-  | .memory _ | .early _ | .raise _ | .interrupt _ => true
-  | .platform (.portIn _) _ | .platform (.portOut _ _) _ => true
-  | .tau | .platform _ _ | .receive _ | .commit _ _ | .speculative _ | .evict => false
-
-/-- An event that moves passes all but the blocking events of its own processor. So each agent's
-loads, stores, updates and fences stay in order. -/
-def Label.passes : (later earlier : Label n) → Bool
-  | .processor i e, .processor j f => e.moves && (i != j || !f.blocks)
-  | .processor _ e, _ => e.moves
-  | _, _ => false
-
-/-- The orders reached by moving an element ahead of one that it `passes`. -/
-inductive Reordered (passes : (later earlier : α) → Bool) (xs : List α) : List α → Prop
-  | same : Reordered passes xs xs
-  | swap (before : List α) (x y : α) (after : List α)
-      (start : Reordered passes xs (before ++ x :: y :: after)) (allowed : passes y x) :
-      Reordered passes xs (before ++ y :: x :: after)
-
-end X86

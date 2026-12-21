@@ -29,33 +29,3 @@ impl<'a> Climb<'a> {
             top: place,
             links: SmallVec::new(),
         }
-    }
-
-    pub(crate) fn to_variable(places: Places<'a>, place: Place<'a>) -> Self {
-        let mut climb = Climb::at(places, place);
-        while climb.up().is_some() {}
-        climb
-    }
-
-    pub(crate) fn top(&self) -> Place<'a> {
-        self.top
-    }
-
-    /// Gives `None` at the variable.
-    pub(crate) fn up(&mut self) -> Option<Link<'a>> {
-        let (parent, step) = self.places.split(self.top)?;
-        let link = Link {
-            parent,
-            step,
-            place: self.top,
-        };
-        self.links.push(link);
-        self.top = parent;
-        Some(link)
-    }
-
-    /// From the place up.
-    pub(crate) fn links(&self) -> &[Link<'a>] {
-        self.links.as_slice()
-    }
-}

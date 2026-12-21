@@ -20,24 +20,3 @@ data Vec (A : Type 0) : ℕ → Type 0 where
 abbrev vinc : {n : ℕ} → Vec ℕ n → Vec ℕ n
 vinc nil = nil
 vinc (cons x v) = cons (suc x) (vinc v)
-
-data D2 (A : Type 0) (w : A) : ℕ → Type 0 where
-  dd : (k : ℕ) → D2 A w k
-
-data PV (n : ℕ) : Vec ℕ n → Type 0 where
-  mkPV : (v : Vec ℕ n) → PV n v
-
-data Pin : ℕ → Type 0 where
-  pin : (c : ℕ) → Pin c
-
-abbrev TP : ℕ → (y : ℕ) → Vec ℕ y → Type 0
-TP zero y w = PV y w × ℕ
-TP (suc c) y w = ℕ
-
-abbrev f : {c : ℕ} → {y : ℕ} → (w : Vec ℕ y) → D2 (Vec ℕ y) w (suc y) → TP c y w → Pin c → ℕ → ℕ
-f {c = zero} w (dd _) p q zero = zero
-f {c = zero} w (dd _) p q (suc m) = let z0 : ℕ = unfold dd0 in zero in suc (f _ (dd _) (mkPV (vinc w), zero) (pin zero) m)
-f {c = suc c} w d p q m = p
-
-abbrev chk : Eq (f {c = zero} (cons zero nil) (dd (suc (suc zero))) (mkPV (cons zero nil), zero) (pin zero) (suc (suc zero))) (suc (suc zero))
-chk = rfl _

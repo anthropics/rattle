@@ -29,33 +29,3 @@ error: some fields are missing: `x` and `z`
    |             ^^^^^^^^^^^^^^
 
 error: some fields are missing: `y`
-  --> left_out.rt:48:9
-   |
-48 |     let Point { mut x, z } = point;
-   |         ^^^^^^^^^^^^^^^^^^
-
-error: some fields are missing: `y` and `z`
-  --> left_out.rt:49:5
-   |
-49 |     Point { x } = point;
-   |     ^^^^^^^^^^^
-
-error: this call takes 1 argument, but has 2
-  --> left_out.rt:53:5
-   |
-53 |     many(&op, 1);
-   |     ^^^^^^^^^^^^
-
-error: this call takes 1 argument, but has 0
-  --> left_out.rt:54:5
-   |
-54 |     Op::Shift();
-   |     ^^^^^^^^^^^
-
-error: this pattern should have 1 part
-  --> left_out.rt:55:12
-   |
-55 |     if let Op::Shift(_, _) = op {}
-   |            ^^^^^^^^^^^^^^^
-
-found 10 errors

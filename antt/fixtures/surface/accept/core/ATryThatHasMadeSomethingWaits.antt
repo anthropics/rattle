@@ -15,20 +15,3 @@ data Two (A : Type 0) (x y : A) : Type 0 where
 abbrev ap' : {A B : Type 0} (f : A → B) {x y : A} → Two A x y → ℕ
 ap' f w = zero
 
-abbrev ok : (p q : ℕ × ℕ) → Two (ℕ × ℕ) p q → ℕ
-ok p q e = ap' {A = ℕ × ℕ} (λ r. suc r.0) e
-
-abbrev ok' : (p q : ℕ × ℕ) → Two (ℕ × ℕ) p q → ℕ
-ok' p q e = ap' (λ (r : ℕ × ℕ). suc r.0) e
-
-abbrev waits : (p q : ℕ × ℕ) → Two (ℕ × ℕ) p q → ℕ
-waits p q e = ap' (λ r. suc r.0) e
-
-abbrev wrap : {X : Type 0} → X → X
-wrap x = x
-
-abbrev ap'' : {A B : Type 0} (f : A → B) → B → ℕ
-ap'' f b = zero
-
-abbrev t : ℕ
-t = ap'' (λ (r : ℕ). elim (wrap r) [ zero ↦ zero | suc n ↦ n ]) zero

@@ -14,18 +14,3 @@ backward-impl-Backward-ascend = record {
   loop-depth-measure = λ now. now.turns;
 }
 
-abbrev pub backward-impl-Backward-find : goal.backward-impl-Backward-find-given {0}
-backward-impl-Backward-find = record {
-  loop-k = λ now. now.k ≤ BLOCKS;
-  loop-k-measure = λ now. now.k;
-}
-
-abbrev pub backward-impl-Backward-link : goal.backward-impl-Backward-link-given {0}
-backward-impl-Backward-link = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b λ _. Unit;
-  loop-b-2 = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b λ _. Unit;
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k λ _. Unit;
-}

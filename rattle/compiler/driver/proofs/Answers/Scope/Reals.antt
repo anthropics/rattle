@@ -16,20 +16,3 @@ scope-reals-find-loop-member-preserved known =
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
     loops.counted_step member-loop member-steps grind_qf
-
-pub scope-reals-find_all-loop-member-preserved :
-    goal.scope-reals-find_all-loop-member-preserved-goal
-scope-reals-find_all-loop-member-preserved known =
-    let member-loop = known.loop-member.invariant in
-    let member-steps : known.loop-member.member-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    loops.counted_step member-loop member-steps grind_qf
-
-pub scope-reals-find_all-loop-batch-preserved : goal.scope-reals-find_all-loop-batch-preserved-goal
-scope-reals-find_all-loop-batch-preserved known =
-    let batch-loop = known.loop-batch.invariant in
-    let batch-steps : known.loop-batch.batch-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step batch-loop batch-steps grind_qf

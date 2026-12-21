@@ -25,30 +25,3 @@ vector-folds-across = record {
           × (now.args.lanes.count * bytes_in now.args.lanes.width % 16 ≡ 0)
           × (0 < now.args.lanes.count)
         → (now.index % 2 ≡ 0)
-          × (now.index ≤ now.count)
-          × Yields now.args.out.old now.out.old
-              (λ world regs. Shows world regs (Side.Lanes now.args.value now.args.lanes))
-              λ _ regs.
-                HoldsTotal now.args.by now.args.lanes.width regs now.pair
-                  (now.index * per now.args.lanes.width);
-    begun : 0 < now.index;
-    exists : MakesLong now.args.out.old now.out.old now.pair;
-  };
-}
-
-abbrev pub vector-folds-within : goal.vector-folds-within-given {0}
-vector-folds-within = record {
-  loop-left = λ now. record {
-    counted :
-        (now.left ≤ per now.args.w)
-        × ((now.left ≡ 1) ⊎ (now.left ≡ 2) ⊎ (now.left ≡ 4) ⊎ (now.left ≡ 8));
-    main :
-        regroups now.args.by ≡ true
-        → ComputesWhen now.args.out.old now.out.old (λ _ _. Unit)
-            λ _ regs.
-              total now.args.by now.args.w now.left (lane now.args.w (operand regs now.rest))
-              ≡ total now.args.by now.args.w (per now.args.w)
-                  (lane now.args.w (operand regs now.args.word));
-    exists : Makes now.args.out.old now.out.old now.rest;
-  };
-}

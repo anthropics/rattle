@@ -27,32 +27,3 @@ IsEquivNot = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool not b)
 
 notEquiv : IsEquivNot → Equiv {0} Bool Bool
 notEquiv = λ c. record { 0 = not; 1 = c }
-
-uaNot : IsEquivNot → Path (Type 0) Bool Bool
-uaNot = λ c. ⟨x⟩ V x Bool Bool (notEquiv c)
-
-H : IsEquivNot → 𝔽 → 𝕀 → 𝕀 → Type 0
-H = λ c (φ : 𝔽) (x j : 𝕀). hcom 0 1 (Type 0) [φ ↦ z. uaNot c @ z | x = j ↦ z. uaNot c @ z] Bool
-
-g : (c : IsEquivNot) (φ : 𝔽) (m : (j : 𝕀) → H c φ 0 j) (j k : 𝕀) → H c φ k j
-g = λ c (φ : 𝔽) m (j k : 𝕀). coe 0 k (x. H c φ x j) (m j)
-
-underPhi : (c : IsEquivNot) (φ : 𝔽) (m : (j : 𝕀) → H c φ 0 j) (j k : 𝕀)
-         → Sub (H c φ k j) [φ ↦ coe 0 k (x. uaNot c @ 1) (m j)]
-underPhi = λ c (φ : 𝔽) m (j k : 𝕀). let v : H c φ k j = g c φ m j k in in_s v
-
-atJ : (c : IsEquivNot) (φ : 𝔽) (m : (j : 𝕀) → H c φ 0 j) (j k : 𝕀)
-    → Sub (H c φ k j) [j = 0 ∨ j = 1 ↦ [j = 0 ↦ coe 0 k (x. H c φ x 0) (m 0) | j = 1 ↦ coe 0 k (x. H c φ x 1) (m 1)]]
-atJ = λ c (φ : 𝔽) m (j k : 𝕀). let v : H c φ k j = g c φ m j k in in_s v
-
-atK : (c : IsEquivNot) (φ : 𝔽) (m : (j : 𝕀) → H c φ 0 j) (j k : 𝕀)
-    → Sub (H c φ k j) [k = 0 ∨ k = 1 ↦ [k = 0 ↦ m j | k = 1 ↦ coe 0 1 (x. H c φ x j) (m j)]]
-atK = λ c (φ : 𝔽) m (j k : 𝕀). let v : H c φ k j = g c φ m j k in in_s v
-
--- and hcom in such a type: under φ it is hcom in Bool
-hg : (c : IsEquivNot) (φ : 𝔽) (t : (y j : 𝕀) → H c φ 0 j) (j k : 𝕀) → H c φ 0 j
-hg = λ c (φ : 𝔽) t (j k : 𝕀). hcom 0 1 (H c φ 0 j) [k = 0 ↦ y. t y j] (t 0 j)
-
-hUnderPhi : (c : IsEquivNot) (φ : 𝔽) (t : (y j : 𝕀) → H c φ 0 j) (j k : 𝕀)
-          → Sub (H c φ 0 j) [φ ↦ hcom 0 1 (uaNot c @ 1) [k = 0 ↦ y. t y j] (t 0 j)]
-hUnderPhi = λ c (φ : 𝔽) t (j k : 𝕀). let v : H c φ 0 j = hg c φ t j k in in_s v

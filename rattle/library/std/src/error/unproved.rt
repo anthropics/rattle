@@ -32,37 +32,3 @@ macro_rules! downcasts {
                 self.error_outline(Private).is::<T>()
             }
 
-            #[inline]
-            #[partial]
-            fn downcast_ref<T: Error + NotGeneric + 'static>(self) -> Option<&'a T> {
-                if self.is::<T>() { Some(unsafe { &*address_of_hidden(&*self).cast() }) } else { None }
-            }
-        }
-
-        impl<'a> DowncastMut<'a> for &'a mut (dyn Error $(+ $bound)* + 'static) {
-            #[inline]
-            #[partial]
-            fn downcast_mut<T: Error + NotGeneric + 'static>(self) -> Option<&'a mut T> {
-                if self.is::<T>() { Some(unsafe { &mut *address_of_hidden(&*self).cast() }) } else { None }
-            }
-        }
-
-        impl Downcast for Box<dyn Error $(+ $bound)*> {
-            #[inline]
-            #[partial]
-            fn downcast<T: Error + NotGeneric + 'static>(self) -> Result<Box<T>, Self> {
-                if !self.is::<T>() {
-                    return Err(self);
-                }
-                let data = address_of_hidden(&*self);
-                intrinsics::forget(self);
-                Ok(unsafe { Box::from_raw(data.cast()) })
-            }
-        }
-    };
-}
-
-downcasts!();
-downcasts!(Drop);
-downcasts!(Drop Send);
-downcasts!(Drop Send Sync);

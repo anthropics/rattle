@@ -6,11 +6,3 @@
 -- refused because its type is now what stands for another check that waits, and goes on waiting for that one. At the end the expected type decides {B}. The
 -- second tuple and `c.0` are let through, and the look goes back to the first tuple, which waited for them.
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev k : {A : Type 0} → A → {B : Type 1} → (b : B) → (g : B → Type 0) → (g b → A) → B
-k a b g h = b
-
-t : Type 0 × Type 0
-t = k (zero , zero) (ℕ × ℕ , ℕ) (λ c. c.0) (λ x. x)

@@ -22,26 +22,3 @@ output input = do pixels ← picture (3 ÷ 100_000) net (scene input); only (ppm
 
 abbrev pub IsEnd : Exchange → Type 0
 IsEnd call = (is_transfer "read" 0 call ≡ true) × (call.result ≡ pos 0)
-
-abbrev pub Failed : List Exchange → Type 0
-Failed calls = (call : Exchange) × Mem call calls × (call.result <ℤ pos 0)
-
--- The calls did nothing but read.
-abbrev pub Reading : List Exchange → Type 0
-Reading calls = (input : List ℕ) × Transfers 0 1 calls input []
-
--- They read this input to its end, wrote these bytes, and did nothing else.
-abbrev pub Moved : List Exchange → (input written : List ℕ) → Type 0
-Moved calls input written =
-    Transfers 0 1 calls input written × (call : Exchange) × Mem call calls × IsEnd call
-
--- What they wrote is a picture of what they read, all but the `rest` of it.
-abbrev pub Wrote : List Exchange → (rest : List ℕ) → Type 1
-Wrote calls rest =
-    (input written : List ℕ) × Moved calls input written × (written ++ rest ∈ output input)
-
-abbrev pub Runs : List Exchange → Type 1
-Runs calls = Reading calls ⊎ ((rest : List ℕ) × Wrote calls rest)
-
-abbrev pub Exits : (status : ℕ) → List Exchange → Type 1
-Exits status calls = ((status ≡ 0) × Wrote calls []) ⊎ ((status ≡ 1) × Failed calls)

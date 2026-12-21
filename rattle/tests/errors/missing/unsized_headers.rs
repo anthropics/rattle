@@ -16,21 +16,3 @@ impl Watered for dyn Plant {
         self.thirst() * 7
     }
 }
-
-struct Seed;
-
-struct Pot {
-    room: usize,
-}
-
-trait Holds<Load: ?Sized> {
-    fn holds(&self, load: &Load) -> bool;
-}
-
-impl Holds<[Seed]> for Pot {
-    fn holds(&self, load: &[Seed]) -> bool {
-        load.len() <= self.room
-    }
-}
-
-fn main() {}

@@ -17,21 +17,3 @@ error: `Started<Once<T>>` could have two ids: it holds an impl that comes from a
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: `Started<Once<T>>` doesn't implement `Any`, since `Started<Once<T>>` could have two ids: it holds an impl that comes from a bound or an `impl Trait`, or that clones a tuple or an array
-  --> any_held.rt:49:5
-   |
-49 |     TypeId::of::<Started<Once<T>>>()
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-error: `Started<S>` doesn't implement `Any`, since `Started<S>` could have two ids: it holds an impl that comes from a bound or an `impl Trait`, or that clones a tuple or an array
-  --> any_held.rt:53:5
-   |
-53 |     TypeId::of::<Started<S>>()
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-error: `Started<{hidden type 1 of source}>` could have two ids: it holds an impl that comes from a bound or an `impl Trait`, or that clones a tuple or an array
-  --> any_held.rt:65:5
-   |
-65 |     id_of(&Started(source()))
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
-
-found 6 errors

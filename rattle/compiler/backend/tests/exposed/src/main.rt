@@ -18,22 +18,3 @@ impl Shape for Dot {
 
 #[derive(Drop)]
 struct Flipped<T> {
-    inner: T,
-}
-
-impl<T: Shape> Shape for Flipped<T> {
-    fn code(&self) -> u8 {
-        self.inner.code() ^ 2
-    }
-}
-
-#[inline(never)]
-fn through(shape: &dyn Shape) -> u8 {
-    shape.code()
-}
-
-fn main() -> u8 {
-    let once = Flipped { inner: Dot };
-    let twice = Flipped { inner: Flipped { inner: Dot } };
-    through(&once) ^ through(&twice)
-}

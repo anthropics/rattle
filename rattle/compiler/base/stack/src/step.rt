@@ -19,24 +19,3 @@ impl<Task, Frame, Value, Error> Step<Task, Frame, Result<Value, Error>> {
     #[inline(always)]
     pub fn or_error(step: Result<Self, Error>) -> Self
         ensures { result ≡ or_error step }
-    {
-        match step {
-            Ok(step) => step,
-            Err(error) => Step::Done(Err(error)),
-        }
-    }
-}
-
-impl<Task, Frame, Value> Step<Task, Frame, Option<Value>> {
-    ghost { from Rattle.stack.specs.Machine use or_none };
-
-    #[inline(always)]
-    pub fn or_none(step: Option<Self>) -> Self
-        ensures { result ≡ or_none step }
-    {
-        match step {
-            Some(step) => step,
-            None => Step::Done(None),
-        }
-    }
-}

@@ -25,30 +25,3 @@ passes-lowering-lower_code = record {
             × ArePromoted items typed.items now.args.promoted.now
           → Follows items
               (flat_map (Plan.for_body items typed.items now.args.has_static)
-                (take id-index typed.bodies))
-              now.out-initial.old now.out.old);
-}
-
-abbrev pub passes-lowering-lower_in_order : goal.passes-lowering-lower_in_order-given {0}
-passes-lowering-lower_in_order = record {
-  loop-own = λ now. loops.Counted now.own-iterator-initial now.own-iterator λ own-index.
-      (ordered : _) × AreOrdered (take own-index now.own-iterator-initial) ordered
-      × Declares now.out-initial.old now.out.old ordered;
-}
-
-abbrev pub passes-lowering-lower_local_items : goal.passes-lowering-lower_local_items-given {0}
-passes-lowering-lower_local_items = record {
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
-      Follows now.args.view.items.now
-        (map (λ it. Plan.item now.args.view.local.now it.path.id)
-          (take item-index now.args.local.now))
-        now.out-initial.old now.out.old;
-}
-
-abbrev pub passes-lowering-lower_strings : goal.passes-lowering-lower_strings-given {0}
-passes-lowering-lower_strings = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index.
-      (items : _)
-      → Follows items (map (λ it. Plan.string it.0 it.1) (take id-index now.args.strings.now))
-          now.out-initial.old now.out.old;
-}

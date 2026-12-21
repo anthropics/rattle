@@ -24,29 +24,3 @@ fn churn(seed: usize) {
 fn cleared(len: usize, count: usize) -> usize {
     let freed: Vec<Vec<u8>> = (0..count).map(|_| vec![1u8; len]).collect();
     let addresses: Vec<usize> = freed.iter().map(|it| address(it)).collect();
-    drop(freed);
-
-    let zeros: Vec<Vec<u8>> = (0..count).map(|_| Vec::zeroed(len)).collect();
-    assert!(zeros.iter().all(|it| it.iter().all(|byte| *byte == 0)));
-    zeros.iter().filter(|it| addresses.contains(&address(it))).count()
-}
-
-fn main() -> u8 {
-    let first = vec![1u8; 3 * MIB];
-    let at = address(&first);
-    std::thread::spawn(move || drop(first)).join();
-
-    let larger = Vec::<u8>::with_capacity(3 * MIB + MIB / 2);
-    let much_smaller = Vec::<u8>::with_capacity(MIB);
-    assert!(address(&larger) != at && address(&much_smaller) != at);
-
-    let words = Vec::<u64>::with_capacity(MIB / 4);
-    assert!(address(&words) == at);
-
-    assert!(cleared(MIB, 8) == 8 && cleared(5 * MIB, 1) == 0);
-
-    let other = std::thread::spawn(|| churn(1));
-    churn(2);
-    other.join();
-    0
-}

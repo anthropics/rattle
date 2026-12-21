@@ -6,11 +6,3 @@
 -- `half (suc k)` is refused too (an inner `elim` re-binds nothing, so the outer hypothesis is
 -- not read through it): the inner hypothesis is reached by naming it, `suc (k → h)`.
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev half : ℕ → ℕ
-half = elim
-  [ zero ↦ zero
-  | suc n ↦ elim n [ zero ↦ zero | suc k ↦ suc (half k) ]
-  ]

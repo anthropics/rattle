@@ -19,23 +19,3 @@ from mathlib.Prelude.Algebra use
     AddMonoid-to_zero, AddZero-to_add, AddZero-to_zero, Algebra-id, Algebra-to_module,
     DivisionRing-to_ring, DivisionSemiring-to_semiring, Monoid-to_mul, MulOne-to_mul,
     NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Ring-to_add_comm_group,
-    Semifield-to_comm_semiring, ◌→ₗ⟨◌⟩◌
-from mathlib.Prelude.Analysis use
-    Complex-coded, Complex-comm_ring, DenselyNormedField-to_normed_field,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedDivisionRing-to_normed_ring,
-    NormedField-to_field, NormedField-to_normed_division_ring, NormedField-to_normed_space,
-    NormedRing-to_non_unital_normed_ring, RcLike-to_densely_normed_field, Real-rc_like,
-    SeminormedAddCommGroup-to_add_comm_group, ℂ, ℝ
-mod Complex where
-  pub from mathlib.LinearAlgebra.Complex.Module.Complex use algebra
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul
-
-unfoldable abbrev pub to_matrix-rotation-cast :
-    (x : let l = NormedSpace.complex_to_real.to_module in ◌→ₗ⟨◌⟩◌ ℂ ℝ ⦃modRM = l⦄ ℂ ⦃modRN = l⦄)
-    → let l = Complex.algebra in
-      let l' = Algebra.to_module {R = ℝ} {A = ℂ} ⦃algRA = l⦄ in
-      ◌→ₗ⟨◌⟩◌ ℂ ℝ ⦃modRM = l'⦄ ℂ ⦃modRN = l'⦄
-unfolding Complex.mul DFunLike.coe
-to_matrix-rotation-cast x = x

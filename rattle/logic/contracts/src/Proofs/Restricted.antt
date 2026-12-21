@@ -20,25 +20,3 @@ from RattleTypes.SameName {𝓁} use same_name
 from std.List use [], ◌∷◌
 from std.Path use refl, subst
 
-abbrev pub restricted_impls : Restriction → MarkerImpls
-restricted_impls r = record {
-  copy = [ (r.id, unconditional (SameName (Restricted r))) ];
-  any = [];
-  rules = [];
-}
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (r : Restriction) (it : Defines r.id (restricted_type r)) where
-  pub restricted_copies : CopyLaws (Restricted r)
-  restricted_copies = copied_whole it r.concrete nothing (λ _. refl) (λ _ _ _ _. refl) twice
-    where
-      twice : (b : Name)
-          → Subtype b nothing
-          → (m : Model) (v : Value)
-          → own (item r.concrete r.id b) m v
-            ⊢ own (item r.concrete r.id b) m v ∗ own (item r.concrete r.id b) m v
-      twice _ sub_nothing m v = restricted_twice r it m v
-
-  pub restricted_impls_are_sound : (K : Markers) → ImplsAreSound K (restricted_impls r)
-  restricted_impls_are_sound K = record {
-    copy = (λ T is _. subst CopyLaws (same_name (Restricted r) T is) restricted_copies, tt);
-  }

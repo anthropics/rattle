@@ -12,17 +12,3 @@ F zero = ℕ → ℕ
 F (suc n) = ℕ
 
 abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-abbrev pty : (m a : ℕ) → ℕ → F (sel m a)
-pty zero a y = y
-pty (suc m) a y = λ k. k
-
-data P : Type 0 where
-  mk : (a : ℕ) → F a → P
-
-abbrev f : (p : P) → ℕ → ℕ
-f (mk zero g) k = zero
-f (mk (suc a) y) zero = zero
-f (mk (suc a) y) (suc k) = f (mk (sel (suc zero) a) (pty (suc zero) a y)) k

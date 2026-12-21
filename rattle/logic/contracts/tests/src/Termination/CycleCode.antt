@@ -17,22 +17,3 @@ abbrev pub run_job : Function
 run_job =
     generic_fn (over 1 []) [] (int u8) [ int u8 ]
       λ result. call result (method (known 0) 770 0 []) [] ⨾ return (copy result) ⨾ skip
-
-abbrev pub job_for_byte : Impl
-job_for_byte = record {
-  trait = 770;
-  generics = over 0 [ type_term (int u8) ];
-  parts = [ 0 ];
-  constants = [];
-  methods = [ (771, []) ];
-}
-
-abbrev pub job : Function
-job =
-    generic_fn (over 0 [ impl_term 771 [] ]) [] (int u8) [ int u8 ]
-      λ result. call result (function 770 [ known 0 ]) [] ⨾ return (copy result) ⨾ skip
-
-abbrev pub apply_to_itself : Function
-apply_to_itself =
-    fn [ non_null ] (int u8) [ int u8 ]
-      λ f result. call result (indirect (copy f)) [ copy f ] ⨾ return (copy result) ⨾ skip

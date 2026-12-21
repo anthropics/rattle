@@ -10,14 +10,3 @@ struct Again;
 
 impl Drop for Again {
     fn drop(&mut self) {
-        AGAIN.replace(None);
-    }
-}
-
-thread_local! {
-    static AGAIN: Option<Again> = None;
-}
-
-fn main() {
-    thread::join(|| AGAIN.replace(Some(Again)), || {});
-}

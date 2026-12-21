@@ -28,33 +28,3 @@ def restart : Sem Unit := do
   let shadow ← unfinishedShadow
   modifyRegs fun r => { r with rip := start.rip, interruptShadow := shadow }
 
-def halt : Sem Unit := do
-  commit
-  stop .halted
-
-def wait (masked : Bool) : Sem Unit := do
-  commit
-  stop (.waiting masked)
-
-/-- `m` is skipped if a debug trap is due, and may be skipped if one is perhaps due. When
-stepping, `stopsStepped` decides. -/
-def unlessTrapped (stopsStepped : Sem Bool) (m : Sem Unit) : Sem Unit := do
-  let r ← regs
-  let untouched := if r.stepsInstructions then stopsStepped else pure true
-  when (!r.trapDue) do when (← if r.trapPending then anyBool else untouched) m
-
-def setResumeFlag : Sem Unit := setSystemFlags fun f => { f with rf := true }
-
-abbrev clearResumeFlag : Sem Unit := setSystemFlags fun f => { f with rf := false }
-
-/-- Set RF, also for a fault or exit that follows. -/
-abbrev persistResumeFlag : Sem Unit :=
-  persist fun r => { r with systemFlags.rf := true }
-
-/-- Stop an instruction that is partly done, to run it again. RF is set (SDM 3B 20.3.1.1, APM 2
-3.1.6), or on AMD may stay clear. -/
-def suspendInstruction : Sem Unit := do
-  when ((← startRegs).systemFlags.rf || !(← shows .suspendKeepsRf)) setResumeFlag
-  restart
-
-end X86.Sem

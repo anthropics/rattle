@@ -29,34 +29,3 @@ fn multiplies(f: &mut Func, times: u32) {
                 w: Width::W32,
                 dst,
                 lhs: reg(dst),
-                rhs: reg(five),
-            };
-            build::push(f, line);
-        }
-    }
-    store(f, Width::W64, at(WORDS, 0), reg(words[0]));
-    store(f, Width::W64, at(WORDS, 8), reg(words[1]));
-    done(f, entry);
-}
-
-/// How many lines on lanes come just after a like one.
-fn side_by_side(f: &Func) -> u32 {
-    let mut count = 0;
-    for row in 1..f.ninsts {
-        if let (Inst::Lanes { op, .. }, Inst::Lanes { op: other, .. }) = (
-            f.insts[row - 1],
-            f.insts[row],
-        ) {
-            count += lanes::same(op, other) as u32;
-        }
-    }
-    count
-}
-
-/// Each product is a shift and a sum, and those of the two words stand together.
-pub fn cases(r: &mut Run) {
-    for times in [100, 2000] {
-        multiplies(&mut r.f, times);
-        assert!(side_by_side(r.simplified(false)) == 2 * times);
-    }
-}

@@ -30,34 +30,3 @@ impl Function {
     }
 
     /// The mark of an `f64` that narrows as the value's size does.
-    fn search_narrow(self, x: f64, guess: u64) -> u64
-        requires { specs.refined.IsAsked self x }
-        ensures { specs.narrowing.NarrowsAlike (specs.refined.answer self x) result }
-    {
-        let mut start = min(guess, INFINITE - 1) / SHORT * SHORT;
-        while start + SHORT < INFINITE && self.exceeds(x, start + SHORT).unwrap_or(true) {
-            start += SHORT;
-        }
-        while start > 0 {
-            let Some(is_past) = self.exceeds(x, start) else {
-                return start
-            };
-            if is_past {
-                return start + 2;
-            }
-            start -= SHORT;
-        }
-        2
-    }
-}
-
-/// Whether all that is within a part in 2^50 of the guess narrows alike.
-#[inline]
-fn narrows_clearly(guess: f64) -> bool
-    ensures { result ≡ true → specs.narrowing.NarrowsClearly guess }
-{
-    let size = MaybeNan::new(guess.abs());
-    let below = narrow(choose_bits(size * 0.9999999999999991));
-    let above = narrow(choose_bits(size * 1.0000000000000009));
-    below.to_bits() == above.to_bits()
-}

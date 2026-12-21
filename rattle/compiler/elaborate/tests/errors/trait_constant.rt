@@ -5,10 +5,3 @@
 
 struct Level(u8);
 
-trait Limited {
-    const MOST: Level;
-}
-
-impl Limited for u8 {
-    const MOST: Level = { assert!(1 > 2); Level(0) };
-}

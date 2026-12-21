@@ -14,18 +14,3 @@ abbrev pub filler_from {ℓ} :
     → ◌≡◌ {ℓ} {A = PathP {ℓ} (λ i. ◌≡◌ {ℓ} {A = A} (a₋₀ i) a₁₁) a₋ a₁₋}
         (slide_square_inv {ℓ} A a₀₀ a₁₁ a₋ a₁₀ a₁₋ a₋₀
           (slide_square {ℓ} A a₀₀ a₁₁ a₋ a₁₀ a₁₋ a₋₀ p))
-        p
-filler_from {A = A} a₀₀ a₁₁ {a₋ = a₋} a₁₀ {a₁₋ = a₁₋} {a₋₀ = a₋₀} p = λ m i j.
-    hcom m 1
-      (hcom 1 m (p i j) [
-        | i = 0 ↦ k. meet (λ k'. a₋ k') j k
-        | i = 1 ↦ k. a₁₋ j
-        | j = 0 ↦ k. a₋₀ i
-        | j = 1 ↦ k. join (λ k'. a₋ k') i k
-      ])
-      [
-        | i = 0 ↦ k. meet (λ k'. a₋ k') j k
-        | i = 1 ↦ k. a₁₋ j
-        | j = 0 ↦ k. a₋₀ i
-        | j = 1 ↦ k. join (λ k'. a₋ k') i k
-      ]

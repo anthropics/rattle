@@ -8,13 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-symbol υT
-
-δT : Type 0
-δT = ℕ
-
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
-
-row : (x : T) → (P : T → Type 0) → P (coe 0 1 (i. T) x) → [Υ υT] → P x
-row = λ x P p. λ [Υ υT]. p

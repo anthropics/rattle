@@ -31,36 +31,3 @@ module D (B : Set) where
 module Re (n : ℕ) where
   open D ℕ public
 
--- the neighbor y visible: with y taken for the record, the copy's clause as Agda stores it
--- type-checks too (R's second parameter is a function type that takes the extra argument)
-module DV (B : Set) where
-  module Inner (y : R (R B ℕ) (B → ℕ)) (c : R B ℕ) where
-    open R c public
-
-module ReV (n : ℕ) where
-  open DV ℕ public
-
-one three : ℕ
-one = suc zero
-three = suc (suc (suc zero))
-
--- c0's function gives one, y0's gives three
-c0 : R ℕ ℕ
-c0 = record { fst0 = zero ; inner = record { app = λ _ → one } }
-
-y0 : R (R ℕ ℕ) (ℕ → ℕ)
-y0 = record { fst0 = c0 ; inner = record { app = λ _ _ → three } }
-
-v w u : ℕ
-v = Re.Inner.app zero {y0} c0 zero
-w = ReV.Inner.app zero y0 c0 zero
-u = Re.Alone.app zero c0 zero
-
-v-is : v ≡ one
-v-is = refl
-
-w-is : w ≡ one
-w-is = refl
-
-u-is : u ≡ one
-u-is = refl

@@ -19,23 +19,3 @@ abbrev pub tree-closed-impl-ClosedTree-a-root_of :
 tree-closed-impl-ClosedTree-a-root_of = record {
   loop-self = λ now. HasExpr now.self.now now.current;
 }
-
-abbrev pub tree-closed-impl-ClosedTree-a-written :
-    goal.tree-closed-impl-ClosedTree-a-written-given {0}
-tree-closed-impl-ClosedTree-a-written = record {
-  loop-coercions = λ now. HasExpr now.self.now now.inner;
-}
-
-abbrev pub tree-closed-impl-ClosedTree-a-written_instance :
-    goal.tree-closed-impl-ClosedTree-a-written_instance-given {0}
-tree-closed-impl-ClosedTree-a-written_instance = record {
-  loop-other =
-      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
-}
-
-abbrev pub tree-closed-impl-ClosedTree-a-written_type :
-    goal.tree-closed-impl-ClosedTree-a-written_type-given {0}
-tree-closed-impl-ClosedTree-a-written_type = record {
-  loop-other =
-      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
-}

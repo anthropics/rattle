@@ -20,24 +20,3 @@ fun_ext_iso {A = A} {B = B} {f = f} {g = g} = record {
   inv = fun_ext⁻ {A = A} {B = B} {f = f} {g = g};
   right_inv = λ x x'. x;
   left_inv = λ x x'. x;
-}
-
--- @generated fun_ext_equiv
-unfoldable pub fun_ext_equiv {ℓ ℓ₁} :
-    (A : Type ℓ) (B : A → (i : 𝕀) → Type ℓ₁) (f : (x : A) → B x 0) (g : (x : A) → B x 1)
-    → ◌≃◌ ((x : A) → PathP (λ i. B x i) (f x) (g x)) (PathP (λ i. (x : A) → B x i) f g)
-unfolding fun_ext fun_ext⁻
-fun_ext_equiv A B f g = (self_0, self_1)
-  where
-    self_0 : ((x : A) → PathP (λ i. B x i) (f x) (g x)) → PathP (λ i. (x' : A) → B x' i) f g
-    self_0 = fun_ext {A = A} {B = B} {f = f} {g = g}
-
-    self_1 :
-        IsEquiv {A = (x : A) → PathP (λ i. B x i) (f x) (g x)}
-          {B = PathP (λ i. (x : A) → B x i) f g} self_0
-    self_1 = record {
-      equiv_proof =
-          strict_contr_fibers {A = (x : A) → PathP (λ i. B x i) (f x) (g x)}
-            {B = PathP (λ i. (x : A) → B x i) f g} self_0
-            (fun_ext⁻ {A = A} {B = B} {f = f} {g = g});
-    }

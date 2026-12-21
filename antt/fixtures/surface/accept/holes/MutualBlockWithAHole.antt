@@ -19,24 +19,3 @@ infixl 6 ◌+◌
 abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
-
-mutual
-  data Tree : Type 0 where
-    node : Forest → Tree
-  data Forest : Type 0 where
-    nil : Forest
-    cons : Tree → Forest → Forest
-
-abbrev mutual
-  size : Tree → ℕ
-  size (node f) = suc (sizes f)
-
-  sizes : Forest → ℕ
-  sizes nil = ?
-  sizes (cons t f) = size t + sizes f
-
-data Pair : Type 0 where
-  pair : ℕ → ℕ → Pair
-
-abbrev t : Pair
-t = pair (size (node nil)) (sizes nil)

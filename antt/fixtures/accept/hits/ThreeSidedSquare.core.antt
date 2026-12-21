@@ -13,17 +13,3 @@ data K : Type 0 where
 
 -- the open side
 lid : Path K pt pt
-lid = ⟨i⟩ sq i 1
-
-ind : (P : K → Type 0) (m : P pt) (ms : Ext (i j. P (sq i j)) [i = 0 ↦ m | i = 1 ↦ m | j = 0 ↦ m])
-    (x : K) → P x
-ind = λ P m ms x. elim K {0} P m ms x
-
-ind-sq : (P : K → Type 0) (m : P pt) (ms : Ext (i j. P (sq i j)) [i = 0 ↦ m | i = 1 ↦ m | j = 0 ↦ m])
-    (i j : 𝕀) → Path (P (sq i j)) (ind P m ms (sq i j)) (ms @ i j)
-ind-sq = λ P m ms (i j : 𝕀). ⟨_⟩ ms @ i j
-
--- the method's open side is a dependent path over the lid between m and m
-ind-lid : (P : K → Type 0) (m : P pt) (ms : Ext (i j. P (sq i j)) [i = 0 ↦ m | i = 1 ↦ m | j = 0 ↦ m])
-    → PathP (i. P (lid @ i)) m m
-ind-lid = λ P m ms. ⟨i⟩ ms @ i 1

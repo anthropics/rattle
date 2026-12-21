@@ -21,26 +21,3 @@ impl Iterator for Marked {
         2
     }
 
-    fn last(self) -> Option<u8> {
-        Some(3)
-    }
-}
-
-impl DoubleEndedIterator for Marked {
-    fn next_back(&mut self) -> Option<u8> {
-        None
-    }
-
-    fn nth_back(&mut self, _index: usize) -> Option<u8> {
-        Some(4)
-    }
-}
-
-fn count_of<I: Iterator>(items: I) -> usize {
-    items.count()
-}
-
-fn main() {
-    println!("{:?} {} {:?}", Marked.skip(9).next(), count_of(Marked), Marked.last());
-    println!("{:?} {:?}", Marked.rev().nth(9), Box::new(Marked).nth(9));
-}

@@ -21,25 +21,3 @@ contr = λ A x y p. ⟨i⟩ record
 J : (A : Type 0) (x : A) (P : (y : A) → Path A x y → Type 0)
   → P x (⟨j⟩ x) → (y : A) (p : Path A x y) → P y p
 J = λ A x P d y p.
-  coe 0 1 (i. P ((contr A x y p @ i).fst)
-               ((contr A x y p @ i).snd)) d
-
-JReflOnRefl : (A : Type 0) (x : A) (P : (y : A) → Path A x y → Type 0) → P x (⟨j⟩ x) → P x (⟨j⟩ x)
-JReflOnRefl = λ A x P d. J A x P d x (⟨j⟩ x)
-
--- J's computation rule, propositionally. M i l contracts the type line of J-at-refl (l = 1) to
--- the constant line P x refl (l = 0) by adding the face l = 0 ↦ x to the contraction's
--- composites; alpha is coe along M, from coe along the constant line (l = 0) to J at refl (l = 1);
--- beta retracts coe along the constant line onto d (coe l 1); JRefl composes them.
-M : (A : Type 0) (x : A) (P : (y : A) → Path A x y → Type 0) → 𝕀 → 𝕀 → Type 0
-M = λ A x P (i l : 𝕀). P (hcom 0 1 A [ i = 0 ↦ k. x | i = 1 ↦ k. x | l = 0 ↦ k. x ] x)
-                       (⟨j⟩ hcom 0 j A [ i = 0 ↦ k. x | i = 1 ↦ k. x | l = 0 ↦ k. x ] x)
-
-JRefl : (A : Type 0) (x : A) (P : (y : A) → Path A x y → Type 0) (d : P x (⟨j⟩ x))
-      → Path (P x (⟨j⟩ x)) (J A x P d x (⟨j⟩ x)) d
-JRefl = λ A x P d.
-  let c : P x (⟨j⟩ x) = coe 0 1 (i. P x (⟨j⟩ x)) d in
-  let alpha : Path (P x (⟨j⟩ x)) c (J A x P d x (⟨j⟩ x)) = ⟨l⟩ coe 0 1 (i. M A x P i l) d in
-  let beta : Path (P x (⟨j⟩ x)) c d = ⟨l⟩ coe l 1 (i. P x (⟨j⟩ x)) d in
-  ⟨l⟩ hcom 0 1 (P x (⟨j⟩ x)) [ l = 0 ↦ k. alpha @ k
-                             | l = 1 ↦ k. beta @ k ] c

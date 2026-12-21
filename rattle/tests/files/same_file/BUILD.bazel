@@ -9,13 +9,3 @@ rattle_binary(
     deps = ["//library/std"],
 )
 
-sh_test(
-    name = "run_test",
-    size = "small",
-    srcs = ["run.sh"],
-    args = ["$(rootpath same_file)"],
-    data = ["same_file"],
-    tags = [
-        "runs_program",
-    ],
-)

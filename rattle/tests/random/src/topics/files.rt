@@ -23,27 +23,3 @@ path: $favorite_path $favorite_path $favorite_path $any_path $any_path String::f
 favorite_path: \"text\" \"text\" \"new\" \"new\" \"folder/long\" \"link\" \"dangling\"
 any_path: \"text\" \"new\" \"binary\" \"folder\" \"folder/\" \"folder/long\" \"folder/new\" \"empty\" \"link\" \"dangling\" \"loop\" \"missing\" \"missing/new\" \"text/\" \"text/new\" \"folder/../text\" \"\" \"a\\0b\" \"é\"
 length: 255 256 2045 2046 4095 4096
-contents: \"\" \"abc\" String::from(\"é\\n\") b\"\\xff\" [1u8,2] vec![b'x';$size] &vec![b'y';$size][..]
-bytes: b\"abc\" \"é\\n\".as_bytes() &vec![b'z';$size]
-size: 1 4096 16384 16385 70000
-flag: true true false
-step: outcome(fs::write($path,$contents)); outcome(fs::read($path).map(|v|(v.len(),v.last().copied()))); outcome(fs::read_to_string($path).map(|s|s.len())); outcome(fs::remove_file($path)); outcome(fs::rename($path,$favorite_path)); outcome(fs::rename($any_path,$any_path)); outcome(fs::metadata($path).map(|m|(m.is_file(),m.is_dir(),m.is_file().then_some((m.len(),m.mode()))))); outcome(list($any_path)); outcome::<()>(Err($error)); $session $session $session
-    outcome((|| Ok(fs::metadata($path)?.ino() == fs::metadata($path)?.ino()))());
-    outcome((|| { for _ in 0..40 { $closing } Ok(()) })());
-    outcome((|| { let mut v = Vec::new(); for _ in 0..40 { v.push($opening?); } Ok(()) })());
-    if $size == 1 { for i in 0..60 { outcome(fs::write(format!(\"empty/{i:0>60}\"), \"\")); } outcome(list(\"empty\").map(|v| v.len())); }
-    { let mut f = W(0); $writing*2 }
-    { let mut f = io::stdout(); print!(\"a\"); outcome(f.write_all(b\"b\\n\")); outcome(writeln!(f, \"{}\", 1)); outcome(f.flush()); }
-closing: $opening?; fs::read($path)?; fs::read_dir($path)?.next(); list($any_path)?; fs::read_to_string($path).ok(); fs::write($path,\"\")?;
-    let _v = (Box::new($opening?), vec![$opening?]);
-session:
-    outcome((|| { let mut f = $opening?; $using*4 Ok(()) })());
-opening: File::open($path) File::create($path) OpenOptions::new().read($flag).write($flag)$option$option.open($path) OpenOptions::new()$option$option$option.open($path)
-option: $nothing .read($flag) .write($flag) .create($flag) .truncate($flag) .mode(0o$mode)
-mode: 600 644 777 1640
-using: $writing $writing $step
-    { let mut b = vec![0; $size]; outcome(f.read(&mut b).map(|n| (n, b[..n].last().copied()))); }
-    { let mut b = [0; 2]; outcome(f.read(&mut b).map(|n| b[..n].to_vec())); }
-writing: outcome(f.write($bytes)); outcome(f.write_all($bytes)); outcome(f.flush()); outcome(write!(f,\"{}\",\"abc\"));
-    outcome(Write::write(&mut f, $bytes));
-";

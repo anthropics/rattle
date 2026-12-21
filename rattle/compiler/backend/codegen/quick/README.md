@@ -22,27 +22,3 @@ A vector of up to 128 bytes is some words, like a struct of up to 64. A local or
 
 ## What is proved
 
-All seven steps are proved. `compile` ensures O3's `IsCompiled`, and asks nothing of its caller. `compile_code` ensures `IsCodeFor`, which says the same of the function that the specializer's instructions mean, if the specializer is ready (`specs/Ready`).
-
-No statement says that a pass gains anything, or which functions are accepted. A function is declined if it has a value over 1 MiB or a frame over 2 MiB, or resumes as a coroutine does.
-
-Neither panics. Either may decline, run out of heap or stack, or not end, and code that overflows as it starts meets both statements. Tests bound that: `tests/corpus` counts the functions compiled, `tests/runs` compares 26 compiled programs with the interpreter, `tests/vectors` does both for vectors, `tests/picks` for branches that pick a value, `tests/selects` for operators that do, `tests/settled` for comparisons that have one answer, `tests/products` for both halves of a product, `tests/turns` for rotations by a value, `tests/float_moves` for where floats are loaded and kept, and for quotients by powers of two, and `tests/fetches` for atomic `and`, `or` and `xor`.
-
-`black_box` gives its operand. The call around it hides the value, since the specializer never inlines it.
-
-An integer of 128 bits is two words. Its sums, differences and products are compiled, also those that saturate or tell of an overflow, and so are its quotients, remainders, negation, absolute value, shifts, rotations, comparisons, `min` and `max`, bitwise operators, counts of bits, swapped bytes, reversed bits, switches, casts between integers that keep the low bits, and casts to and from floats. A function with any other operation on one, such as a sum with a carry, a widening product or a saturating cast between integers, is left to the baseline generator. So is one with a value over 1 MiB, a frame over 2 MiB, or storage that is aligned to more than 16 bytes.
-
-- **One meaning, any placement.** Reading is right wherever the objects turn out to be. The allocator hides exactly the objects that the last program doesn't mention.
-- **Pointers to a hidden object are marked.** A program that lets a mark out gives up. Reading shows that such states don't matter, a pass has to keep them, and the last program has no mark.
-- **A stuck program allows anything.** Reading shows that MIR has faulted by then.
-- **Both readers share one instance of O3's `Reader`** (`../common/tracking`), so calls, entries and returns use the rules in `../common/rules`.
-
-| Folder | What it has |
-|---|---|
-| `ir/` | The operations and their meaning |
-| `stages/` | What each stage ensures, and that the stages add up. Read `Stages` first |
-| `rules/` | The theory of reading, building and promoting |
-| `sweeping/` | The theory of the sweep |
-| `machine/`, `emission/` | What allocating and choosing ensure, and that chosen lines do what their program does |
-| `src/`, `specs/`, `proofs/` | The code, its contracts and their proofs. `lemmas/Passes` has the theory of deciding and threading: a search proposes new code, and a check runs old and new |
-| `tests/` | Programs that meet the stages, wrong ones that are refused, bounds on a corpus, branches that have to go, and runs |

@@ -21,25 +21,3 @@ from std.List use [], ◌∷◌
 
 abbrev pub format : Format Of-Header
 format = do
-  path ← format_of_FullName
-  visibility ← format_of_Visibility
-  lang ← format_of_Option format_of_LangItem
-  table ← format_of_Table
-  generics ← format_of_Generics
-  kind ← format_of_ItemKind
-  constant ← format_of_Option (format_of_Pair format_of_Owner format_of_Initializer)
-  stage ← compact w64
-  defines ← format_of_Option format_of_ItemId
-  variant ← format_of_Option (format_of_Pair format_of_u32 format_of_u32)
-  return (record {
-    path = path;
-    visibility = visibility;
-    lang = lang;
-    table = table;
-    generics = generics;
-    kind = kind;
-    constant = constant;
-    stage = stage;
-    defines = defines;
-    variant = variant;
-  })

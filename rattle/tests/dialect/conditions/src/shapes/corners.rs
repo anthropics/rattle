@@ -2,6 +2,3 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #![allow(unused)]
-#![cfg(windows)]
-
-pub const COUNT: u8 = 3;

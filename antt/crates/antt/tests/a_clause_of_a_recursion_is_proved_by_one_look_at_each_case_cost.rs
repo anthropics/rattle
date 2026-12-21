@@ -33,37 +33,3 @@ fn text() -> String {
     });
     t.push_str("\nmutual\n  one : T → T\n  one l = l\n  one (neg a) = neg (other a)\n");
     each(&mut t, &|k| {
-        format!("  one (n{k} a b) = n{k} (one a) (other b)")
-    });
-    t.push_str("  other : T → T\n  other l = l\n  other (neg a) = one a\n");
-    each(&mut t, &|k| {
-        format!("  other (n{k} a b) = n{k} (other a) (one b)")
-    });
-    t
-}
-
-#[test]
-fn the_clauses_of_a_recursion_over_a_wide_type_are_cheap_to_prove() {
-    antt_terms::with_large_stack(|stack| {
-        // (a fixture's path, for its project; the text is made here)
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/surface/accept/clauses/AMatchComesToItsClauseInOneLayer.antt")
-            .canonicalize()
-            .expect("the fixture beside crates/");
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_path(&path, &text(), opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        for name in ["two-down", "beneath", "one"] {
-            let d = (checked.decls.iter().find(|d| d.name == name))
-                .unwrap_or_else(|| panic!("no declaration {name}"));
-            assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
-            let kernel = d.steps.kernel;
-            eprintln!("`{name}`: {kernel} kernel steps");
-            // (with the step written in place: 3 to 9 million)
-            assert!(
-                kernel <= 500_000,
-                "`{name}` took {kernel} kernel steps (bound 500,000): the step of its recursion is probably run wherever two memos are compared"
-            );
-        }
-    });
-}

@@ -31,35 +31,3 @@ lengths-sort = record {
 }
 
 abbrev pub lengths-join : given.lengths-join-given
-lengths-join = record { joins = λ now. now.made ≤ 288; joins-measure = λ now. now.n - now.made }
-
-abbrev pub lengths-ranked : given.lengths-ranked-given
-lengths-ranked = record { depths = λ _. Unit {0}; depths-measure = λ now. now.n - now.depth }
-
-abbrev pub lengths-ranked_short : given.lengths-ranked_short-given
-lengths-ranked_short = record {
-  joins = λ now. now.head ≤ 288;
-  joins-measure = λ now. now.n - now.head;
-  lighter = λ now. now.at ≤ 288;
-  lighter-measure = λ now. now.n - now.at;
-  depths = λ _. Unit {0};
-  depths-measure = λ now. 8 - now.len;
-}
-
-abbrev pub lengths-fit : given.lengths-fit-given
-lengths-fit = record {
-  space = λ _. Unit {0};
-  space-measure = λ now. 16 - now.len;
-  times = λ _. Unit {0};
-  times-measure = λ now. now.times;
-  shorter = λ now. now.len < now.most;
-  shorter-measure = λ now. now.len;
-}
-
-abbrev pub lengths-code_lengths : given.lengths-code_lengths-given
-lengths-code_lengths = record {
-  lengths = λ now. (now.len ≤ 15) × (now.at ≤ 292);
-  lengths-measure = λ now. now.len;
-  symbols = λ now. now.at ≤ 292;
-  symbols-measure = λ now. now.end - now.at;
-}

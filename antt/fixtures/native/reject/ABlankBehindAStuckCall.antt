@@ -9,13 +9,3 @@ record One : Type 0 where
 
 data Q : Type 0 → Type 1 where
   mkQ : (A : Type 0) → Q A
-
-abbrev Fam : ℕ → Type 0
-Fam zero = One
-Fam (suc n) = ℕ
-
-later : {B : 𝕀 → Type 0} → B 0 → ((i : 𝕀) → Q (B i)) → ℕ
-later b q = zero
-
-at-one : ((i : 𝕀) → ℕ [ i = 0 ↦ 1 ]) → ℕ
-at-one q = later _ (λ i. mkQ (Fam (q i + 0)))

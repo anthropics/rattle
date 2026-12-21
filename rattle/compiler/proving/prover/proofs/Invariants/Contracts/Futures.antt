@@ -27,32 +27,3 @@ contracts-futures-find_rules = record {
   loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index. Unit;
   loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. Unit;
   loop-lent = λ now. Unit;
-}
-
-abbrev pub contracts-futures-held_by : goal.contracts-futures-held_by-given {0}
-contracts-futures-held_by = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-index-2 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-2-at. Unit;
-  loop-step = λ now. loops.Counted now.step-iterator-initial now.step-iterator λ step-index. Unit;
-}
-
-abbrev pub contracts-futures-may_open_private_fields :
-    goal.contracts-futures-may_open_private_fields-given {0}
-contracts-futures-may_open_private_fields = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub contracts-futures-rules_of : goal.contracts-futures-rules_of-given {0}
-contracts-futures-rules_of = record {
-  loop-frame =
-      λ now. loops.Counted now.frame-iterator-initial now.frame-iterator λ frame-index. Unit;
-  loop-index = λ now. Unit;
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index. Unit;
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-}

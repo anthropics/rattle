@@ -17,21 +17,3 @@ from std.List use List, ◌++◌
 -- that the value kept. The caller also picks the debts that remain.
 abbrev pub paying_drop :
     Name → Lifetime → Dropping → (debts : List Obligation) (kept : Formula) → Owing
-paying_drop T β d debts kept =
-    let plain = drop_contract T β d in
-    record {
-      contract = record {
-        parameters = plain.parameters;
-        result = plain.result;
-        Ghost = plain.Ghost × List Obligation;
-        arguments = λ g. plain.arguments g.0;
-        fold = λ g. plain.fold g.0;
-        during = λ _. β;
-        Suits = λ g t. plain.Suits g.0 t × SameDebts t.owes (debts ++ g.1);
-        pre = λ g. plain.pre g.0;
-        post = λ g. plain.post g.0;
-      };
-      Outcome = Unit {0};
-      owes = λ g _ _. g.1;
-      post = λ _ _ _. kept;
-    }

@@ -16,21 +16,3 @@ use mathlib.Algebra.Ring.Subsemiring.Order.Subsemiring
 use mathlib.Basic.SetLike.Basic.SetLike
 from mathlib.Order.Basic use Subtype-partial_order
 from mathlib.Order.Defs.PartialOrder use PartialOrder
-from mathlib.Prelude.Base use Coded, ↥◌, ◌∈ᵖ◌
-
-pub mod Subalgebra {ℓ κ} {R : Type ℓ} {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-    ⦃sA : Semiring A⦄ ⦃oA : PartialOrder A⦄ where
-  instance pub to_is_ordered_ring :
-      ⦃orA : IsOrderedRing A⦄ ⦃algRA : Algebra R A⦄ (S : Subalgebra R A) → IsOrderedRing (↥ S)
-  unfolding SetLike.coe ◌∈ᵖ◌
-  to_is_ordered_ring S = Subsemiring.to_is_ordered_ring S.to_subsemiring
-
-  instance pub to_is_strict_ordered_ring :
-      ⦃sorA : IsStrictOrderedRing A⦄ ⦃algRA : Algebra R A⦄ (S : Subalgebra R A)
-      → IsStrictOrderedRing (↥ S)
-  unfolding SetLike.coe ◌∈ᵖ◌
-  to_is_strict_ordered_ring S = Subsemiring.to_is_strict_ordered_ring (Subalgebra.to_subsemiring S)
-
-pub from Subalgebra use
-    to_is_ordered_ring as Subalgebra-to_is_ordered_ring,
-    to_is_strict_ordered_ring as Subalgebra-to_is_strict_ordered_ring

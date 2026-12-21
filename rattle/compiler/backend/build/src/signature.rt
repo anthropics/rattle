@@ -19,23 +19,3 @@ pub(crate) fn crates_suit(crates: &[Unit], main: ItemId) -> bool
         if !functions_suit(unit.functions(), main) {
             return false;
         }
-    }
-    true
-}
-
-fn functions_suit(functions: &[Named<PackedFunction>], main: ItemId) -> bool
-    ensures { IsTrue result → Every (SuitsMain main) functions.now }
-{
-    for named in functions {
-        if !suits(named, main) {
-            return false;
-        }
-    }
-    true
-}
-
-fn suits(named: &Named<PackedFunction>, main: ItemId) -> bool
-    ensures { IsTrue result → SuitsMain main named.now }
-{
-    named.id().to_bits() != main.to_bits() || returns_status(&named.item().get())
-}

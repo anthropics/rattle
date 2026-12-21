@@ -21,26 +21,3 @@ same_length _ [] [] _ = refl
 same_length _ [] (_ ∷ _) is = absurd (grind only is)
 same_length _ (_ ∷ _) [] is = absurd (grind only is)
 same_length eq (x ∷ xs) (y ∷ ys) is =
-    ap suc (same_length eq xs ys (both (eq x y) (list_eq eq xs ys) is).1)
-
-finds_nothing : {V : Type 0} (test : ℕ → Bool) (list : List (ℕ × V))
-    → length list ≡ 0
-    → is_some (value_of test list) ≡ false
-finds_nothing _ [] _ = refl
-finds_nothing _ (_ ∷ _) is = absurd (grind only is)
-
-pub equal_maps-returns : needs.equal_maps-returns-goal
-equal_maps-returns it =
-    it.len.ensures.value
-    ∙ same_length _ it.args.one.now it.args.other.now (sym it.eq.ensures.value ∙ it.if-not-eq.is)
-    ∙ sym it.len-2.ensures.value
-
-pub in_empty_map-returns : needs.in_empty_map-returns-goal
-in_empty_map-returns it =
-    it.contains_key.ensures.value default_hasher
-    ∙ finds_nothing _ (entries it.args.map.now) grind
-
-pub in_empty_set-returns : needs.in_empty_set-returns-goal
-in_empty_set-returns it =
-    it.contains.ensures.value default_hasher
-    ∙ finds_nothing _ (entries it.args.set.now) grind

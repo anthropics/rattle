@@ -30,35 +30,3 @@ pub record Items : Type 0 where
 abbrev pub items_of :
     List Library
     → List (ℕ × ℕ)
-    → List Header
-    → LayeredIndex
-    → List LayeredIndex
-    → List (Option ℕ)
-    → Bool
-    → Items
-items_of libraries shared added last others by_lang is_checked = record {
-  libraries = libraries;
-  shared = shared;
-  added = added;
-  last_shard = last;
-  other_shards = others;
-  by_lang = by_lang;
-  is_checked = is_checked;
-}
-
-abbrev pub at_position : Items → ℕ → Option Header
-at_position items position = elim (get_elem? items.shared position) [
-  | Some place ↦
-      and_then (λ (library : Library). get_elem? library.items place.1)
-        (map arc_value (get_elem? items.libraries place.0))
-  | None ↦ get_elem? items.added (position - length items.shared)
-]
-
-abbrev pub position_of : Items → (id : ℕ) → Option ℕ
-position_of items id = positions (shard items.last_shard items.other_shards id) id
-
-abbrev pub with_id : (id : ℕ) → Header → Option Header
-with_id id item = if eqb item.path.id id then Some item else None
-
-unfoldable pub item_at : Items → (id : ℕ) → Option Header
-item_at items id = and_then (with_id id) (and_then (at_position items) (position_of items id))

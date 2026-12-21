@@ -26,31 +26,3 @@ pub fn scene(width: u16, height: u16) -> Scene {
         chalk.block(2900..4900, 4690..4800, -100..1000),
         clay.block(-9000..9000, 0..14000, -9000..-8000),
         // Out of sight, these cut the sunlight to a shaft.
-        plaster.block(-20000..-19500, 15050..30000, -300..14000),
-        plaster.block(-20000..-19500, 0..10400, -300..14000),
-    ];
-    for step in 1..16 {
-        let (x, y) = (540 * step - 5740, 300 * step);
-        things.push(chalk.block(x..x + 440, y - 110..y, -100..1000));
-    }
-    let sun = Sun {
-        center: at(-30000, 15000, 7000),
-        radius: 220,
-        color: rgb(255, 150, 56),
-    };
-    let camera = Camera {
-        eye: at(-3500, 1400, 19000),
-        corner: at(-3900, 7000, -21500),
-        right: at(17120, 0, 4100),
-        down: at(0, -9900, 0),
-    };
-    Scene {
-        things,
-        sun,
-        sky: rgb(1, 5, 12),
-        camera,
-        width,
-        height,
-        noise: Random(0).throws(),
-    }
-}

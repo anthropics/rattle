@@ -19,23 +19,3 @@ pub unsafe fn into_parts<D>(boxed: BoxDyn<D>) -> (NonNull<u8>, NonNull<()>) {
 
 macro_rules! downcast {
     ($($bound:ident)*) => {
-        impl<'b> Box<dyn Any $(+ $bound)* + 'b> {
-            #[inline]
-            pub fn downcast<T: Any>(self) -> Result<Box<T>, Self> {
-                if !self.is::<T>() {
-                    return Err(self);
-                }
-                let data = self.data;
-                crate::intrinsics::forget(self);
-                Ok(unsafe { Box::from_raw(data.as_ptr().cast()) })
-            }
-        }
-    };
-}
-
-downcast!();
-downcast!(Send);
-downcast!(Send Sync);
-downcast!(Drop);
-downcast!(Drop Send);
-downcast!(Drop Send Sync);

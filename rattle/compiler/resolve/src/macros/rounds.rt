@@ -27,31 +27,3 @@ pub struct Rounds {
 impl Rounds {
     /// Each block gets twice the rounds of the one before, so these never run out.
     pub fn enough() -> Vec<Rounds> {
-        let mut all = Vec::new();
-        for _ in 0..usize::BITS {
-            all.push(Rounds {
-                made: OnceCell::new(),
-                earlier: None,
-                tries: OnceCell::new(),
-            });
-        }
-        all
-    }
-
-    /// The same, for the sources and dependencies that the transcript is of.
-    pub fn repeating(earlier: Option<Transcript>) -> Vec<Rounds> {
-        let mut all = Rounds::enough();
-        if let Some(first) = all.first_mut() {
-            first.earlier = earlier;
-        }
-        all
-    }
-
-    pub(super) fn make(&self, count: usize) -> &[Round] {
-        let mut rounds = Vec::new();
-        for _ in 0..count {
-            rounds.push(Round::new());
-        }
-        self.made.get_or_insert(rounds).as_slice()
-    }
-}

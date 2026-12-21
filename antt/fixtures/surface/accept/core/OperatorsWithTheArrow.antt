@@ -31,35 +31,3 @@ alone n = ← n ⇢ zero
 abbrev as-an-argument : ℕ → ℕ
 as-an-argument n = idf (←◌⇢◌ n zero)
 
-abbrev a-section-applied : ℕ → ℕ → ℕ
-a-section-applied b c = (←◌⇢ b) c
-
-abbrev a-section-in-a-let : ℕ → ℕ
-a-section-in-a-let b = let y = (←◌⇢ b) in y zero
-
-infix 4 ◌←◌
-abbrev ◌←◌ : ℕ → ℕ → W ℕ
-◌←◌ a b = λ k. k a
-
-abbrev first-in-a-bracket : ℕ → W ℕ
-first-in-a-bracket n = (n ← n)
-
-abbrev statements : ℕ → W ℕ
-statements n = do
-  x ← (n ← n)
-  (suc n ← x)
-  (n ← x)
-
-infix 4 ◌∙◌←◌
-abbrev ◌∙◌←◌ : ℕ → ℕ → (ℕ → ℕ) → ℕ
-◌∙◌←◌ a b f = f a
-
--- the last operand reaches as far right as it can, in prefix form too
-abbrev a-λ-at-the-end : ℕ → ℕ
-a-λ-at-the-end n = n ∙ n ← λ x. x
-
-abbrev a-let-at-the-end : ℕ → ℕ
-a-let-at-the-end n = n ∙ n ← let g = idf in g
-
-abbrev under-an-argument : ℕ → ℕ
-under-an-argument n = idf (n ∙ n ← λ x. suc x)

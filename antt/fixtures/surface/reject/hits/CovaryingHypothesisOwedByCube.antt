@@ -14,18 +14,3 @@ data Bool : Type 0 where
   true false : Bool
 data S¹ : Type 0 where
   base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-abbrev E : S¹ → Type 0
-E base = Bool
-E (loop i) = Bool
-data D (s : S¹) : Type 0 where
-  d0 : D s
-  d1 : D s → D s
-data W : Type 0 where
-  wr : ℕ → W
-
-abbrev b12 : (s : S¹) → W → D s → E s → ℕ
-b12 s (wr m) d0 e = m
-b12 base (wr m) (d1 n) e = b12 base (wr m) n e
-b12 (loop k) (wr zero) (d1 n) e = b12 (loop k) (wr zero) n e
-b12 (loop k) (wr (suc m)) (d1 n) e = b12 (loop k) (wr m) (d1 n) e

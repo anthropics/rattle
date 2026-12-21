@@ -6,11 +6,3 @@
 -- Twin of reject/sealed/ASealedConstantWhoseTermDependsOnTheLevel.core.antt.
 
 symbol υU
-
-δU {α} : Type (α + 1)
-δU = Type α
-
-sealed U {α} : Sub (Type (α + 1)) [Υ υU ↦ δU {α}]
-
-row : [Υ υU] → (k0 : Type 1 → Type 0) (k1 : Type 2 → Type 0) → k0 (U {0}) → k1 (U {1}) → (R : Type 0) → (k0 (Type 0) → k1 (Type 1) → R) → R
-row = λ [Υ υU]. λ k0 k1 x y R f. f x y

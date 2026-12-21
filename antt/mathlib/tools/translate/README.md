@@ -23,27 +23,3 @@ A kernel replays each comparison that AnTT will meet, on Lean's terms, and leave
 
 AnTT's kernel reads and types each declaration on its own, so the text is shaped to give it little to do twice.
 
-- **Lets.** A term that occurs several times is bound by a `let`, which states the type at which the term is most often used. A `let` is left out where its type is more than twice as large as what it saves.
-- **Statement and proof.** Where a theorem is an `abbrev`, both begin with the same binders and lets, which the kernel then types once. For that, all theorems but the final ones have explicit binders. Proofs that take long stay shut, so that nothing waits for them.
-- **Closed terms** that many declarations repeat get a name, `closed-…`, after the last declaration that they mention.
-
-## The files
-
-| file | what it does |
-|---|---|
-| `lean/Dump.lean`, `env.rs` | write and read the dump |
-| `term.rs`, `kernel.rs`, `big.rs` | Lean's terms, inference and conversion with a trace |
-| `level.rs`, `items.rs` | levels, copies at `Prop`, and the closure of what is to be translated |
-| `sig.rs`, `decl.rs`, `tr.rs`, `ind.rs` | signatures, declarations, terms, inductive types |
-| `paths.rs`, `twin.rs`, `decast.rs` | casts, twins, and bodies rewritten so that they need no cast |
-| `spell.rs` | one spelling of instances, coercions and abbreviations, and case analyses in place |
-| `lines.rs`, `cases.rs`, `wrap.rs`, `split.rs` | shorter proofs, and large proofs cut into lemmas |
-| `prune.rs` | after all is translated: unused codes go, and a proof that Lean took out of a definition (`_proof_1`) goes back if it has one use |
-| `stated.rs`, `closed.rs` | the types that lets state, and names for closed terms that many declarations repeat |
-| `out.rs`, `print.rs`, `names.rs` | AnTT's terms, their text with shared parts under `let`, and names |
-| `run.rs`, `sigs.rs` | the passes, and the check of the base against Lean's types |
-| `base/` | the table of constants that the base stands for, other proofs of a few lemmas, and the declarations that get casts |
-
-`base/NAMES.tsv` has a row for each part of a Lean constant that the base has by hand. The columns: Lean's name; the levels at which the row serves (`generic`, or `0` for each level that is zero and `_` for the others); the part (`main`, `coded` for its code, `form` for its record in statements, `fields` for its labels, and `K`, `iota`, `native` for the lemmas behind steps that AnTT lacks); the AnTT name, module and binders, where `+` adds a type's code; `N` if its proofs have AnTT's own types and `E` if they are `El`; and how it unfolds.
-
-The output doesn't depend on the number of threads, unless a declaration meets the limit of ten minutes.

@@ -32,36 +32,3 @@ abbrev pub improve-thread-picks-impl-Picks-copy_all :
 improve-thread-picks-impl-Picks-copy_all = record {
   loop-position = λ now.
       loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. length now.b.now.ops ≤ length now.self.old.notes;
-  loop-position-2 = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-2-at.
-          OnlyAdds now.b.now now.args.plan.old now.plan.old now.self.old 8
-          × (now.progress.to ≡ 2 ^ 32 - 1);
-}
-
-abbrev pub improve-thread-picks-next_join : goal.improve-thread-picks-next_join-given {0}
-improve-thread-picks-next_join = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}
-
-abbrev pub improve-thread-picks-has_candidate : goal.improve-thread-picks-has_candidate-given {0}
-improve-thread-picks-has_candidate = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}
-
-abbrev pub improve-thread-picks-has_long_arm : goal.improve-thread-picks-has_long_arm-given {0}
-improve-thread-picks-has_long_arm = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}

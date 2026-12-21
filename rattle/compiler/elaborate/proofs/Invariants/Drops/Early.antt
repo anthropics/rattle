@@ -19,24 +19,3 @@ drops-early-are_apart = record {
 
 abbrev pub drops-early-crowded_releases : drops-early-crowded_releases-given {0}
 drops-early-crowded_releases = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub drops-early-effects : drops-early-effects-given {0}
-drops-early-effects = record { loop-draft = λ now. Unit }
-
-abbrev pub drops-early-insert : drops-early-insert-given {0}
-drops-early-insert = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. now.out.old ≡ now.out-initial.old;
-}
-
-abbrev pub drops-early-start_at : drops-early-start_at-given {0}
-drops-early-start_at = record {
-  loop-position = λ now.
-      loops.Counted now.position-iterator-initial now.position-iterator λ position-index. Unit;
-}

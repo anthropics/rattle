@@ -21,25 +21,3 @@ abbrev plus : ℕ → ℕ → ℕ
 plus zero m = m
 plus (suc n) m = suc (plus n m)
 
-abbrev ign : {k : ℕ} → Px k → ℕ
-ign p = zero
-
--- `{k}` stands in the hole's type, `Px ?k`
-abbrev in-the-goal : ℕ
-in-the-goal = ign ?
-
--- the text at the hole can name `x`, whose value is the blank
-abbrev in-a-let : ℕ
-in-a-let = let x : ℕ = _ in ?
-
--- `down a p` decides `{a}`, and only the hole `{b}`
-abbrev k2 : {a b : ℕ} → ℕ → Px a → Px b → ℕ
-k2 zero p q = zero
-k2 {a = zero} (suc m) p q = zero
-k2 {a = suc a} (suc m) p q = k2 {a = a} m (down a p) ?
-
--- the clause as written decides neither the second call's `_` nor its `{n}`; the first call has its `{n}` all the same
-abbrev f : {n : ℕ} → ℕ → Px n → ℕ
-f {n = zero} m p = zero
-f {n = suc n} zero p = zero
-f {n = suc n} (suc m) p = plus (f {n = n} m (down n p)) (f {n = n} m (down _ ?))

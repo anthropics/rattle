@@ -23,28 +23,3 @@ atOutS = λ (φ : 𝔽). ⟨_⟩ Type 5
 out {u} : (φ : 𝔽) → Sub (Type (u + 1)) [φ ↦ Type u] → Type (u + 1)
 out = λ (φ : 𝔽) s. out_s s
 
-atItsFace : (s : Sub (Type 6) [⊤ ↦ Type 5]) → Path (Type 6) (out {5} ⊤ s) (Type 5)
-atItsFace = λ s. ⟨_⟩ Type 5
-
--- the value is made first (bound by a let), where φ is a variable, and compared under φ afterward
-landsInItsExtent : (φ : 𝔽) (s : Sub (Type 6) [φ ↦ Type 5]) → Sub (Type 6) [φ ↦ Type 5]
-landsInItsExtent = λ (φ : 𝔽) s. let y : Type 6 = out {5} φ s in in_s y
-
-out2 {u} : (φ : 𝔽) → Type (u + 1)
-out2 = λ (φ : 𝔽). out_s (sub {u} φ)
-
-atOut2 : (φ : 𝔽) → Path (Type 6) (out2 {5} φ) (Type 5)
-atOut2 = λ (φ : 𝔽). ⟨_⟩ Type 5
-
-viaSplit {u} : Type (u + 1)
-viaSplit = [⊤ ↦ Type u]
-
-atASplit : Path (Type 6) (viaSplit {5}) (Type 5)
-atASplit = ⟨_⟩ Type 5
-
-appl {u} : Path (Type (u + 1)) (Type u) (Type u) → (i : 𝕀) → Type (u + 1)
-appl = λ p (i : 𝕀). p @ i
-
--- the value is made first (bound by a let), where i is a variable, and compared under i's faces afterward
-meetsItsFaceLater : (p : Path (Type 6) (Type 5) (Type 5)) (i : 𝕀) → Sub (Type 6) [i = 0 ∨ i = 1 ↦ Type 5]
-meetsItsFaceLater = λ p (i : 𝕀). let y : Type 6 = appl {5} p i in in_s y

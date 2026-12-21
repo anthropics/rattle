@@ -18,22 +18,3 @@ fn make()
 
 #[total]
 fn spend()
-    requires* { specs.ticket }
-{}
-
-pub fn bump_between(counter: &mut &mut dyn Counter) {
-    make();
-    counter.bump();
-    spend();
-}
-
-pub fn copy_between(flag: bool) {
-    make();
-    let mut kept = false;
-    if flag {
-        'copy: {
-            kept = flag;
-        }
-    }
-    spend();
-}

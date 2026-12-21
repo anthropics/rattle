@@ -7,11 +7,3 @@
 -- on the goal — `probe.fits = false` with the mismatch — and is not an error of the declaration,
 -- whose status is has-holes, not rejected.
 pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-pub record Wrap : Type 0 where
-  pub inner : ℕ
-
-abbrev w : ℕ → Wrap
-w n = let d : ℕ = suc n in {! n !}

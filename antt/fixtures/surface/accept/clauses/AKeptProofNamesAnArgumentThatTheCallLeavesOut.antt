@@ -9,14 +9,3 @@ data ℕ : Type 0 where
 
 infix 4 ◌≤◌
 data ◌≤◌ : ℕ → ℕ → Type 0 where
-  z≤ : {n : ℕ} → zero ≤ n
-  s≤ : {m n : ℕ} → m ≤ n → suc m ≤ suc n
-
-data G {k : ℕ} {j : ℕ} (p : k ≤ suc j) : Type 0 where
-  gv : G {k = k} {j = j} p
-
-abbrev f : {k : ℕ} → {j : ℕ} → (p : k ≤ suc j) → (m : ℕ) → G {k = k} {j = j} p → ℕ
-f {k} z≤ zero w = zero
-f {k} z≤ (suc m) w = suc (f z≤ m w)
-f (s≤ p) zero w = zero
-f (s≤ p) (suc m) w = suc (f (s≤ p) m w)

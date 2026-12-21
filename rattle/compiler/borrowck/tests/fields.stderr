@@ -15,19 +15,3 @@ error: a borrowed value doesn't live long enough
    |
 20 | fn bad_put<'a, T: Source<Out = &'a u8>>(it: &mut Holder<T>) { let x = 1; it.held = &x; }
    |                                                                                        ^
-note: the borrow is at fields.rt:20:84
-   |
-20 | fn bad_put<'a, T: Source<Out = &'a u8>>(it: &mut Holder<T>) { let x = 1; it.held = &x; }
-   |                                                                                    ^^
-
-error: a borrowed value doesn't live long enough
-  --> fields.rt:23:88
-   |
-23 | fn bad_make<'a, T: Source<Out = &'a u8>>() -> Either<T> { let x = 1; Either::Right(&x) }
-   |                                                                                        ^
-note: the borrow is at fields.rt:23:84
-   |
-23 | fn bad_make<'a, T: Source<Out = &'a u8>>() -> Either<T> { let x = 1; Either::Right(&x) }
-   |                                                                                    ^^
-
-found 4 errors

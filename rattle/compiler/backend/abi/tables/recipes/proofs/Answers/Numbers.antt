@@ -12,16 +12,3 @@ from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
 
 pub numbers-unpack-loop-item-preserved :
     ⦃hidden-0 : bytes-Writer-read-Hidden⦄ → goal.numbers-unpack-loop-item-preserved-goal
-numbers-unpack-loop-item-preserved generics known = grind (usual, common_steps)
-
-pub numbers-unpack-returns :
-    ⦃hidden-0 : bytes-Writer-read-Hidden⦄ → goal.numbers-unpack-returns-goal
-numbers-unpack-returns generics known = search bounds
-
-pub numbers-word_at-returns : goal.numbers-word_at-returns-goal
-numbers-word_at-returns known = grind (usual, common_steps)
-
-pub numbers-words_of-loop-index-preserved : goal.numbers-words_of-loop-index-preserved-goal
-numbers-words_of-loop-index-preserved known =
-    loops.ranged_at (known.loop-index.index + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })

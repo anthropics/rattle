@@ -33,37 +33,3 @@ shared-spots-joining-loop-local-preserved known =
               value =
                   each_pushed Holds known.loop-local.lasting _ so_far.value
                     (inl (way.of_buffer.ensures.value ∙ ap own_loan (sym named)));
-              named = one_more_is_within _ known.loop-local.lasting _ _ so_far.named (
-                  omega only (named, known.requires,
-                    index_in_bounds known.args.pass.now.homes _ _ is_spot.has_home));
-            })
-      | inr way ↦ rw way.lasting-is (elim way.if-is_lent.branch [
-        | inl lent ↦
-            let named = ap (λ (it : Loan). it.local) lent.loan_of.ensures.value in
-            let is_lent = rw lent.if-is_lent.is at way.is_lent.ensures.value in
-            rw (lent.lasting-is, lent.push-then-is_lent.ensures.value)
-              (record {
-                value =
-                    each_pushed Holds known.loop-local.lasting _ so_far.value
-                      (inr (ap (λ (it : Loan). it.source) lent.loan_of.ensures.value));
-                named =
-                    one_more_is_within _ known.loop-local.lasting _ _ so_far.named
-                      (grind_qf only (named, known.requires, is_lent));
-              })
-        | inr own ↦ rw own.lasting-is so_far
-      ])
-    ])
-
-pub shared-spots-rejoin-returns : goal.shared-spots-rejoin-returns-goal
-shared-spots-rejoin-returns known = rw known.end-pass (refl, _, known.lend.ensures.value,
-    rw (bridge.appended known.extend_from_slice.ensures.value)
-      (map-append loan_of known.borrow-lend.new _))
-
-pub shared-spots-rejoin-returns-clause-exists : goal.shared-spots-rejoin-returns-clause-exists-goal
-shared-spots-rejoin-returns-clause-exists known =
-    let named =
-      both_named known.borrow-lend.new known.args.lent.now _
-        (omega only (known.lend.ensures.named, known.requires.1, known.requires.3))
-        known.requires.2 in
-    grind_qf only (known.end-pass, known.requires.0,
-      rw (← bridge.appended known.extend_from_slice.ensures.value) at named)

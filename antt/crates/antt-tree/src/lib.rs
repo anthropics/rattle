@@ -15,19 +15,3 @@
 //! - *run for words*: a second run over a group that is refused or left open, which gathers what its message shows.
 //! - *guest*: text that a plug-in has had antt read.
 #![forbid(unsafe_code)]
-
-pub mod bytes;
-pub mod call;
-pub mod finding;
-pub mod ids;
-pub mod looks;
-pub mod made;
-// (the one printer and parser of names; this crate compiles the file by its path)
-#[path = "../../antt-bytes/src/made.rs"]
-pub mod names;
-pub mod rows;
-pub mod syntax;
-mod walk;
-
-pub use finding::Finding;
-pub use syntax::{Item, Name, Place, Tree};

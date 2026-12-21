@@ -6,11 +6,3 @@
 macro_rules! marks {
     () => { #[cfg_attr(all(), partial)] fn f() {} };
 }
-
-macro_rules! picks {
-    ($attribute:meta) => { mod inner { #![$attribute] } };
-}
-
-marks!();
-
-picks!(dialect(Rattle));

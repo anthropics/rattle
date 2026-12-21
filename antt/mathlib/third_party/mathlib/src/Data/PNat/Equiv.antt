@@ -15,20 +15,3 @@ from mathlib.Prelude.Base use enc, refl, Π_encodes, ℕ, ≡_encodes, ◌≡◌
 from std.Equiv use ◌≃◌
 pub mod Equiv where
   pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
-
-pub mod Equiv where
-  -- An equivalence between `ℕ+` and `ℕ` given by `PNat.nat_pred` and `Nat.succ_pnat`.
-  unfoldable pub pnat_equiv_nat : ℕ+ ≃ ℕ
-  pnat_equiv_nat =
-      mk PNat.nat_pred Nat.succ_pnat (enc PNat.succ_pnat-nat_pred) (enc Nat.nat_pred-succ_pnat)
-
-  pub pnat_equiv_nat_symm_apply : ⟦ symm pnat_equiv_nat ⟧ ≡ Nat.succ_pnat
-  unfolding DFunLike.coe pnat_equiv_nat Nat.succ_pnat
-  pnat_equiv_nat_symm_apply = refl
-
-  pub pnat_equiv_nat_apply : ⟦ pnat_equiv_nat ⟧ ≡ PNat.nat_pred
-  unfolding DFunLike.coe pnat_equiv_nat PNat.nat_pred
-  pnat_equiv_nat_apply = refl
-
--- ── rulesets
-pub ruleset simps = (Equiv.pnat_equiv_nat_symm_apply, Equiv.pnat_equiv_nat_apply)

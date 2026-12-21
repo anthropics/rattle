@@ -25,30 +25,3 @@ Iso-Bool→∙ A = record {
   where
     self_fun : ◌→∙◌ {0, ℓ} (Bool, true) A → Typ {ℓ, ℓ} (λ x'. x') A
     self_fun = λ f. f.0 false
-
-    self_inv_fun : Typ {ℓ, ℓ} (λ x. x) A → Bool → A.0
-    self_inv_fun a false = a
-    self_inv_fun a true = pt {ℓ} A
-
-    self_inv : Typ {ℓ, ℓ} (λ x. x) A → ◌→∙◌ {0, ℓ} (Bool, true) A
-    self_inv = λ a. (self_inv_fun a, λ x. pt {ℓ} A)
-
-    self_right_inv :
-        Section {ℓ, ℓ} {A = ◌→∙◌ {0, ℓ} (Bool, true) A} {B = Typ {ℓ, ℓ} (λ x. x) A} self_fun
-          self_inv
-    self_right_inv = λ a x. self_fun (self_inv a)
-
-    self_left_inv :
-        Retract {ℓ, ℓ} {A = ◌→∙◌ {0, ℓ} (Bool, true) A} {B = Typ {ℓ, ℓ} (λ x. x) A} self_fun
-          self_inv
-    self_left_inv = λ (f, p).
-        Σ-PathP {ℓ, ℓ} {A = λ i. Bool → A.0} {B = λ i f'. ◌≡◌ {ℓ} {A = A.0} (f' true) A.1}
-          {x = ((self_inv (self_fun (f, p))).0, λ j. p 1)} {y = (f, λ j. p j)}
-          (
-            fun_ext {0, ℓ} {A = Bool} {B = λ x x'. A.0} {f = (self_inv (self_fun (f, p))).0} {g = f}
-                (elim [
-                  | false ↦ λ x'. (self_inv (self_fun (f, p))).0 false
-                  | true ↦ λ i. rev {A = A.0} (λ k. p k) i
-                ]),
-            λ i j. join_n {A = A.0} (λ k. p k) i j,
-          )

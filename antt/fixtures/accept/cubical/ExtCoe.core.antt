@@ -31,35 +31,3 @@ afterward = λ A f e (j : 𝕀). λ [j = 0]. ⟨_⟩ f 1
 diag : (A : Type 0) (f : 𝕀 → A) (k : 𝕀) (e : L A f k) → Path (L A f k) (coe k k (z. L A f z) e) e
 diag = λ A f (k : 𝕀) e. ⟨_⟩ e
 
--- a two-dimensional, one-sided boundary whose family AND faces move along the line, observed at
--- swapped and repeated dimensions (§4 item 3)
-M : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (p : (z : 𝕀) → Path (A z) (a z) (a z)) → 𝕀 → Type 0
-M = λ A a p (z : 𝕀). Ext (i j. A z) [i = 0 ↦ a z | j = 0 ↦ p z @ i | j = 1 ↦ a z]
-
-swapped : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (p : (z : 𝕀) → Path (A z) (a z) (a z)) (m : M A a p 0) (k l : 𝕀) → A 1
-swapped = λ A a p m (k l : 𝕀). (coe 0 1 (z. M A a p z) m) @ l k
-
-swappedOnFace : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (p : (z : 𝕀) → Path (A z) (a z) (a z)) (m : M A a p 0) (k l : 𝕀)
-              → [k = 0] → Path (A 1) (swapped A a p m k l) (p 1 @ l)
-swappedOnFace = λ A a p m (k l : 𝕀). λ [k = 0]. ⟨_⟩ p 1 @ l
-
-repeated : (A : 𝕀 → Type 0) (a : (z : 𝕀) → A z) (p : (z : 𝕀) → Path (A z) (a z) (a z)) (m : M A a p 0) (k : 𝕀)
-         → [k = 1] → Path (A 1) ((coe 0 1 (z. M A a p z) m) @ k k) (a 1)
-repeated = λ A a p m (k : 𝕀). λ [k = 1]. ⟨_⟩ a 1
-
--- ---- no boundary: plain coe ----
--- A boundary-less extension type coerces pointwise — plain coe under the abstraction, no
--- empty-tube composite around it (docs/kernel/extension-types.md §4, second coe rule; cubical.md
--- Ext row). The rule is selected by the TYPE's
--- boundary being ⊥ — decided at fresh dimensions with the cofibration theory (§4 item 8; the
--- other spellings of "no boundary", a face 0 = 1 or i = 0 ∧ i = 1, are dead faces and refused at
--- formation: reject/cubical/ExtDeadFace) — and never by "no face survives at these dimensions",
--- which restriction can change (§4 item 7; ExtConjunctive).
-
-coeFree : (A : 𝕀 → 𝕀 → Type 0) (e : Ext (i. A 0 i) []) (j : 𝕀) → A 1 j
-coeFree = λ A e (j : 𝕀). (coe 0 1 (z. Ext (i. A z i) []) e) @ j
-
-same : (A : 𝕀 → 𝕀 → Type 0) (e : Ext (i. A 0 i) []) (j : 𝕀)
-     → Path (A 1 j) (coeFree A e j) (coe 0 1 (z. A z j) (e @ j))
-same = λ A e (j : 𝕀). ⟨_⟩ coeFree A e j
-

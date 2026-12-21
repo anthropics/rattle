@@ -13,17 +13,3 @@ pub use crate::vec::{ExtendZeroed, Vec};
 pub use crate::{
     Debug, dbg, eprint, eprintln, format, format_args, print, println, thread_local, vec, write, writeln,
 };
-
-/// An unconfined crate has these too, so that its panics print their messages.
-pub mod unconfined {
-    pub use crate::rt::{Expect, ExpectErr, Unwrap, UnwrapErr};
-    pub use crate::{
-        assert, assert_eq, assert_ne, debug_assert, debug_assert_eq, debug_assert_ne, panic, todo,
-        unimplemented, unreachable,
-    };
-}
-
-/// For code that imports the heap's types from here. It has all the other names already.
-pub mod v1 {
-    pub use super::{Box, String, ToOwned, ToString, Vec};
-}

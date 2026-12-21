@@ -16,20 +16,3 @@ data W : Type 0 where
 
 abbrev T : ℕ → Type 0
 T zero = Un
-T (suc n) = W
-
-data P : Type 0 where
-  mk : (n : ℕ) → T n → P
-
-abbrev pn : P → ℕ
-pn (mk n g) = n
-
-abbrev f : (p : P) → T (pn p) → ℕ → ℕ
-f (mk zero g) q zero = zero
-f (mk zero g) q (suc k) = zero
-f (mk (suc a) y) (w (zero , zero)) zero = zero
-f (mk (suc a) y) (w (zero , suc v)) zero = zero
-f (mk (suc a) y) (w (suc u , v)) zero = zero
-f (mk (suc a) y) (w (zero , zero)) (suc k) = f (mk zero tt) tt k
-f (mk (suc a) y) (w (zero , suc v)) (suc k) = zero
-f (mk (suc a) y) (w (suc u , v)) (suc k) = zero

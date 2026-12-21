@@ -20,24 +20,3 @@ fn kernel_steps(mark: &str, line: &str, n: usize) -> u64 {
          t : (P : ℕ → Type 0) (x : ℕ) (c : Choice (long x)) → P (one (long x) c) → P (other (long x) c)\n{all}t P x c p = p\n",
         tag("one"),
         tag("other"),
-        "cons (suc x) (".repeat(n),
-        ")".repeat(n),
-    );
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = c.decls.iter().find(|d| d.name == "t").expect("t");
-        assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
-        d.steps.kernel
-    })
-}
-
-#[test]
-fn two_matches_at_a_computed_type_are_compared_in_a_line_with_the_list() {
-    for (mark, line) in [("abbrev ", ""), ("", "unfolding Choice\n")] {
-        let (short, long) = (kernel_steps(mark, line, 100), kernel_steps(mark, line, 400));
-        assert!(
-            long < 5 * short,
-            "kernel steps with `{mark}Choice`: {short} at 100 elements, {long} at 400; they should grow in a line"
-        );
-    }
-}

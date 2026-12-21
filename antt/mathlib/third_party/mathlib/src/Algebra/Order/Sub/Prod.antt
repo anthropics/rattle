@@ -19,23 +19,3 @@ pub mod Prod where
   instance pub ordered_sub {ℓ κ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃addα : Add α⦄
       ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ ⦃subβ : Sub β⦄ ⦃oβ : Preorder β⦄ ⦃addβ : Add β⦄
-      ⦃osβ : OrderedSub β⦄
-      → OrderedSub (α × β)
-  ordered_sub = OrderedSub.mk λ a b c.
-      (λ w. mk-le-mk.1 (tsub-le_iff_right.0 (mk-le-mk.0 w).0, tsub-le_iff_right.0 (mk-le-mk.0 w).1),
-        λ w.
-          mk-le-mk.1 (tsub-le_iff_right.1 (mk-le-mk.0 w).0, tsub-le_iff_right.1 (mk-le-mk.0 w).1))
-
-pub from Prod use ordered_sub as Prod-ordered_sub
-
-pub mod Pi where
-  instance pub ordered_sub {ℓ κ} :
-      {ι : Type ℓ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃oα : (i : ι) → Preorder (α i)⦄
-      ⦃addα : (i : ι) → Add (α i)⦄ ⦃subα : (i : ι) → Sub (α i)⦄ ⦃osα : (i : ι) → OrderedSub (α i)⦄
-      → OrderedSub ((i : ι) → α i)
-  unfolding ◌≤ᵖ◌
-  ordered_sub = OrderedSub.mk λ a b c.
-      (λ w. dec (in_all λ i. (tsub-le_iff_right {a = a i}).0 (dec (w ⬝ i))),
-        λ w. dec (in_all λ i. (tsub-le_iff_right {a = a i}).1 (dec (w ⬝ i))))
-
-pub from Pi use ordered_sub as Pi-ordered_sub

@@ -30,34 +30,3 @@ pub fn report(program: &Program, pool: &Pool) {
     }
 
     exports.push(declaring(nowhere, declared, vec![name.clone()]));
-    let seen = load_reached(&own, &stored(&exports)).expect("sound files");
-    println!(
-        "  foreign functions are kept: {}",
-        seen.foreign().last() == Some(&name)
-    );
-
-    for other in [
-        defining(nowhere, function),
-        declaring(nowhere, declared, Vec::new()),
-    ] {
-        exports.push(other);
-        let outcome = load_reached(&own, &stored(&exports));
-        println!(
-            "  an unreached clash is refused: {}",
-            matches!(outcome, Err(LoadError::SameId(id)) if id == nowhere)
-        );
-        exports.pop();
-    }
-}
-
-fn defining(id: ItemId, function: &Defined) -> Bodies {
-    let mut function = function.clone();
-    function.id = id;
-    Bodies::new(vec![function], Vec::new(), Vec::new())
-}
-
-fn declaring(id: ItemId, declared: &Declared, foreign: Vec<Name>) -> Bodies {
-    let mut declared = declared.clone();
-    declared.id = id;
-    Bodies::with_foreign(Vec::new(), vec![declared], Vec::new(), foreign)
-}

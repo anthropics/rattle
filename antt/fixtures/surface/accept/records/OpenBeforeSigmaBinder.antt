@@ -22,26 +22,3 @@ Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 infix 4 ◌≡◌
 abbrev ◌≡◌ : ℕ → ℕ → Type 0
 a ≡ b = Path ℕ a b
-
-pub record Monoid (A : Type 0) : Type 0 where
-  infixl 7 ◌·◌
-  pub ε : A
-  pub ◌·◌ : A → A → A
-
-abbrev ℕ+ : Monoid ℕ
-ℕ+ = record { ε = zero; ◌·◌ = ◌+◌ }
-
-abbrev K : Monoid ℕ
-K = record { ε = zero; ◌·◌ = λ x y. y }
-
-abbrev one : ℕ
-one = suc zero
-
-mod _ (M N : Monoid ℕ) where
-  open N use ◌·◌
-
-  abbrev T : Type 0
-  T = one · one ≡ one × (b : ℕ) × b · one ≡ b
-
-abbrev TT : Type 0
-TT = T ℕ+ K

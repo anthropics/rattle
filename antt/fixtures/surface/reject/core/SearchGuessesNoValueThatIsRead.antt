@@ -11,16 +11,3 @@ Good : {A B : Type 0} → (A → B) → Type 0
 Good f = ℕ
 
 itself : {A : Type 0} → Good λ (x : A). x
-unfolding Good
-itself = zero
-
-next : {A : Type 0} {f : A → ℕ} → Good f → Good λ (x : A). suc (f x)
-unfolding Good
-next n = n
-
-after : {A B C : Type 0} {g : B → C} → Good g → {f : A → B} → Good f → Good λ (x : A). g (f x)
-unfolding Good
-after m n = suc n
-
-abbrev claim : (g : ℕ → ℕ) → Good g → Good λ (x : ℕ). g (suc x)
-claim g good = search (itself, next, after)

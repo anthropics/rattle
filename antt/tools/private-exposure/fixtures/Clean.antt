@@ -5,9 +5,3 @@ from std.Path use ◌≡◌, refl
 
 twice : {A : Type 0} → (A → A) → A → A
 twice f x = f (f x)
-
-pub quad : {A : Type 0} → (A → A) → A → A
-quad f = twice (twice f)
-
-pub quad-id : {A : Type 0} (x : A) → quad (λ (a : A). a) x ≡ x
-quad-id x = refl

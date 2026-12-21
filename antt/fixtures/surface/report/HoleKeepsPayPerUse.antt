@@ -11,16 +11,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data K : Type 0 where
-  mk : ℕ → ℕ → K
-
-abbrev inBody : K → ℕ → ℕ
-inBody (mk a b) zero = a
-inBody (mk a b) (suc n) = ?
-
-abbrev inWhere : K → ℕ → ℕ
-inWhere (mk a b) zero = a
-inWhere (mk a b) (suc n) = helper b
-  where
-  helper : ℕ → ℕ
-  helper m = ?

@@ -30,35 +30,3 @@ where
 
 impl<T: SimdElement, const N: usize> Index<usize> for Simd<T, N>
 where
-    LaneCount<N>: SupportedLaneCount,
-{
-    type Output = T;
-
-    ghost index_gives = { λ lanes i found. specs.simd.get_elem? lanes i ≡ Some found };
-
-    #[inline]
-    fn index(&self, index: usize) -> &T
-        total_if { ⊤ }
-        panics_only_if { N ≤ index }
-    {
-        checked_index(self.as_array(), index)
-    }
-}
-
-impl<T: SimdElement, const N: usize> IndexMut<usize> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-{
-    ghost index_mut_gives = {
-        λ lanes i found last after.
-          (specs.simd.get_elem? lanes i ≡ Some found) × (after ≡ specs.simd.set lanes i last)
-    };
-
-    #[inline]
-    fn index_mut(&mut self, index: usize) -> &mut T
-        total_if { ⊤ }
-        panics_only_if { N ≤ index }
-    {
-        checked_index_mut(self.as_mut_array(), index)
-    }
-}

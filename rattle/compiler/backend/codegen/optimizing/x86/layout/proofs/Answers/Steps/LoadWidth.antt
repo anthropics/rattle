@@ -32,36 +32,3 @@ steps-load_width-returns known = elim known.match-step.branch [
           known.element-sigs-of.is) in
       let found =
         ((simp (same_0, way.value-is) at
-            (bridge.beside known.element-sigs-of.value known.suits.ensures.value)).0)
-          (subst Passes (sym known.if-not-suits.is) tt) in
-      bridge.but known.element-sigs-of.value (
-        simp (same_0, way.value-is)
-          (loading known.args.sigs.now known.args.callee loaded Width.W64 found
-              ((simp (same_0, way.value-is) at
-                (bridge.beside known.element-sigs-of.value way.in-Load.is)).0)
-              refl refl,
-            refl))
-  | inr (inl way) ↦
-      let same_0 = sym (
-        bridge.element_is known.args.sigs.now.of known.args.callee.id known.element-sigs-of.value
-          (record {
-            params = record { first = 0; len = 0 };
-            results = record { first = 0; len = 0 };
-            in_line = bridge.no;
-            step = ids-types.None;
-          })
-          known.element-sigs-of.is) in
-      let found =
-        ((simp (same_0, way.value-is) at
-            (bridge.beside known.element-sigs-of.value known.suits.ensures.value)).0)
-          (subst Passes (sym known.if-not-suits.is) tt) in
-      let w = way.in-LoadAt.w in
-      bridge.but known.element-sigs-of.value (
-        simp (same_0, way.value-is)
-          (loading known.args.sigs.now known.args.callee (sized (width w) loads) w found
-              ((simp (same_0, way.value-is) at
-                (bridge.beside known.element-sigs-of.value way.in-LoadAt.is)).0)
-              refl (row_at w loads),
-            refl))
-  | inr (inr way) ↦ grind_qf
-]

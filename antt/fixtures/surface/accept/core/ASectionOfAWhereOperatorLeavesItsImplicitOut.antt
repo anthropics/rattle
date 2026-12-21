@@ -15,20 +15,3 @@ data D (n : ℕ) : Type 0 where
 
 abbrev get : {n : ℕ} → D n → ℕ
 get (d a) = a
-
-abbrev left : ℕ → D zero
-left = (◌⊕ zero)
-  where
-    infixl 6 ◌⊕◌
-    ◌⊕◌ : {n : ℕ} → ℕ → ℕ → D n
-    a ⊕ b = d a
-
-abbrev right : ℕ → D zero
-right = (zero ⊕◌)
-  where
-    infixl 6 ◌⊕◌
-    ◌⊕◌ : {n : ℕ} → ℕ → ℕ → D n
-    a ⊕ b = d b
-
-abbrev both : (r : ℕ) → get (left r) ≡ get (right r)
-both r = rfl

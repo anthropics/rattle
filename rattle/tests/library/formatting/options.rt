@@ -23,28 +23,3 @@ struct Around;
 impl Display for Around {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(f, "{} | {:-^3} | ", Seen, Seen)?;
-        Seen.fmt(f)
-    }
-}
-
-macro_rules! by_each {
-    ($($argument:tt)*) => {{
-        let mut written = String::new();
-        write!(written, $($argument)*).unwrap();
-        println!("{}", written == format!($($argument)*));
-        println!($($argument)*);
-    }};
-}
-
-fn main() {
-    by_each!("{}", Seen);
-    by_each!("{:<}", Seen);
-    by_each!("{:>0}", Seen);
-    by_each!("{:é^+#09.2}", Seen);
-    by_each!("{:*>01}", Seen);
-    by_each!("{:.0}", Seen);
-    by_each!("{:1$.2$}", Seen, 0, 0);
-    by_each!("{:1$.2$}", Seen, 65535, 65535);
-    by_each!("{:_<+7.1}", Around);
-    by_each!("[{:<05}] [{:^05}] [{:>05}] [{:^5}] [{:#06x}]", 7, -7, 7, 7, 255);
-}

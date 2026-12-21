@@ -33,37 +33,3 @@ pub(crate) fn sweep_stale_temporaries(cache_dir: &Path) -> usize {
             let Some(name) = name.to_str() else { continue };
             let Some((stem, rest)) = name.rsplit_once(".tmp.") else {
                 continue;
-            };
-            let Some((pid, number)) = rest.split_once('.') else {
-                continue;
-            };
-            // (a cached file's temporary: the directory may hold what other programs left)
-            if !(stem.ends_with(".oantt")
-                || ["judged", "judged-with-holes", "built-in"].contains(&stem))
-                || pid.is_empty()
-                || !pid.bytes().all(|b| b.is_ascii_digit())
-                || number.is_empty()
-                || !number.bytes().all(|b| b.is_ascii_hexdigit())
-            {
-                continue;
-            }
-            let Ok(pid) = pid.parse::<u32>() else {
-                continue;
-            };
-            let old_enough = f
-                .metadata()
-                .ok()
-                .filter(std::fs::Metadata::is_file)
-                .and_then(|m| m.modified().ok())
-                .and_then(|m| m.elapsed().ok())
-                .is_some_and(|age| age >= STALE_TEMPORARY);
-            if old_enough
-                && !antt_process_sys::pid_alive(pid)
-                && std::fs::remove_file(f.path()).is_ok()
-            {
-                removed += 1;
-            }
-        }
-    }
-    removed
-}

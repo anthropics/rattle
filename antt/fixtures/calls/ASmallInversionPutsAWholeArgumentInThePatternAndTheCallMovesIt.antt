@@ -11,15 +11,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data D : ℕ → Type 0 where
-  dz : D zero
-  ds : (k : ℕ) → D k → D (suc k)
-
-data S1 (m : ℕ) : ℕ → Type 0 where
-  s1 : S1 m (suc m)
-
-abbrev f : (t : (a : ℕ) × (k : ℕ) × D k) → (m : ℕ) → S1 m (suc t.0) → ℕ → ℕ
-f (a , k , x) m s1 zero = zero
-f (a , k , dz) m s1 (suc b) = zero
-f (a , suc k , ds _ r) zero s1 (suc b) = zero
-f (a , suc k , ds _ r) (suc m) s1 (suc b) = f (zero , k , r) zero s1 (suc b)

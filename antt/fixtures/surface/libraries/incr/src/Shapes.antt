@@ -21,26 +21,3 @@ pub record Sized : Type 1 where
   pub size : carrier → ℕ
 
 pub record Inner : Type 0 where
-  pub lo : ℕ
-  pub hi : ℕ
-
-pub record Middle : Type 0 where
-  pub left : Inner
-  pub right : Inner
-
-pub record Outer : Type 0 where
-  pub mid : Middle
-  pub tag : ℕ
-
-abbrev pub fst : {A B : Type 0} → Pair A B → A
-fst (pair a b) = a
-
-abbrev snd : {A B : Type 0} → Pair A B → B
-snd (pair a b) = b
-
-abbrev length : {A : Type 0} {n : ℕ} → Vec A n → ℕ
-length nil = zero
-length (cons a v) = suc (length v)
-
-abbrev pub ℕSized : Sized
-ℕSized = record { carrier = ℕ; size = λ n. n + zero }

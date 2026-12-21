@@ -23,28 +23,3 @@ from mathlib.Prelude.Category use Category, Category-opposite, PreservesLimitsOf
 mod Functor where
   pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsLeftAdjoint
   pub from mathlib.CategoryTheory.Adjunction.Limits.Functor use preserves_colimits_of_shape
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use flip
-
-  pub mod IsLeftAdjoint where
-    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsLeftAdjoint use of_iso
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-    ⦃braC : BraidedCategory 𝒞⦄ where
-  pub ihom-is_left_adjoint_tensor_right :
-      (A : C) ⦃cloA : Closed 𝒞 A⦄ → Functor.IsLeftAdjoint (MonoidalCategory.tensor_right 𝒞 A)
-  ihom-is_left_adjoint_tensor_right A =
-      Functor.IsLeftAdjoint.of_iso (BraidedCategory.tensor_left-Iso-tensor_right _ A)
-        ⦃laF = ihom-is_left_adjoint_tensor_left A⦄
-
-  instance pub ihom-preserves_limits_of_shape_opposite_obj {μ ν} :
-      (A : C) ⦃mcC : MonoidalClosed 𝒞⦄ (J : Type μ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄
-      → PreservesLimitsOfShape 𝒥 ((Functor.flip (MonoidalClosed.internal_hom 𝒞)).obj A)
-  ihom-preserves_limits_of_shape_opposite_obj A J =
-      ParametrizedAdjunction.PreservesLimitsOfShape-flip-obj
-        (MonoidalClosed.internal_hom_adjunction₂ 𝒞) J
-        ⦃pcosJF = λ X₂.
-          Functor.preserves_colimits_of_shape _ ⦃laF = ihom-is_left_adjoint_tensor_right X₂⦄⦄
-        A
-
--- ── rulesets
-pub ruleset unmarked = (ihom-is_left_adjoint_tensor_right)

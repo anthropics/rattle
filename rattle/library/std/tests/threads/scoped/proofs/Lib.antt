@@ -33,38 +33,3 @@ seven = record { returns = λ known. known.join.ensures* }
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ ⦃hidden : Hidden⦄ where
   pub seven-spawn-worker* : (e : Entry needs.seven-subject) → needs.seven-spawn-worker*-goal e
-  seven-spawn-worker* _ _ _ _ _ _ _ = record {
-    kept = emp;
-    gives = λ _ _. by do
-      begin [ "alive", "known", "rest" ]
-      have [] [ "kept" ] itself
-      finish [ "alive", "rest", "kept" ] itself;
-    takes = λ _ _ _ _. by do
-      begin [ "alive", "known", "promise", "kept" ]
-      worker ← obtain "promise" itself
-      finish [ "alive", "promise" ] (
-          mono itself (choosing _ worker (mono (observed_mono λ _ only. (sym (only _ refl), tt)) itself)));
-  }
-
-  pub seven-join* : (e : Entry needs.seven-subject) → needs.seven-join*-goal e
-  seven-join* _ _ _ _ worker _ _ = record {
-    kept = mean (will_be_seven worker);
-    gives = λ _ _. by do
-      begin [ "alive", "known", "promise" ]
-      have [] [ "required" ] itself
-      finish [ "alive", "required", "promise" ] itself;
-    takes = λ result _ token _. by do
-      begin [ "alive", "known", "outcome", "promise" ]
-      joined ← obtain "outcome" itself
-      have [ "outcome" ] [ "is joined", "outcome" ] itself
-      known ← learn [ "known", "is joined" ] (observed_both _ _ ⨾ observed_possible _)
-      let ((facts, ties), _) = (known.1).0
-      have [ "promise" ] [ "promise" ] (
-          along (λ handle. mean (promises handle IsSeven))
-            (ap handle_of ties.rest ∙ facts.spawn-worker.ensures* ∙ sym ties.argument-0 ∙ (known.1).1))
-      update [ "promise", "outcome", "alive" ] [ "post", "alive" ]
-          (promise_kept IsSeven (handle_of joined) token result)
-      have [] [ "rest" ] itself
-      finish [ "alive", "post", "rest" ]
-          (mono itself (choosing _ nil (mono (from_clause λ _ h. (h.lower, tt)) itself)));
-  }

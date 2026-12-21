@@ -9,13 +9,3 @@ from native.List use length
 from std.Path use ◌≡◌
 
 abbrev pub place-roots-find : goal.place-roots-find-given {0}
-place-roots-find = record { loop-walk = λ now. length now.named ≡ length now.types.now }
-
-abbrev pub place-roots-pair : goal.place-roots-pair-given {0}
-place-roots-pair = record {
-  loop-pointer =
-      λ now. (length now.roots ≡ length now.types.now) × (length now.seen ≡ length now.types.now);
-}
-
-abbrev pub place-roots-spares : goal.place-roots-spares-given {0}
-place-roots-spares = record { loop-next = λ now. now.next ≤ length now.types.now }

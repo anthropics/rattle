@@ -24,29 +24,3 @@ mod flags {
     use super::numbers::*;
 
     macro_rules! other {
-        () => { true };
-    }
-    pub(crate) use other;
-}
-
-fn accepted() -> (u8, bool, bool) {
-    (self::value!(), latest!(), flags::other!())
-}
-
-fn refused() -> u8 {
-    latest!()
-}
-
-// But it doesn't take one that comes after it.
-mod later {
-    pub(crate) use super::numbers::*;
-    pub(crate) use other;
-
-    macro_rules! other {
-        () => { true };
-    }
-}
-
-fn also_accepted() -> u8 {
-    later::other!()
-}

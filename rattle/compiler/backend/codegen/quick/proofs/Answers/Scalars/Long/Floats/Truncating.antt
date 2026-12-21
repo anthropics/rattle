@@ -33,37 +33,3 @@ pub scalars-long-floats-truncating-whole_part-returns-clause-meaning :
 unfolding Long.whole_part
 scalars-long-floats-truncating-whole_part-returns-clause-meaning known =
     let f = known.args.format in
-    let exponent =
-      goes_on (begins known.args.b.old [ known.args.rest ]) [ 0 ] refl
-        (exponent_runs f (rw known.exponent.ensures.value at known.run-exponent.ensures.meaning)) in
-    let digits =
-      goes_on exponent [ 0 ] refl
-        (digits_runs f (rw known.digits.ensures.value at known.run-zero.ensures.meaning)) in
-    let moved =
-      goes_on digits [ 3, 4, 2 ] refl
-        (to_right_runs (rw known.to_right.ensures.value at known.run-low.ensures.meaning)) in
-    let whole =
-      goes_on moved [ 5, 6, 1 ] refl
-        (capped_runs f (rw known.capped.ensures.value at known.run.ensures.meaning)) in
-    ends whole [ 7, 8 ] refl λ _. refl
-
-pub scalars-long-floats-truncating-with_sign-returns-then-not-is_signed-clause-meaning :
-    goal.scalars-long-floats-truncating-with_sign-returns-then-not-is_signed-clause-meaning-goal
-scalars-long-floats-truncating-with_sign-returns-then-not-is_signed-clause-meaning known =
-    let is_not : known.args.is_signed ≡ false = grind_qf only known.if-not-is_signed.is in
-    rw is_not
-      (unless_negative_runs (rw known.unless_negative.ensures.value at known.run.ensures.meaning))
-
-pub scalars-long-floats-truncating-with_sign-returns-clause-meaning :
-    goal.scalars-long-floats-truncating-with_sign-returns-clause-meaning-goal
-unfolding Long.with_sign
-scalars-long-floats-truncating-with_sign-returns-clause-meaning known =
-    let is_so : known.args.is_signed ≡ true = grind_qf only known.if-not-is_signed.is in
-    let size = known.args.size in
-    let exact =
-      goes_on (begins known.args.b.old [ known.args.sign, size.0, size.1 ]) [ 0, 1, 2 ] refl
-        known.negated_by-low.ensures.meaning in
-    let whole =
-      goes_on exact [ 0, 2, 3, 4 ] refl
-        (unless_large_runs (rw known.unless_large.ensures.value at known.run-2.ensures.meaning)) in
-    rw is_so (ends whole [ 5, 6 ] refl λ _. refl)

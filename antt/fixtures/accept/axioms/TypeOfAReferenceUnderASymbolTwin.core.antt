@@ -6,10 +6,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-symbol υ
-sealed T : Sub (Type 0) [Υ υ ↦ Path ℕ zero (suc zero)]
-axiom f : T
-
-row : [Υ υ] → Path ℕ (f @ 0) zero
-row = λ [Υ υ]. ⟨_⟩ zero

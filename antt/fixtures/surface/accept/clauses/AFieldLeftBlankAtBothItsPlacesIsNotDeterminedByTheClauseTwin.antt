@@ -17,22 +17,3 @@ data Q : ℕ → ℕ → ℕ × ℕ → Type 0 where
 
 abbrev t : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
 t a b (zero, c) q = c
-t a b (suc zero, c) q = c
-t a b (suc (suc k), c) q = suc (t (suc k) _ (suc k, c) q)
-
-abbrev t' : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
-t' a b (zero, c) q = c
-t' a b (suc zero, c) q = c
-t' a b (suc (suc k), c) q = suc (t' (suc k) c (suc k, _) q)
-
-abbrev t-at-four : Eq {A = ℕ} (t (suc (suc (suc (suc zero)))) (suc (suc zero)) (suc (suc (suc (suc zero))), suc (suc zero)) q) (suc (suc (suc (suc (suc zero)))))
-t-at-four = rfl
-
-abbrev t'-at-four : Eq {A = ℕ} (t' (suc (suc (suc (suc zero)))) (suc (suc zero)) (suc (suc (suc (suc zero))), suc (suc zero)) q) (suc (suc (suc (suc (suc zero)))))
-t'-at-four = rfl
-
-abbrev t-steps : (k b : ℕ) → Eq {A = ℕ} (t (suc (suc k)) b (suc (suc k), b) q) (suc (t (suc k) b (suc k, b) q))
-t-steps k b = rfl
-
-abbrev t'-steps : (k b : ℕ) → Eq {A = ℕ} (t' (suc (suc k)) b (suc (suc k), b) q) (suc (t' (suc k) b (suc k, b) q))
-t'-steps k b = rfl

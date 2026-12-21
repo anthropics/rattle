@@ -11,15 +11,3 @@ from Rattle.simplify.specs.Walk.Told.Shuffles use AlikeAt
 
 abbrev pub walk-bytes-shuffled-traced-agree : goal.walk-bytes-shuffled-traced-agree-given {0}
 walk-bytes-shuffled-traced-agree = record {
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at. (k : ℕ) → k < nth-at → AlikeAt now.w.now now.given now.proposed k;
-}
-
-abbrev pub walk-bytes-shuffled-traced-leads_to : goal.walk-bytes-shuffled-traced-leads_to-given {0}
-walk-bytes-shuffled-traced-leads_to = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. SameAs now.w.now now.args.from now.at;
-}

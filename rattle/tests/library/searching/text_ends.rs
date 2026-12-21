@@ -7,12 +7,3 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::ops::Bound::{Excluded, Included, Unbounded};
 
-fn main() {
-    let words = BTreeSet::from(["ant", "bee", "cat"].map(String::from));
-    assert!(words.range((Included("b"), Excluded("cat"))).eq(["bee"].map(String::from).iter()));
-    assert!(words.range("bee"..="cat").count() == 2);
-    assert!(BTreeSet::from(["ant", "bee"].map(Cow::from)).range("b"..).count() == 1);
-
-    let keys = BTreeSet::from([vec![1u8], vec![1, 0], vec![2]]);
-    assert!(keys.range((Excluded([1].as_slice()), Unbounded)).count() == 2);
-}

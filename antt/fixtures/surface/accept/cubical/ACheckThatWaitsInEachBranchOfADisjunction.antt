@@ -10,14 +10,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev k2 : {B : Type 0} → ((i : 𝕀) → [ (i = 1) ∨ (i = 0) ] → B) → (B → ℕ) → ℕ
-k2 f g = zero
-
-abbrev bare : (A : Type 0) (a : A) → ℕ
-bare A a = k2 (λ i. (hcom 0 1 a [ i = 0 ↦ j. a | i = 1 ↦ _. a ], zero)) (λ (p : A × ℕ). zero)
-
-abbrev written : (A : Type 0) (a : A) → ℕ
-written A a = k2 {B = A × ℕ} (λ i. (hcom 0 1 a [ i = 0 ↦ j. a | i = 1 ↦ _. a ], zero)) (λ (p : A × ℕ). zero)
-
-abbrev one-tube : (A : Type 0) (a : A) → ℕ
-one-tube A a = k2 (λ i. (hcom 0 1 a [ i = 0 ↦ j. a ], zero)) (λ (p : A × ℕ). zero)

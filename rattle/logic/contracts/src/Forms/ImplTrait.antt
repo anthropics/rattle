@@ -24,29 +24,3 @@ from std.List use List
 pub record ImplTrait : Type (𝓁 + 2) where
   pub function : Callee
   -- The lifetimes and ghost parameters that the type may depend on.
-  pub Captures : Type 0
-  -- The ghost members of its traits.
-  pub Members : Type (𝓁 + 1)
-  pub bounds :
-      ⦃D : Declarations⦄ → Captures → Name → (witness : ℕ → Concrete) → Members → List Bound
-  pub contract : Captures → Name → Members → Contract
-
--- What its body picks.
-pub record Hidden (it : ImplTrait) : Type (𝓁 + 1) where
-  pub concrete : Concrete
-  pub id : ℕ
-  pub arguments : it.Captures → Name
-  -- One for each trait.
-  pub witness : ℕ → Concrete
-  pub members : it.Members
-
-abbrev pub hidden_name : {it : ImplTrait} → Hidden it → it.Captures → Name
-hidden_name h g = item h.concrete h.id (h.arguments g)
-
--- All that a client is given.
-pub record Provides ⦃R : Resources⦄ ⦃S : Setting⦄ (it : ImplTrait) (h : Hidden it)
-    : Type (𝓁 + 1) where
-  pub declared :
-      (g : it.Captures) → Declared it.function (row_of (it.contract g (hidden_name h g) h.members))
-  pub bounds : (g : it.Captures)
-      → AllSatisfied (it.bounds ⦃D = S.declarations⦄ g (hidden_name h g) h.witness h.members)

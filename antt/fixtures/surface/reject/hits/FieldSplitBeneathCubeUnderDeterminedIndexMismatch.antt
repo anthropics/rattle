@@ -13,17 +13,3 @@ data ℕ : Type 0 where
 data Bool : Type 0 where
   true false : Bool
 data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
-  vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-data Susp (A : Type 0) : Type 0 where
-  north south : Susp A
-  merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
-data J : Type 0 where
-  ja jb : J
-  jp : (i : 𝕀) → J [ i = 0 ↦ ja | i = 1 ↦ jb ]
-abbrev q1 : (n : ℕ) → Vec Bool n → Susp Bool → J
-q1 n vnil north = ja
-q1 n vnil south = jb
-q1 n vnil (merid true i) = jp i
-q1 n vnil (merid false i) = ja
-q1 n (vcons b v) s = ja

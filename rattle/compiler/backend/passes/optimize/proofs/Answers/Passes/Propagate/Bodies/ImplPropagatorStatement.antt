@@ -19,24 +19,3 @@ passes-propagate-bodies-impl-Propagator-statement-returns known =
             (rw way.in-Block.is (
                 way.block.ensures.value known.args.terms.old
                   (rw way.in-Block.is at known.requires)),
-              refl))
-      | inr (inl way) ↦ bridge.but known.args.terms.new (
-          simp (way.end-terms, way.statement-is, way.value-is, way.statement-is_full-is)
-            (rw way.in-Loop.is (
-                way.repeat.ensures.value known.args.terms.old
-                  (rw way.in-Loop.is at known.requires)),
-              refl))
-      | inr (inr (inl way)) ↦ bridge.but known.args.terms.new (
-          simp (way.end-terms, way.statement-is, way.value-is, way.statement-is_full-is)
-            (rw way.in-WithStorage.is (
-                way.storage.ensures.value known.args.terms.old
-                  (rw way.in-WithStorage.is at known.requires)),
-              refl))
-      | inr (inr (inr (inl way))) ↦ bridge.but known.args.terms.new (
-          simp (way.end-terms, way.statement-is, way.value-is, way.statement-is_full-is)
-            (way.branch.ensures.value known.args.terms.old known.requires, refl))
-      | inr (inr (inr (inr (inl way)))) ↦ bridge.but known.args.terms.new (
-          simp (way.end-terms, way.statement-is, way.value-is, way.statement-is_full-is)
-            (way.branch-in-Switch.ensures.value known.args.terms.old known.requires, refl))
-      | inr (inr (inr (inr (inr way)))) ↦ grind_qf
-    ]

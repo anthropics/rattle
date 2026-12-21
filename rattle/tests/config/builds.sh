@@ -26,30 +26,3 @@ exits() {
     done
 }
 
-levels=(--baseline '' '-O3 --whole-program')
-
-limits=(--max-type-depth 300)
-exits 0 "$here/nested.rt" "${levels[@]}"
-limits=(--max-type-depth 299)
-exits 133 "$here/nested.rt" "${levels[@]}"
-
-sed 's/300/20000/; s/301/20001/' "$here/nested.rt" > deeper.rt
-limits=(--max-type-depth 20000)
-exits 0 deeper.rt "${levels[@]}"
-
-limits=()
-exits 42 "$here/many_generics.rt" "${levels[@]}"
-
-# Proving its bound takes a chain of 60 impls, each for a larger type.
-{
-    echo 'trait Step0 {} impl<T> Step0 for T {} fn needs<T: Step60>() {} fn main() -> u8 { needs::<u8>(); 0 }'
-    for ((n = 1; n <= 60; n++)); do echo "trait Step$n {} impl<T> Step$n for T where *const T: Step$((n - 1)) {}"; done
-} > chain.rt
-limits=(--max-type-depth 30 --search-depth 70)
-step mir app chain.rt
-limits=(--max-type-depth 30 --search-depth 50)
-! step mir app chain.rt 2> errors && grep -q 'too large or deep' errors || { echo "the search should give up"; exit 1; }
-
-# The largest depth is allowed.
-limits=(--max-type-depth 4294967295)
-exits 0 chain.rt --baseline

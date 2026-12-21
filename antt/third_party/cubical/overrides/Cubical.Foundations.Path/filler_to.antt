@@ -19,24 +19,3 @@ abbrev pub filler_to {ℓ} :
         a₋)
     → ◌≡◌ {ℓ} {A = PathP {ℓ} (λ i. ◌≡◌ {ℓ} {A = A} (a₋₀ i) (a₋ i)) (refl {ℓ} {A = A} {x = a₀₀}) a₁₋}
         (slide_square {ℓ} A a₀₀ a₁₁ a₋ a₁₀ a₁₋ a₋₀
-          (slide_square_inv {ℓ} A a₀₀ a₁₁ a₋ a₁₀ a₁₋ a₋₀ p))
-        p
-filler_to {A = A} a₀₀ a₁₁ {a₋ = a₋} a₁₀ {a₁₋ = a₁₋} {a₋₀ = a₋₀} p = λ m.
-    rev {ℓ}
-      {A = Square {ℓ} {A = A} {a₀₀ = a₀₀} {a₀₁ = a₀₀} (refl {ℓ} {A = A} {x = a₀₀}) {a₁₀ = a₁₀}
-        {a₁₁ = a₁₁} a₁₋ a₋₀ a₋}
-      (λ n i j.
-        hcom n 0
-          (hcom 0 n (p i j) [
-            | i = 0 ↦ k. meet (λ k'. a₋ k') j k
-            | i = 1 ↦ k. a₁₋ j
-            | j = 0 ↦ k. a₋₀ i
-            | j = 1 ↦ k. join (λ k'. a₋ k') i k
-          ])
-          [
-            | i = 0 ↦ k. meet (λ k'. a₋ k') j k
-            | i = 1 ↦ k. a₁₋ j
-            | j = 0 ↦ k. a₋₀ i
-            | j = 1 ↦ k. join (λ k'. a₋ k') i k
-          ])
-      m

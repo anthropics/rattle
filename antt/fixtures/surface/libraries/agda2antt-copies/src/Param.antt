@@ -20,24 +20,3 @@ length A (◌∷◌ x xs) = suc (length A xs)
 pub data Empty (A : Type 0) : Type 0 where
 
 -- @generated Pair
-pub record Pair (A : Type 0) : Type 0 where
-  pub fst : A
-  pub snd : A
-
--- @generated first
-abbrev pub first : (A : Type 0) → (x : Pair A) → A
-first A p = (p).fst
-
--- @generated swap
-abbrev pub swap : (A : Type 0) → (x : Pair A) → Pair A
-swap A r = record { fst = (r).snd ; snd = (r).fst }
-
--- @generated Vec
-pub data Vec (A : Type 0) (B : Type 0) : (x : ℕ) → Type 0 where
-  nil : Vec A B zero
-  cons : {n : ℕ} → (x : A) → (x' : B) → (x'' : Vec A B n) → Vec A B (suc n)
-
--- @generated heads
-abbrev pub heads : (A : Type 0) → {n : ℕ} → {B : Type 0} → (x : Vec A B (suc n)) → Pair A
-heads A {n = n} {B = B} (cons a b v) = record { fst = a ; snd = a }
-

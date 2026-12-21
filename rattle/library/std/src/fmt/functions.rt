@@ -16,21 +16,3 @@ where
 }
 
 /// A value that a function shows.
-#[derive(Clone, Copy, Drop)]
-pub struct FromFn<F>(F);
-
-pub fn from_fn<F: Fn(&mut Formatter<'_>) -> Result>(function: F) -> FromFn<F> {
-    FromFn(function)
-}
-
-impl<F: Fn(&mut Formatter<'_>) -> Result + Unconditional> Display for FromFn<F> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        (self.0)(f)
-    }
-}
-
-impl<F: Fn(&mut Formatter<'_>) -> Result + Unconditional> Debug for FromFn<F> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        (self.0)(f)
-    }
-}

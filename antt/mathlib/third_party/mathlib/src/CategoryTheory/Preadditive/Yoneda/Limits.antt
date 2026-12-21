@@ -34,38 +34,3 @@ mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C�
       (X : C) → PreservesLimits (preadditive_yoneda_obj 𝒞 X)
   preserves_limits_preadditive_yoneda_obj X =
       let this : PreservesLimits (preadditive_yoneda_obj 𝒞 X ⋙ ModuleCat.forget (End (𝒞 ˢᵗ) X)) =
-        unfold DFunLike.coe ModuleCat-carrier in yoneda_preserves_limits X in
-      PreservesLimits.of_reflects_of_preserves (preadditive_yoneda_obj 𝒞 X)
-        (ModuleCat.forget (End (𝒞 ˢᵗ) X)) ⦃plosFG = this⦄
-
-  instance pub preserves_limits_preadditive_coyoneda_obj :
-      (X : C) → PreservesLimits (preadditive_coyoneda_obj 𝒞 X)
-  preserves_limits_preadditive_coyoneda_obj X =
-      let this : PreservesLimits
-          (preadditive_coyoneda_obj 𝒞 X ⋙ ModuleCat.forget (End (𝒞 ˢᵗ) X ᵐᵒᵖ)) =
-        unfold DFunLike.coe ModuleCat-carrier in coyoneda_preserves_limits (X ᵒᵖ₀) in
-      PreservesLimits.of_reflects_of_preserves (preadditive_coyoneda_obj 𝒞 X)
-        (ModuleCat.forget (End (𝒞 ˢᵗ) X ᵐᵒᵖ)) ⦃plosFG = this⦄
-
-  pub mod CategoryTheory where
-    instance pub preserves_limits_preadditive_yoneda_obj :
-        (X : C) → PreservesLimits ((preadditive_yoneda 𝒞).obj X)
-    preserves_limits_preadditive_yoneda_obj X =
-        comp_preserves_limits (preadditive_yoneda_obj 𝒞 X)
-          forget₂⟨ ModuleCat.has_forget_to_add_comm_group (End (𝒞 ˢᵗ) X) ⟩
-
-    instance pub preserves_limits_preadditive_coyoneda_obj :
-        (X : C ᵒᵖ) → PreservesLimits ((preadditive_coyoneda 𝒞).obj X)
-    preserves_limits_preadditive_coyoneda_obj X =
-        comp_preserves_limits (preadditive_coyoneda_obj 𝒞 X.unop)
-          forget₂⟨ ModuleCat.has_forget_to_add_comm_group (End (𝒞 ˢᵗ) X.unop ᵐᵒᵖ) ⟩
-
-  from CategoryTheory use
-      preserves_limits_preadditive_yoneda_obj as CategoryTheory-preserves_limits_preadditive_yoneda_obj'
-  from CategoryTheory use
-      preserves_limits_preadditive_coyoneda_obj as CategoryTheory-preserves_limits_preadditive_coyoneda_obj'
-
-pub from CategoryTheory use
-    preserves_limits_preadditive_coyoneda_obj as CategoryTheory-preserves_limits_preadditive_coyoneda_obj
-pub from CategoryTheory use
-    preserves_limits_preadditive_yoneda_obj as CategoryTheory-preserves_limits_preadditive_yoneda_obj

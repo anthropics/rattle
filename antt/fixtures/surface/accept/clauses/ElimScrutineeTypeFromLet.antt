@@ -11,15 +11,3 @@ data ℕ : Type 0 where
 
 data AtN : ℕ → Type 0 where
   hereN : (v : ℕ) → AtN v
-
-abbrev mkN : {v : ℕ} → AtN v
-mkN {v} = hereN v
-
-abbrev given : ℕ
-given = let a = mkN {v = suc zero} in elim a [ hereN v ↦ v ]
-
-abbrev annotated : ℕ
-annotated = let a : AtN (suc zero) = mkN in elim a [ hereN v ↦ v ]
-
-abbrev direct : ℕ
-direct = elim (mkN {v = zero}) [ hereN v ↦ suc v ]

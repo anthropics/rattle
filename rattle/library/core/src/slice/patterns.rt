@@ -34,39 +34,3 @@ pub const fn middle_mut<'a, T>(slice: &'a mut [T], front: usize, back: usize) ->
     }
     ensures after {
         let last = drop (length slice.old - back) slice.old in
-        slice.new ≡ take front slice.old ++ cond (eqb back 0) result.new (result.new ++ last)
-    }
-{
-    let MutSlice { start, len } = slice;
-    let start: *const T = unsafe { retype(start) };
-    let start = unsafe { retype(with_addr(start, addr(start) + front * size_of::<T>())) };
-    MutSlice { start, len: len - front - back }
-}
-
-#[inline]
-pub const fn split_first_mut<'a, T>(slice: &'a mut [T]) -> (&'a mut T, &'a mut [T])
-    requires { 1 ≤ length slice.old }
-    ensures count { length result.1.old + 1 ≡ length slice.old }
-    ensures before { slice.old ≡ result.0.old ∷ result.1.old }
-    ensures after { slice.new ≡ result.0.new ∷ result.1.new }
-{
-    let MutSlice { start, len } = slice;
-    let first: *const T = unsafe { retype(start) };
-    let start = unsafe { retype(with_addr(first, addr(first) + size_of::<T>())) };
-    let rest = MutSlice { start, len: len - 1 };
-    (unsafe { retype(first) }, rest)
-}
-
-#[inline]
-pub const fn split_last_mut<'a, T>(slice: &'a mut [T]) -> (&'a mut T, &'a mut [T])
-    requires { 1 ≤ length slice.old }
-    ensures count { length result.1.old + 1 ≡ length slice.old }
-    ensures before { slice.old ≡ result.1.old ++ [ result.0.old ] }
-    ensures after { slice.new ≡ result.1.new ++ [ result.0.new ] }
-{
-    let MutSlice { start, len } = slice;
-    let len = len - 1;
-    let first: *const T = unsafe { retype(start) };
-    let last = with_addr(first, addr(first) + len * size_of::<T>());
-    (unsafe { retype(last) }, MutSlice { start, len })
-}

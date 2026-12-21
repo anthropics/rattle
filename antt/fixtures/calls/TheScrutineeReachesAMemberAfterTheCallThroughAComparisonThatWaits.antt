@@ -12,16 +12,3 @@ data L : Type 0 where
   lnil : L
   lcons : ℕ → L → L
 
-data Eq {A : Type 0} (x : A) : (x' : A) → Type 0 where
-  rfl : Eq {A = A} x x
-
-dd : ℕ → ℕ
-dd n = n
-
-abbrev seln : ℕ → ℕ → ℕ
-seln zero p = p
-seln (suc b) p = p
-
-abbrev e : (n m : ℕ) → Id ℕ (suc n) m → L → ℕ
-e n m refl lnil = n
-e n m refl (lcons x xs) = elim x [ zero ↦ (let z0 : ℕ = unfold dd in zero in let c : ℕ = _ in let r : ℕ = e _ (seln c (suc x)) refl xs in let p : Eq c zero = rfl in r) | suc k ↦ zero ]

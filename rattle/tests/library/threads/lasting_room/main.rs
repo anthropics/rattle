@@ -12,17 +12,3 @@ thread_local! {
 }
 
 struct Guard;
-
-impl Drop for Guard {
-    fn drop(&mut self) {
-        ROOM.with(|_| println!("room"));
-    }
-}
-
-fn main() {
-    let spawned = std::thread::spawn(|| {
-        GUARD.with(|_| ());
-        ROOM.with(|_| ());
-    });
-    spawned.join().unwrap();
-}

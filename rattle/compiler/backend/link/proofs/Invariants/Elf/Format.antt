@@ -16,20 +16,3 @@ from std.Path use ◌≡◌
 abbrev pub elf-format-put_u16s : goal.elf-format-put_u16s-given {0}
 elf-format-put_u16s = record {
   loop-value = λ now. loops.Counted now.value-iterator-initial now.value-iterator λ value-index.
-      now.out.old ≡ now.out-initial.old
-        ++ flat_map (to_le_bytes w16) (take value-index now.values.now);
-}
-
-abbrev pub elf-format-put_u32s : goal.elf-format-put_u32s-given {0}
-elf-format-put_u32s = record {
-  loop-value = λ now. loops.Counted now.value-iterator-initial now.value-iterator λ value-index.
-      now.out.old ≡ now.out-initial.old
-        ++ flat_map (to_le_bytes w32) (take value-index now.values.now);
-}
-
-abbrev pub elf-format-put_u64s : goal.elf-format-put_u64s-given {0}
-elf-format-put_u64s = record {
-  loop-value = λ now. loops.Counted now.value-iterator-initial now.value-iterator λ value-index.
-      now.out.old ≡ now.out-initial.old
-        ++ flat_map (to_le_bytes w64) (take value-index now.values.now);
-}

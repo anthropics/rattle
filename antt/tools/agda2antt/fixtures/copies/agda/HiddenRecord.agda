@@ -28,33 +28,3 @@ module Re (n : ℕ) where
   open D ℕ public
 
 one two : ℕ
-one = suc zero
-two = suc one
-
-fa : Box (Box ℕ → ℕ)
-fa = box (λ _ → two)
-
-b1 : Box ℕ
-b1 = box one
-
-v1 v2 v3 v4 v5 : ℕ
-v1 = Re.HH.get {zero} {fa} {b1}
-v2 = Re.VH.get {zero} {fa} {b1}
-v3 = Re.II.get {zero} ⦃ fa ⦄ ⦃ b1 ⦄
-v4 = Re.HI.get {zero} {fa} ⦃ b1 ⦄
-v5 = Re.Inst.get {zero} {fa} ⦃ b1 ⦄
-
-v1-is : v1 ≡ one
-v1-is = refl
-
-v2-is : v2 ≡ one
-v2-is = refl
-
-v3-is : v3 ≡ one
-v3-is = refl
-
-v4-is : v4 ≡ one
-v4-is = refl
-
-v5-is : v5 ≡ one
-v5-is = refl

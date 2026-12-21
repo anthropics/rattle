@@ -19,24 +19,3 @@ impl<'a> Builder<'a> {
         let mut holders = Vec::new();
         for step in self.derivation.steps() {
             let (statement, mut is_moved) = (self.function.statement(step.point()), false);
-            for it in &self.moves_in(statement) {
-                if holders.contains(&it.from) {
-                    holders.push(it.to);
-                    is_moved = true;
-                }
-            }
-
-            if let Statement::Call(result, _, _) = statement
-                && let Some(callee) = self.callee_summary(step)
-            {
-                if is_moved && !callee.releases() && !callee.binds_account() {
-                    return Some(step.point());
-                }
-                if callee.acquires && step.name().unwrap_or("") == lock {
-                    holders.push(result);
-                }
-            }
-        }
-        None
-    }
-}

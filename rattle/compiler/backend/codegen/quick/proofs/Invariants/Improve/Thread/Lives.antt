@@ -12,16 +12,3 @@ from Rattle.flat_ir.types use Kind
 use Rattle.goal_lemmas.specs.Loops as loops
 from std.Path use ◌≡◌
 
-abbrev pub improve-thread-lives-impl-Lives-find :
-    goal.improve-thread-lives-impl-Lives-find-given {0}
-improve-thread-lives-impl-Lives-find = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at.
-          AreFoundBelow now.b.now now.self.old position-at
-          × ((earlier : ℕ)
-              → earlier < position-at
-              → kind_at (program_of now.b.now) earlier ≡ Kind.Loop
-              → earlier ≤ now.latest);
-}

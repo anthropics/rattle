@@ -24,29 +24,3 @@ dbl zero = zero
 dbl (suc n) = suc (suc (dbl n))
 
 abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
-
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-abbrev pty : (m a : ℕ) → ℕ → F (sel m a)
-pty zero a y = y
-pty (suc m) a y = λ k. k
-
-mutual
-  data A1 : Type 0 where
-    a0 : A1
-    a1 : B1 (suc zero) → A1
-  data B1 : ℕ → Type 0 where
-    b0 : B1 (suc zero)
-    b1 : A1 → B1 (suc zero)
-
-abbrev mutual
-  fA : A1 → ℕ
-  fA a0 = zero
-  fA (a1 y) = let q : ℕ = _ in let r : ℕ = fB (sel q zero) y (pty q zero zero) nil in let e : Eq ℕ q zero = rfl in r
-  fB : (n : ℕ) → B1 n → (z : F n) → Vec ℕ («use» n z) → ℕ
-  fB n b0 z v = zero
-  fB n (b1 x) z v = fA x

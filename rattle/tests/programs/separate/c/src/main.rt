@@ -22,27 +22,3 @@ impl Model for Tree {
 
 impl Score for Tree {
     ghost value = { specs.largest_leaf };
-
-    #[total]
-    fn score(&self) -> u8 {
-        match self {
-            Tree::Leaf(x) => *x,
-            Tree::Node(pair) => pair.score(),
-        }
-    }
-}
-
-#[total]
-fn node(left: Tree, right: Tree) -> Tree
-    ensures { result ≡ specs.node left right }
-{
-    Tree::Node(Box::new(Pair::new(left, right)))
-}
-
-#[total]
-fn main() -> u8
-    ensures { result ≡ 42 }
-{
-    let tree = node(node(Tree::Leaf(7), Tree::Leaf(41)), Tree::Leaf(9));
-    tree.score() + b::baseline()
-}

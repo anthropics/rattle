@@ -15,20 +15,3 @@ from std.Path use ◌≡◌
 
 pub fold-add :
     (ρ : List ℚ) (a b : Expr) → eval ℚ_algebra ρ a + eval ℚ_algebra ρ b ≡ eval ℚ_algebra ρ (a ⊕ b)
-fold-add = Linear.fold-add ℚ_algebra
-
-pub fold-mul :
-    (ρ : List ℚ) (a b : Expr) → eval ℚ_algebra ρ a * eval ℚ_algebra ρ b ≡ eval ℚ_algebra ρ (a ⊗ b)
-fold-mul = Linear.fold-mul ℚ_algebra
-
-pub fold-neg : (ρ : List ℚ) (a : Expr) → neg (eval ℚ_algebra ρ a) ≡ eval ℚ_algebra ρ (⊖ a)
-fold-neg = Linear.fold-neg ℚ_algebra
-
-pub fold-// : (ρ : List ℚ) (a b : ℕ) → a // b ≡ eval ℚ_algebra ρ (lit a b)
-fold-// = Linear.fold-// ℚ_algebra
-
-pub fold-≤ : (ρ : List ℚ) (a b : Expr)
-    → (eval ℚ_algebra ρ a ≤ eval ℚ_algebra ρ b) ↔ Holds ℚ_algebra ρ (claim nonneg (b ⊕ ⊖ a))
-fold-≤ = Linear.fold-≤ ℚ_algebra
-
-pub ruleset reify = (fold-add, fold-mul, fold-neg, fold-≤)

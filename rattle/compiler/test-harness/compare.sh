@@ -18,22 +18,3 @@ if [ "$place" = in-source ]; then
   set -- "$TEST_TMPDIR" "$@"
   runs=(runs/*.stdout)
 fi
-
-# Writing over a copy keeps it executable, even where chmod does nothing.
-for printed in "${runs[@]}"; do
-  cp /usr/bin/true "$TEST_TMPDIR/$(basename "$printed" .stdout)"
-done
-"$program" "$@" | diff -u "$expected" -
-
-for printed in "${runs[@]}"; do
-  run=${printed%.stdout} input=/dev/null wanted=0 status=0
-  written=$TEST_TMPDIR/${run#runs/}
-  [ ! -f "$run.stdin" ] || input=$run.stdin
-  [ ! -f "$run.status" ] || wanted=$(< "$run.status")
-  ((wanted >= 0)) || wanted=$((128 - wanted))
-
-  ! cmp -s /usr/bin/true "$written" || { echo "nothing wrote $run"; exit 1; }
-  timeout 120 "$written" < <(cat "$input") > "$written.printed" || status=$?
-  diff -u "$printed" "$written.printed"
-  [ "$status" = "$wanted" ] || { echo "$run ended with status $status"; exit 1; }
-done

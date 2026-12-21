@@ -13,17 +13,3 @@ from Rattle.mid.specs.TheConstants use BLOCKS
 from Rattle.mid.types use Func
 
 abbrev pub moves-wide : goal.moves-wide-given {0}
-moves-wide = record {
-  sizes = λ now.
-      let Ends = λ (old : Func) (block bytes : ℕ) (new : Func).
-        Closing old new block
-          (MovesBy now.g.work (move_of now.m) old.nregs bytes now.g.most now.next.id) in
-      Sized now.out.old
-      × (now.block.id < BLOCKS)
-      × Begun now.out.old now.block.id
-      × (16 ≤ now.bytes)
-      × ((new : Func)
-          → Ends now.out.old now.block.id now.bytes new
-          → Ends now.args.out.old now.args.block.id now.args.bytes new);
-  sizes-measure = λ now. now.g.piece - now.bytes;
-}

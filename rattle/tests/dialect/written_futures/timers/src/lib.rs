@@ -14,18 +14,3 @@ pub struct Timer {
 
 impl Future for Timer {
     type Output = usize;
-
-    fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<usize> {
-        if self.left == 0 {
-            return Poll::Ready(self.name.len());
-        }
-        self.left -= 1;
-        Poll::Pending
-    }
-}
-
-impl Drop for Timer {
-    fn drop(&mut self) {
-        println!("drop {}", self.name);
-    }
-}

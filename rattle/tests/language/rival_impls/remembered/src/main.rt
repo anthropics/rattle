@@ -24,29 +24,3 @@ trait Source {
 
 impl Source for bool {
     type Item = u8;
-}
-
-trait Make {
-    type Out;
-
-    const KEY: u8;
-}
-
-impl<T: Key, S: Source<Item = T>> Make for (S,) {
-    type Out = Set<T>;
-
-    const KEY: u8 = T::KEY;
-}
-
-fn named<M: Make<Out = Set<Second>>>(_: &M) -> u8 {
-    M::KEY
-}
-
-fn any<O, M: Make<Out = O>>(_: &M) -> u8 {
-    M::KEY
-}
-
-fn main() -> u8 {
-    let it = (true,);
-    named(&it) * 10 + any(&it)
-}

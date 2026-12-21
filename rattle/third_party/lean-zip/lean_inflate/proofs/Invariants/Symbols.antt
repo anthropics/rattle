@@ -13,18 +13,3 @@ from std.Path use ◌≡◌
 
 abbrev pub symbols-fast : symbols-fast-given
 symbols-fast = record {
-  steps = λ now.
-      Went now.tables.now now.input.now 0 now.args.p.bits (take now.args.p.end now.args.window.old)
-        now.window.old (Next.More now.p);
-  steps-measure = λ now. length now.input * 8 - position now.p.bits;
-}
-
-abbrev pub symbols-symbols : symbols-symbols-given
-symbols-symbols = record {
-  turns = λ now.
-      Reads now.input.now now.bits 0
-      × (rest now.tables.now now.input.now now.args.bits (take now.args.end now.args.window.old)
-          ≡ rest now.tables.now now.input.now now.bits (take now.end now.window.old))
-      × now.end ≤ length now.window.old;
-  turns-measure = λ now. length now.input * 8 - position now.bits;
-}

@@ -33,38 +33,3 @@ fn size_with<'a>(
 }
 
 /// The bytes of code for a function with two type parameters that does nothing.
-fn code_size(variables: &[Ty], body: &BodyBuf, signatures: &Signatures<'_>) -> Option<usize> {
-    let function = Function {
-        generics: Generics {
-            parameter_count: 2,
-            terms: List::empty(),
-        },
-        parameters: List::new(&[]),
-        result: Ty::Unit,
-        variables: List::new(variables),
-        entry: Entry::Start,
-        body: body.as_body(),
-    };
-
-    let items = ItemMap::new(CompilationConfig::default());
-    size_with(&function, &items, signatures)
-}
-
-fn alternating(pairs: u32) -> Vec<Ty> {
-    let mut variables = Vec::new();
-    for _ in 0..pairs {
-        variables.push(Ty::Term(0));
-        variables.push(Ty::Term(1));
-    }
-    variables
-}
-
-#[test]
-fn more_variables_of_a_type_add_no_code() {
-    let (body, none) = (BodyBuf::new(), Signatures::new());
-    let (few, many) = (alternating(200), alternating(2000));
-
-    let size = code_size(&few, &body, &none);
-    assert!(size.is_some());
-    assert!(code_size(&many, &body, &none) == size);
-}

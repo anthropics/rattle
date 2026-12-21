@@ -15,20 +15,3 @@ data ℕ : Type 0 where
 data Vec (A : Type 0) : ℕ → Type 0 where
   nil : Vec A zero
   cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
-
-abbrev under : {n : ℕ} → Vec ℕ (n + zero) → ℕ
-under {n} xs = n
-
-abbrev used : (m : ℕ) → Vec ℕ m → ℕ
-used m xs = under xs
-
-abbrev nameless : {_ : ℕ} → ℕ
-nameless = zero
-
-data Nameless : Type 0 where
-  mk : {_ : ℕ} → Nameless

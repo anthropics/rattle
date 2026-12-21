@@ -6,11 +6,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data Vec : ℕ → Type 0 where
-  nil : Vec zero
-  cons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
-
-abbrev keep : {n : ℕ} → Vec n → Vec n
-keep {n = zero} = λ v. v
-keep {n = suc n} = keep

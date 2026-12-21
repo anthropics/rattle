@@ -25,29 +25,3 @@ is_some none = false
 
 abbrev pub traverse : {A B : Type 0} → (A → Option B) → List A → Option (List B)
 traverse f [] = some []
-traverse f (first ∷ rest) = bind (f first) λ b. bind (traverse f rest) λ others. some (b ∷ others)
-
-mod _ {A : Type 0} where
-  abbrev pub repeat : ℕ → A → List A
-  repeat zero a = []
-  repeat (suc n) a = a ∷ repeat n a
-
-  abbrev pub all : (A → Bool) → List A → Bool
-  all test [] = true
-  all test (first ∷ rest) = test first && all test rest
-
-  abbrev pub find : (A → Bool) → List A → Option A
-  find test [] = none
-  find test (first ∷ rest) = let later = find test rest in cond (test first) (some first) later
-
-abbrev pub any : {A : Type 0} → (A → Bool) → List A → Bool
-any _ [] = false
-any test (first ∷ rest) = test first || any test rest
-
-abbrev pub without : {A : Type 0} → (A → Bool) → List A → List A
-without _ [] = []
-without test (first ∷ rest) = let kept = without test rest in cond (test first) kept (first ∷ kept)
-
-abbrev pub pair_up : {A B C : Type 0} → (A → B → C) → List A → List B → List C
-pair_up f (a ∷ left) (b ∷ right) = f a b ∷ pair_up f left right
-pair_up _ _ _ = []

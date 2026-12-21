@@ -7,11 +7,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data Pr : Type 0 where
-  mk : ℕ → ℕ → Pr
-
-f : Pr → ℕ → Pr → ℕ
-f (mk a zero) zero q = a
-f (mk a zero) (suc n) q = f q n q
-f (mk a (suc b)) n q = a

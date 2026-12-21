@@ -13,18 +13,3 @@ pub struct Pile<T> {
 impl<T> Model for Pile<T> {
     ghost Value = { List T };
     ghost Pile = { λ items. items };
-}
-
-impl<T> Pile<T> {
-    #[total]
-    pub fn of(items: Vec<T>) -> Self {
-        Pile { items }
-    }
-
-    #[total]
-    pub fn len(&self) -> usize
-        ensures { result ≡ length self.now }
-    {
-        self.items.len()
-    }
-}

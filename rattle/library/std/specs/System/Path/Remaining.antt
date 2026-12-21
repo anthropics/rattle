@@ -32,37 +32,3 @@ mod _ {C : Type 0} (has_text : C → Text → Type 0) where
     shrinks = λ before x after step _.
         let (started, (passed, splits), (_, _, shortens)) = step.lower in
         elim passed as (λ it. before.rest ≡ it ++ after.rest → _) [
-          | [] ↦ λ same.
-              let differs : ¬ (before.is_at_start ≡ after.is_at_start) =
-                λ start. not_longer (sym (same_left before after start same) ∙ shortens) in
-              grind only (differs, started, ap length same)
-          | _ ∷ _ ↦ λ longer. grind auto
-        ] splits;
-  }
-
-  abbrev pub walking_back {ℓ} : Remaining (Lifted {ℓ} (WalksBack has_text))
-  walking_back = record {
-    at_most = λ it. length it.rest;
-    shrinks = λ before x after step _.
-        let (started, (passed, splits), (_, _, shortens)) = step.lower in
-        elim passed as (λ it. before.rest ≡ after.rest ++ it → _) [
-          | [] ↦ λ same. absurd (
-              not_longer_at_end (sym (same_left before after (sym started) (same ∙ append-nil _)) ∙ shortens))
-          | _ ∷ _ ↦ λ longer. grind auto
-        ] splits;
-  }
-
-mod _ {P : Type 0} (text : P → Text) where
-  abbrev pub ascending {ℓ} : Remaining (Lifted {ℓ} (Ascends text))
-  ascending = record {
-    at_most = elim [ some path ↦ length path + 1 | none ↦ 0 ];
-    shrinks = λ before x. elim [
-      | some parent ↦ λ step _.
-          let (gives, (_, shortens, _, _, rest, splits)) = step.lower in
-          elim rest as (λ it. text x ≡ parent ++ it → _) [
-            | [] ↦ λ same. absurd (not_longer_at_end (sym (ap components (same ∙ append-nil _)) ∙ shortens))
-            | _ ∷ _ ↦ λ longer. grind auto
-          ] splits
-      | none ↦ λ step _. let gives = step.lower.0 in grind
-    ];
-  }

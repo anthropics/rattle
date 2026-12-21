@@ -18,22 +18,3 @@ abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero  + n = n
 suc m + n = suc (m + n)
 
--- cheap as a term, exponential to normalize
-abbrev slow : ℕ → ℕ
-slow zero = zero
-slow (suc n) = slow n + slow n
-
-abbrev twenty : ℕ → ℕ
-twenty a = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc a)))))))))))))))))))
-
-data T : ℕ → Type 0 where
-  tag : (n : ℕ) → T n
-
-abbrev untag : {k : ℕ} → T k → ℕ
-untag {k} t = k
-
-abbrev g : ℕ × ℕ → ℕ
-g (a , b) = untag (tag (slow (twenty a))) + b
-
-abbrev gc : ℕ → ℕ → ℕ
-gc a b = untag (tag (slow (twenty a))) + b

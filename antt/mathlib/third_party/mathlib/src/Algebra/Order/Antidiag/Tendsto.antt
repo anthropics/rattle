@@ -29,33 +29,3 @@ mod Set where
   pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use add-mem-add
   pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image, mem-preimage
 
-  pub mod Finite where
-    pub from mathlib.Algebra.Group.Pointwise.Set.Finite.Set.Finite use add
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image, subset
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-pub mod HasAntidiagonal where
-  pub Tendsto-sup'-antidiagonal-cofinite {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃azM : AddZeroClass M⦄
-      ⦃antM : HasAntidiagonal M⦄ ⦃oR : LinearOrder R⦄ {f : M × M → R} {F : Filter R}
-      (hf : Tendsto f cofinite F)
-      → Tendsto (λ (a : M). Finset.sup' (antidiagonal a) (Nonempty-antidiagonal a) f) cofinite F
-  unfolding Filter.comk Filter.map Set Tendstoᵖ cofinite ◌∈ᵖ◌ ◌≤ᵖ◌
-  Tendsto-sup'-antidiagonal-cofinite {M} {R} {f} hf = in_all₂ λ U hU.
-      Set.Finite.subset
-        (Set.Finite.add (Set.Finite.image (λ a. a.0) (hf ⬝ U ⬝ hU))
-          (Set.Finite.image (λ a. a.1) (hf ⬝ U ⬝ hU)))
-        (dec (
-          Set.Subset.fold λ x hx.
-            obtain (Finset.exists_mem-eq-sup' (Nonempty-antidiagonal x) f) λ i (hi, e).
-              let g : M → R = λ a. Finset.sup' (antidiagonal a) (Nonempty-antidiagonal a) f in
-              let n : f i ∉ U = λ h.
-                (Set.mem-compl_iff (g ⁻¹' U) x).0 hx
-                  ((Set.mem-preimage {f = g} {s = U}).1 (rw (← e) at h)) in
-              let m : i ∈ (f ⁻¹' U) ᶜ =
-                (Set.mem-compl_iff (f ⁻¹' U) i).1 λ h. n ((Set.mem-preimage {f = f} {s = U}).0 h) in
-              rw (← mem-antidiagonal.0 hi) (
-                Set.add-mem-add ((Set.mem-image _ _ _).1 (∣ (i, (m, refl)) ∣₁))
-                  ((Set.mem-image _ _ _).1 (∣ (i, (m, refl)) ∣₁)))))

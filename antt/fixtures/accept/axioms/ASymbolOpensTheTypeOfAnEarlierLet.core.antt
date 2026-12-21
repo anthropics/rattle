@@ -7,12 +7,3 @@ symbol υa
 
 axiom A : Type 0
 
-axiom a : A
-
-data D (x : A) : Type 0 where
-  mk : D x
-
-sealed c : Sub A [Υ υa ↦ a]
-
-t : [Υ υa] → D a
-t = let x : D c = mk in λ [Υ υa]. x

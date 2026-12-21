@@ -20,25 +20,3 @@ targets-name_purchase-returns-then-class-eq4294967295-clause-changes known =
 
 pub targets-name_purchase-returns-then-class-eq4294967295-clause-is_term :
     goal.targets-name_purchase-returns-then-class-eq4294967295-clause-is_term-goal
-targets-name_purchase-returns-then-class-eq4294967295-clause-is_term known =
-    rw (ended_at known.args.terms known.end-terms) (
-      is_term _ _ known.requires.1.1.holds
-        (found known.args.g.now.records _ known.item-buyer.ensures.value))
-
-pub targets-name_purchase-wrap-requires-clause-terms :
-    goal.targets-name_purchase-wrap-requires-clause-terms-goal
-targets-name_purchase-wrap-requires-clause-terms known = λ _. elim [
-  | inl is ↦ rw is (
-      omega only (known.constant.ensures.more.0,
-        is_term _ _ known.requires.1.1.holds
-          (found known.args.g.now.records _ known.item-buyer.ensures.value)))
-  | inr (inl is) ↦ rw is known.constant.ensures.is_term
-  | inr (inr never) ↦ absurd never
-]
-
-pub targets-name_purchase-returns-clause-changes :
-    goal.targets-name_purchase-returns-clause-changes-goal
-targets-name_purchase-returns-clause-changes known = λ _.
-    then (on_terms _ {Q = λ _. Unit} known.constant.ensures.steps λ _ _ _ _. tt)
-      (on_terms _ {Q = λ _. Unit} known.wrap.ensures.steps λ _ _ _ _. tt)
-      λ _ _ _ _ _. record { records = before_itself _; evaluated = refl; visits = refl }

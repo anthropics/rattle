@@ -29,34 +29,3 @@ mod tests {
 
     #[test]
     #[unconfined]
-    fn disk_agrees_with_memory() -> Result<(), Error> {
-        let directory = enter_new_directory()?;
-        fs::create_dir_all("src/lexer")?;
-
-        let mut memory = Memory::new();
-        for path in ["top.rt", "src/lib.rt", "src/lexer/token.rt"] {
-            fs::write(path, path)?;
-            memory.insert(path, path.as_bytes().to_vec());
-            assert_eq!(Disk.read(path)?, memory.read(path)?);
-        }
-
-        Ok(fs::remove_dir_all(directory)?)
-    }
-
-    #[test]
-    #[unconfined]
-    fn only_a_file_is_found() -> Result<(), Error> {
-        let directory = enter_new_directory()?;
-        fs::create_dir("src")?;
-        fs::write("top.rt", "")?;
-
-        for path in ["missing.rt", "src", "top.rt/lib.rt"] {
-            assert!(
-                Disk.read(path)
-                    .is_err_and(|error| error.kind() == ErrorKind::NotFound)
-            );
-        }
-
-        Ok(fs::remove_dir_all(directory)?)
-    }
-}

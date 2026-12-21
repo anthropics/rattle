@@ -11,16 +11,3 @@ data ℕ : Type 0 where
 
 data Bool : Type 0 where
   true false : Bool
-
-abbrev G : ℕ → Type 0
-G zero = Bool
-G (suc _) = ℕ
-
-data E : Type 0 where
-  e : (n : ℕ) → G n → E
-
-abbrev count : E → ℕ
-count (e zero true) = suc zero
-count (e zero false) = zero
-count (e (suc m) zero) = suc (count (e m ?))
-count (e (suc m) (suc j)) = j

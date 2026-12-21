@@ -12,16 +12,3 @@
 -- the clause's body there, the constant true.
 data Bool : Type 0 where
   true false : Bool
-
-abbrev constSquare : (A : Type 0) (a : A) → Bool → (i j : 𝕀) → A [ i = 0 ↦ a ]
-constSquare A a true = λ i j. a
-constSquare A a false = λ i j. a
-
--- one side given as a path: the square constant in i has it on i = 0 (and everywhere)
-abbrev alongJ : (A : Type 0) (a b : A) (p : (j : 𝕀) → A [ j = 0 ↦ a | j = 1 ↦ b ]) → Bool
-    → (i j : 𝕀) → A [ i = 0 ↦ p j ]
-alongJ A a b p true = λ i j. p j
-alongJ A a b p false = λ _ j. p j
-
-abbrev corner : Bool
-corner = alongJ Bool true true (λ j. constSquare Bool true true 1 j) false 1 0

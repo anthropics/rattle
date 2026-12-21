@@ -33,37 +33,3 @@ fn both(pair: &mut Pair) -> (&mut Digit, &mut Digit) {
 }
 
 fn after_a_write(pair: &mut Pair) -> &mut Digit
-    ensures { pair.new.extra ≡ 0 }
-{
-    pair.extra = 0;
-    &mut pair.second
-}
-
-fn whole(row: &mut Row) -> &mut Pair {
-    &mut row.pair
-}
-
-fn nested(row: &mut Row) -> &mut Digit {
-    &mut row.pair.first
-}
-
-fn on_one_path(pair: &mut Pair, other: &mut Digit, is_first: bool) -> u8 {
-    let chosen = if is_first { first(pair) } else { other };
-    chosen.value = 9;
-    pair.first.value
-}
-
-fn either(pair: &mut Pair, is_first: bool) -> &mut Digit {
-    if is_first {
-        return &mut pair.first;
-    }
-    pair.extra = 1;
-    &mut pair.second
-}
-
-fn leaked(pair: &mut Pair) -> u16
-    ensures { result < 80 }
-{
-    std::mem::forget(first(pair));
-    pair.extra
-}

@@ -23,28 +23,3 @@ order-fill generics = record {
           × Preds b-at now.order.old.preds 0
           × (now.b-end ≡ now.f.now.nblocks);
   loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          Starts now.f.now now.order.old.starts (now.f.now.nblocks + 1)
-          × Preds now.f.now.nblocks now.order.old.preds 0
-          × (now.row-end ≡ get_or now.order.old.starts now.f.now.nblocks 0);
-  loop-from = λ now.
-      loops.Ranged now.from-initial (λ at. now.from-initial ≤ now.from-end → at ≤ now.from-end)
-        now.from
-        λ from-at.
-          (from-at ≤ now.f.now.nblocks)
-          × (now.row ≡ edges_to now.f.now from-at)
-          × Starts now.f.now now.order.old.starts (now.f.now.nblocks + 1)
-          × Preds now.f.now.nblocks now.order.old.preds now.row
-          × Edges now.f.now.nblocks now.order.old.edges now.row
-          × (now.from-end ≡ now.f.now.nblocks);
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (k-at ≤ edge_count now.term.now)
-          × (now.row ≡ edges_to now.f.now now.from + k-at)
-          × (now.term.now ≡ (block_at now.f.now now.from).term)
-          × Starts now.f.now now.order.old.starts (now.f.now.nblocks + 1)
-          × Preds now.f.now.nblocks now.order.old.preds now.row
-          × Edges now.f.now.nblocks now.order.old.edges now.row;
-}

@@ -29,33 +29,3 @@ fn both_fit(v: &Values, low: Operand, high: Operand) -> Option<Halves>
         None
     }
 }
-
-/// The two numbers of `low | high << 32`, in either order of the operands.
-fn parts_of(out: &Func, v: &Values, word: Operand) -> Option<Halves>
-    requires { Readable_ out.now v.now × Live out.now word }
-    ensures { HalvesOf out.now v.now word result }
-{
-    let Pair::Of { x, y } = operands(out, v, BinOp::Or, word) else {
-        return None;
-    };
-    if let Some(high) = shifted(out, v, BinOp::Shl, y) {
-        return both_fit(v, x, high);
-    }
-    let high = shifted(out, v, BinOp::Shl, x)?;
-    both_fit(v, y, high)
-}
-
-/// The two numbers of a word of the block `here`. A word from another block stays whole, since its
-/// halves would take two registers all the way.
-pub fn of(out: &Func, v: &Values, here: Label, word: Operand) -> Option<Halves>
-    requires { Readable_ out.now v.now × Live out.now word }
-    ensures { HalvesOf out.now v.now word result × InReg word result }
-{
-    let Operand::Reg { reg } = word else {
-        return None;
-    };
-    if v.home[reg.id as usize % REGS].id != here.id {
-        return None;
-    }
-    parts_of(out, v, word)
-}

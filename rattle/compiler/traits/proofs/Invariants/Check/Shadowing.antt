@@ -16,21 +16,3 @@ check-shadowing-agree = record {
 }
 
 abbrev pub check-shadowing-check_assumed : goal.check-shadowing-check_assumed-given {0}
-check-shadowing-check_assumed = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. IsReady now.solver.now now.inference.old;
-}
-
-abbrev pub check-shadowing-is_generic : goal.check-shadowing-is_generic-given {0}
-check-shadowing-is_generic = record {
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index. Unit;
-}
-
-abbrev pub check-shadowing-may_shadow : goal.check-shadowing-may_shadow-given {0}
-check-shadowing-may_shadow = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index. Unit;
-  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
-}

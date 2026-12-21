@@ -12,17 +12,3 @@ data Bool : Type 0 where
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-record R : Type 0 where
-  fst : ℕ
-  snd : ℕ
-
-G : Bool → Type 0
-G = λ b. elim Bool {1} (λ _. Type 0) (ℕ → ℕ) R b
-
-K : Bool → Bool
-K = λ b. b
-
-test : (h : (b : Bool) → G b → Type 0) → ((y : G tt) → h (K tt) y) → ((y : G ff) → h (K ff) (record {fst = y.fst; snd = y.snd}))
-test = λ h f. f

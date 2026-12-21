@@ -23,28 +23,3 @@ check_text() {
 
     edit $source '"#{}"' '"#{:x}"'
     fails text 'claiming the digits of a hex number' 'format!display'
-
-    edit $source 'char>) -> bool {' 'char>) -> bool ensures { ⊤ } {'
-    proves text 'claiming nothing of a dyn iterator'
-
-    edit $source 'char>) -> bool {' 'char>) -> bool ensures { result ≡ false } {'
-    fails text 'claiming that a dyn iterator has an item' is_spent returns
-
-    edit $source 'String) -> bool {' 'String) -> bool ensures { ⊤ } {'
-    proves text 'claiming nothing of a text behind a dyn writer'
-
-    edit $source 'String) -> bool {' 'String) -> bool ensures { line.new ≡ line.old } {'
-    fails text 'claiming that a dyn writer keeps its text' exclaim_in returns
-
-    edit $source 'Write) -> bool {' 'Write) -> bool ensures { result ≡ true } {'
-    fails text 'claiming that a dyn writer succeeds' exclaim returns
-
-    edit $source 'Write) -> bool {' 'Write) -> bool requires { dyn-Write.failed out.old ≡ Some false } {'
-    fails text "naming a dyn writer's members" dyn-Write
-
-    edit $source '"né".trim()' 'unsafe { std::str::from_utf8_unchecked("né".as_bytes()) }'
-    proves text "making text from a text's bytes"
-
-    edit $source '"né".trim()' 'unsafe { std::str::from_utf8_unchecked(b"\xff") }'
-    fails text 'making text from other bytes' from_utf8_unchecked-requires
-}

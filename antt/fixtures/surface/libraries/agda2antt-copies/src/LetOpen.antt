@@ -12,16 +12,3 @@ from agda2antt-copies.Param use List, [], ◌∷◌
 -- @generated T
 abbrev pub T : Type 0
 T = List ℕ
-
--- @generated t
-abbrev pub t : T
-t = ◌∷◌ zero []
-
--- @generated length
-abbrev pub length : (x : List ℕ) → ℕ
-length = Param⋅.length ℕ
-
--- @generated length-t
-abbrev pub length-t : Base⋅.◌≡◌ {A = ℕ} (length t) (suc zero)
-length-t = refl
-

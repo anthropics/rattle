@@ -19,23 +19,3 @@ fn writes_through_two_references() {
     second.set(first.get() + 1);
     println!("{numbers:?}");
 }
-
-fn stays_in_place() {
-    let mut wide = u128::MAX;
-    let place = std::ptr::from_mut(&mut wide);
-    let cell = Cell::from_mut(&mut wide);
-    println!("{} {}", cell.as_ptr() == place, cell.get());
-    println!("{:?}", Cell::from_mut(&mut ()).replace(()));
-}
-
-fn drops_each_value_once() {
-    let mut owner = Loud(1);
-    Cell::from_mut(&mut owner).set(Loud(2));
-    println!("holds {}", owner.0);
-}
-
-fn main() {
-    writes_through_two_references();
-    stays_in_place();
-    drops_each_value_once();
-}

@@ -28,32 +28,3 @@ mod level;
 mod location;
 mod mentions;
 mod module;
-mod parsed;
-mod positions;
-mod product;
-mod project;
-mod send;
-mod snippet;
-mod term;
-
-pub use error::Error;
-pub use import::Import;
-pub use level::{Level, Signature};
-pub use location::Location;
-pub use mentions::Mentions;
-pub use module::{Definition, Module};
-pub use parsed::{Form, Node, Part, parse};
-pub use positions::{Use, arguments, arguments_by_last_part, binders};
-pub use product::{Factor, Product, binds_elsewhere, is_just_triples};
-pub use project::{File, Interface, LargeModule, Later, Project, StoredInterface, moved_by_split};
-pub use snippet::Snippet;
-pub use term::{Fields, Subterms, SubtermsMut, Term};
-
-/// Whether `hash` is the SHA-256, in hexadecimal, of the length as 8 little-endian bytes and then
-/// the bytes.
-pub fn has_hash(bytes: &[u8], hash: &str) -> bool
-    total_if { bounds-end }
-    panics_only_if { AnttMayPanic }
-{
-    facade::has_hash(bytes, hash)
-}

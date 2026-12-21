@@ -16,20 +16,3 @@ note: the borrow is at guards.rt:44:16
 
 error: this place can't be borrowed as mutable
   --> guards.rt:49:5
-   |
-49 |     guard();
-   |     ^^^^^
-
-error: this needs an impl of `core::ops::FnOnce`
-  --> guards.rt:53:8
-   |
-53 |     (**guard)();
-   |        ^^^^^
-
-error: the impl that this calls doesn't give the type that is needed here
-  --> guards.rt:75:6
-   |
-75 |     *reader.slot() = 0;
-   |      ^^^^^^
-
-found 5 errors

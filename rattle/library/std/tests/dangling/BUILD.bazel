@@ -11,16 +11,3 @@ program_test(
 program_test(
     name = "never_dropped",
     srcs = ["never_dropped.rs"],
-    root = "never_dropped.rs",
-    deps = ["//library/std"],
-)
-
-errors_test(
-    name = "still_read_test",
-    src = "still_read.rs",
-    expected = "still_read.stderr",
-    deps = [
-        "//library/core",
-        "//library/std",
-    ],
-)

@@ -16,20 +16,3 @@ improve-thread-picks-check-impl-Pick-a-are_safe = record {
         now.name λ name-at. AreSafe now.self.now name-at;
 }
 
-abbrev pub improve-thread-picks-check-impl-Pick-a-are_steps :
-    goal.improve-thread-picks-check-impl-Pick-a-are_steps-given {0}
-improve-thread-picks-check-impl-Pick-a-are_steps = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. AreSteps now.self.now position-at;
-}
-
-abbrev pub improve-thread-picks-check-impl-Pick-a-leaves :
-    goal.improve-thread-picks-check-impl-Pick-a-leaves-given {0}
-improve-thread-picks-check-impl-Pick-a-leaves = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}

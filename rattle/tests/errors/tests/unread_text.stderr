@@ -14,18 +14,3 @@ error: this brace is never closed
   --> unread_text.rt:13:41
    |
 13 | unsafe extern "C" { fn third() { prove! { -- }} }
-   |                                         ^
-
-error: no token starts with this character
-  --> unread_text.rt:17:45
-   |
-17 |     unsafe extern "C" { macro_rules! fourth { ` } }
-   |                                             ^^^^^
-
-error: this brace is never closed
-  --> unread_text.rt:20:54
-   |
-20 |     fn fifth() { type Inner = [u8; { fn c() { prove! { -- }} 1 }]; }
-   |                                                      ^
-
-found 5 errors

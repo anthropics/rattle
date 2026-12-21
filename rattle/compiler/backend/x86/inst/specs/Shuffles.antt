@@ -24,29 +24,3 @@ abbrev pub distance_fn : VecFn
 distance_fn = λ _ _. zipLanes 64 (byteDistance 64)
 
 abbrev pub bytes_fn : VecFn
-bytes_fn = λ _ _. shuffleBytes
-
-abbrev pub align_fn : ℕ → VecFn
-align_fn k = λ n _. zipLanes (blockBits n) (alignRight (8 * k))
-
--- ---- rows of their own
-
-mod _ (L : Length) where
-  abbrev pub at : ℕ → Bits (Length-bits L)
-  at = ofNat (Length-bits L)
-
-  unfoldable pub shuffle_val : ShuffleOp → ℕ → ℕ → ℕ
-  shuffle_val op order a = toNat (ShuffleOp-apply (ofNat 8 order) (at a) op)
-
-  -- the k-th block of w bits
-  unfoldable pub insert_val : ℕ → ℕ → ℕ → ℕ → ℕ
-  insert_val w k a b = toNat (setLaneAt k (at a) (ofNat w b))
-
-  unfoldable pub extract_val : ℕ → ℕ → ℕ → ℕ
-  extract_val w k a = toNat (laneAt w k (at a))
-
-  unfoldable pub broadcast_val : Width → ℕ → ℕ
-  broadcast_val w a = toNat (replicate (Length-bits L) (ofNat (bits w) a))
-
-  unfoldable pub signs_val : Width → ℕ → ℕ
-  signs_val w a = toNat (signBits (bits w) (at a))

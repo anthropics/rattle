@@ -7,12 +7,3 @@
 
 use keyed::{Quarry, couple, toll, weigh};
 
-impl Quarry for Option<char> as Pit {
-    type Stone = char;
-}
-
-fn main() {
-    let ticket = weigh::<Pit>([None, Some('s')]);
-    let receipt = toll::<Pit>('g');
-    couple(ticket, receipt);
-}

@@ -17,21 +17,3 @@ data Vec (A : Type 0) : ℕ → Type 0 where
 
 abbrev F : ℕ → Type 0
 F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-abbrev pt : (n : ℕ) → F n
-pt zero = λ k. k
-pt (suc n) = zero
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = y
-
-abbrev f : (n : ℕ) → ℕ → (p : F n × ℕ) → Vec ℕ («use» n p.0) → ℕ
-f zero zero (x , y) v = zero
-f zero (suc k) (x , y) v = let m : ℕ = _ in let r : ℕ = f (dbl m) k (pt (dbl m) , y) nil in let e : Eq ℕ m (suc zero) = rfl in r
-f (suc n) k (x , y) v = zero

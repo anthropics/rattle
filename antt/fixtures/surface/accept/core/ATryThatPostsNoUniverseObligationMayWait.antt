@@ -14,18 +14,3 @@ data Box (A : Type 0) : Type 0 where
 
 abbrev g : {C : Type 0} → Box (C → ℕ)
 g = box (λ c. zero)
-
-abbrev nat1 : Box (ℕ → ℕ)
-nat1 = box (λ n. n)
-
-abbrev both : {X : Type 0} → Box X → Box X → ℕ → ℕ
-both a b n = n
-
-abbrev ap'' : {A B : Type 0} (f : A → B) → B → ℕ
-ap'' f b = zero
-
-abbrev t : ℕ
-t = ap'' (λ (r : ℕ). elim (both g nat1 r) [ zero ↦ zero | suc n ↦ n ]) zero
-
-abbrev t' : ℕ
-t' = ap'' (λ (r : ℕ). elim (both (g {C = ℕ}) nat1 r) [ zero ↦ zero | suc n ↦ n ]) zero

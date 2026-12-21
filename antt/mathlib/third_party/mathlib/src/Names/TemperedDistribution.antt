@@ -34,39 +34,3 @@ pub from mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution
     smul_left_clm-add, smul_left_clm-comp_l-smul_left_clm, smul_left_clm-const, smul_left_clm-neg,
     smul_left_clm-smul, smul_left_clm-smul_left_clm_apply, smul_left_clm-sub, smul_left_clm-sum,
     smul_left_clm_apply_apply, to_tempered_distribution-dirac-eq-delta
-unfoldable pub from mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution use
-    delta, deriv_clm, smul_left_clm
-pub mod MemSobolev where
-  pub from mathlib.Analysis.Distribution.Sobolev.TemperedDistribution.MemSobolev use
-      add, bessel_potential_iff, fold, fourier-mem_l1, fourier_multiplier_clm_of_bounded, fun-zero,
-      iff_exists_smul_left_clm-fourier, laplacian, line_deriv_op, mono, neg, smul, sub, «unfold»,
-      zero_iff, zero_iff_exists_fourier
-  pub from mathlib.Analysis.FunctionalSpaces.BesselPotentialSpace.TemperedDistribution.MemSobolev use
-      to_bessel_potential_space-to_distr, to_bessel_potential_space_injective
-  unfoldable pub from mathlib.Analysis.FunctionalSpaces.BesselPotentialSpace.TemperedDistribution.MemSobolev use
-      to_bessel_potential_space
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.Analysis.Distribution.FourierMultiplier.TemperedDistribution.fourier_multiplier_clm-const,
-      mathlib.Analysis.Distribution.FourierMultiplier.TemperedDistribution.fourier_multiplier_clm_apply_apply,
-      mathlib.Analysis.Distribution.Sobolev.TemperedDistribution.MemSobolev.bessel_potential_iff,
-      mathlib.Analysis.Distribution.Sobolev.TemperedDistribution.MemSobolev.fun-zero,
-      mathlib.Analysis.Distribution.Sobolev.TemperedDistribution.bessel_potential-bessel_potential_apply,
-      mathlib.Analysis.Distribution.Sobolev.TemperedDistribution.bessel_potential-zero,
-      mathlib.Analysis.Distribution.Sobolev.TemperedDistribution.fourier-bessel_potential-eq-smul_left_clm-fourier_apply,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.delta_apply,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.deriv_clm_apply_apply,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.fourier_apply,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.fourier_inv_apply,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.laplacian-to_tempered_distribution_clm-eq,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.laplacian_apply_apply,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.laplacian_clm_apply,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.line_deriv_op_apply_apply,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.smul_left_clm-const,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.smul_left_clm-smul_left_clm_apply,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.smul_left_clm_apply_apply,
-      mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution.to_tempered_distribution-dirac-eq-delta)
-
-pub ruleset fun_prop =
-    (mathlib.Analysis.Distribution.Support.TemperedDistribution.IsVanishingOn-delta)

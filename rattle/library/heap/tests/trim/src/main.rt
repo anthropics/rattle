@@ -17,22 +17,3 @@ fn pages_held(size: usize, trim: fn()) -> usize {
         kept.push(blocks.swap_remove(0));
         drop(blocks);
         trim();
-    }
-    let mut pages: Vec<usize> = kept
-        .iter()
-        .map(|block| block.as_ptr() as usize / MEDIUM_PAGE)
-        .collect();
-    pages.sort();
-    pages.dedup();
-    pages.len()
-}
-
-fn be_refused() {
-    assert!(Vec::<u8>::new().try_reserve(1 << 60).is_err());
-}
-
-fn main() {
-    // The blocks would fit in one or two pages.
-    assert!(pages_held(9000, heap::trim) <= 3);
-    assert!(pages_held(20000, be_refused) <= 4);
-}

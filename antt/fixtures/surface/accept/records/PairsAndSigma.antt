@@ -13,17 +13,3 @@ data Bool : Type 0 where
   true false : Bool
 
 pub record Pair {ℓ} (A B : Type ℓ) : Type ℓ where
-  pub fst : A
-  pub snd : B
-
-abbrev p : Pair {0} ℕ Bool
-p = record { snd = true ; fst = suc zero }
-
-abbrev swapped : Bool × ℕ
-swapped = (p.snd , p.fst)
-
-abbrev dep : (b : Bool) × Pair {0} Bool ℕ
-dep = (swapped.0 , record { fst = swapped.0 ; snd = swapped.1 })
-
-abbrev inner : ℕ
-inner = dep.1.snd

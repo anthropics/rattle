@@ -26,31 +26,3 @@ impl Gauge {
     }
 
     pub fn look(&mut self, is_awake: bool) -> bool
-        ensures same { self.new ≡ self.old }
-        ensures seen { is_awake ≡ true → result ≡ true }
-    {
-        if is_awake {
-            self.is_seen = true;
-        }
-        self.is_seen
-    }
-
-    /// The invariant doesn't hold at the join.
-    pub fn fill(&mut self, is_quiet: bool) {
-        self.reading = 200;
-        if !is_quiet {
-            self.is_seen = false;
-        }
-        self.limit = 200;
-    }
-
-    pub fn climb(&mut self) -> u8
-        ensures { result ≡ self.new }
-    {
-        let limit = self.limit;
-        while self.reading < self.limit {
-            self.reading += 1;
-        }
-        limit
-    }
-}

@@ -8,12 +8,3 @@ struct Shared<T>(*mut T);
 unsafe impl<T: Send + Sync> Send for Shared<T> {}
 unsafe impl<T: Send + Sync> Sync for Shared<T> {}
 
-struct S<T>(Shared<T>);
-
-type Six<T> = S<S<S<S<S<S<T>>>>>>;
-
-fn send<T: Send>() {}
-
-fn deep() {
-    send::<Six<Six<Six<Six<Six<Six<*mut u8>>>>>>>();
-}

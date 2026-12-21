@@ -14,19 +14,3 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 ◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev +-zero : (n : ℕ) → n + zero ≡ n
-+-zero zero = refl
-+-zero (suc n) = λ i. suc (+-zero n i)
-
-pad : ℕ → ℕ
-pad n = n + zero
-
-abbrev opened : (f : ℕ → ℕ) (k : ℕ) → f (pad k) ≡ f k
-opened f k = simp (+-zero, pad) refl

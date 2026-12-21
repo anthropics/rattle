@@ -8,12 +8,3 @@
 -- SHARED head, which is what the structural rule of docs/kernel/kan-data.md computes through.
 -- Twin: accept/kan-data/HcomThroughSuc.core.antt.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-EqN : ℕ → ℕ → Type 1
-EqN = λ m n. (P : ℕ → Type 0) → P m → P n
-
-notThroughDifferentHeads : (i : 𝕀) (a : ℕ) → EqN (hcom 0 1 ℕ [ i = 0 ↦ j. suc a ] zero) zero
-notThroughDifferentHeads = λ (i : 𝕀) a P p. p

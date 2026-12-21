@@ -32,37 +32,3 @@ impl Store for Heap {
 
     fn map<A: Depth, B: Depth, F: Fn(A) -> B>(stored: OnHeap<A>, f: F) -> OnHeap<B> {
         Heap::put(f(*stored.value))
-    }
-
-    fn newer<T>(old: T, new: T) -> T {
-        new
-    }
-}
-
-/// Its type's witnesses are its argument's own.
-struct Inline;
-
-impl Store for Inline {
-    type Of<T: Depth> = T;
-
-    fn put<T: Depth>(value: T) -> T {
-        value
-    }
-
-    fn peek<T: Depth>(stored: &T) -> &T {
-        stored
-    }
-
-    fn map<A: Depth, B: Depth, F: Fn(A) -> B>(stored: A, f: F) -> B {
-        f(stored)
-    }
-
-    fn newer<T>(earlier: T, later: T) -> T {
-        drop(earlier);
-        later
-    }
-}
-
-fn main() -> u8 {
-    replace::<Heap>(replace::<Inline>(1, 2), 7)
-}

@@ -13,18 +13,3 @@ from Rattle.recipes.specs.Writing use IsAt, Writes, WritesPlain
 from native.List use drop
 
 abbrev pub writer-impl-Writer-write_all : goal.writer-impl-Writer-write_all-given {0}
-writer-impl-Writer-write_all = record {
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
-      Upto now.items.now item-index (λ done.
-        Repeats (Writes now.frame.now.base now.frame.now.plain) now.self-initial.old done
-          now.self.old)
-      × ((position : ℕ) × IsAt now.self.old position
-          × FitFrom now.frame.now.base position (drop item-index now.items.now));
-}
-
-abbrev pub writer-impl-Writer-write_plain : goal.writer-impl-Writer-write_plain-given {0}
-writer-impl-Writer-write_plain = record {
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
-      Upto now.items.now item-index
-        λ done. Repeats WritesPlain now.self-initial.old done now.self.old;
-}

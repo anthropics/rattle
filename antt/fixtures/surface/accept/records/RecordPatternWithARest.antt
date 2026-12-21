@@ -21,25 +21,3 @@ length = λ record { n = m; .. }. m
 
 abbrev computes :
     Prim.Id ℕ (length (record { a = zero; n = zero; v = nil; pick = λ b. b })) zero
-computes = Prim.refl
-
--- a field whose type names one that is left out
-abbrev dependent : (p : P ℕ) → Vec ℕ p.n
-dependent p = let record { v = w; .. } = p in w
-
--- nothing named, and nothing left
-abbrev none : P ℕ → ℕ
-none = λ record { .. }. zero
-
-abbrev all : record { x : ℕ; y : ℕ } → ℕ
-all = λ record { y = b; x = a; .. }. a
-
--- numbered fields, nested patterns, and a pattern with its type
-abbrev third : ℕ × ℕ × ℕ → ℕ
-third = λ record { 2 = c; ..; }. c
-
-abbrev nested : P ℕ × record { p : P ℕ; k : ℕ } → ℕ
-nested = λ (record { a = x; .. }, record { p = record { n = m; .. }; .. }). m
-
-abbrev typed : P ℕ → ℕ
-typed = λ (record { a = x; .. } : P ℕ). x

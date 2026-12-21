@@ -14,18 +14,3 @@ enum Trail<Unit> {
     End(u8),
     Detour(*mut Trail<Unit>),
 }
-
-fn main() {
-    let first = Baton::<char> {
-        lap: 1,
-        earlier: Cell::new(None),
-    };
-    let second = Baton {
-        lap: 2,
-        earlier: Cell::new(Some(Box::new(first))),
-    };
-    assert!(second.lap == 2 && second.earlier.take().unwrap().lap == 1);
-
-    let trail = Trail::<bool>::End(7);
-    assert!(matches!(trail, Trail::End(7)));
-}

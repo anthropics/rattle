@@ -26,31 +26,3 @@ impl-Future-for-Once-poll = record {
     waits = λ _ _. refl;
   };
 }
-
-pub never_late {𝓁} : never_late-needs {𝓁}
-never_late = record {
-  await-Once-allowed = λ known is_spent.
-      let reached = known.await-Once.polled known.await-Once.future (record { lower = λ _. refl }) in
-      absurd (false≢true (sym (reached.lower refl) ∙ is_spent));
-}
-
-mod _ {𝓁} ⦃pause : pause-future-Hidden {𝓁}⦄ where
-  pub set_later : set_later-needs {𝓁}
-  set_later = record {
-    canceled = λ known. record { lower = known.end-target };
-    await-pause-canceled = λ known. record { lower = known.end-target };
-    returns = λ known. record { lower = known.end-target };
-  }
-
-  pub in_a_loop : in_a_loop-needs {𝓁}
-  in_a_loop = record { loop-is_first-init = λ _. tt; loop-is_first-preserved = λ _. tt }
-
-  pub pass_later : (generics : _) → pass_later-needs {𝓁} generics
-  pass_later _ = record { returns = λ _. record { lower = refl } }
-
-pub through_a_copy {𝓁} : ⦃set_later : set_later-future-Hidden {𝓁}⦄ → through_a_copy-needs {𝓁}
-through_a_copy = record {
-  canceled = λ known. record { lower = known.end-target };
-  await-set_later-canceled = λ known. record { lower = known.end-target };
-  returns = λ known. record { lower = known.end-target ∙ known.await-set_later.ensures.lower.value };
-}

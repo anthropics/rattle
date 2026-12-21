@@ -5,10 +5,3 @@
 -- 21.2.17).
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data ⊥ : Type 0 where
-
-abbrev never : ⊥ → ℕ → ℕ
-never e zero = zero
-never e (suc n) = elim e [ ]

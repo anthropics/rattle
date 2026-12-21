@@ -16,20 +16,3 @@ matching-fit_together = record { loop-pairs = λ now. HasPairs now.inference.now
 abbrev pub matching-match_all : goal.matching-match_all-given {0}
 matching-match_all = record {
   loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. HasIndexed now.inference.now.table now.matched.old;
-}
-
-abbrev pub matching-match_children : goal.matching-match_children-given {0}
-matching-match_children = record {
-  loop-pairs = λ now.
-      HasIndexed now.inference.now.table now.matched.old
-      × All (λ it. Has now.table.now it.0) now.pairs
-      × All (λ it. Has now.inference.now.table it.1) now.pairs;
-}
-
-abbrev pub matching-matched_by : goal.matching-matched_by-given {0}
-matching-matched_by = record {
-  loop-index =
-      λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index. Unit;
-}

@@ -21,26 +21,3 @@ walk-deciding-numbers-by_order-returns known = elim known.after-match-cond.branc
             rw (known.in-Float.is, way.in-Le.is)
               (Decides-at_most fs known.in-Float.f known.in-Float.lhs known.in-Float.rhs
                 ((rw known.if-not-is_not_below.is at known.is_not_below.ensures.value) tt fs rows)
-                ((rw known.if-not-is_number.is at known.is_number.ensures.value) tt fs rows)
-                ((rw known.if-not-is_number-2.is at known.is_number-2.ensures.value) tt fs rows)),
-          refl))
-  | inr (inl way) ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ fs rows.
-            rw (known.in-Float.is, way.in-Eq.is)
-              (Decides-level fs known.in-Float.f known.in-Float.lhs known.in-Float.rhs
-                (Decides-at_most fs known.in-Float.f known.in-Float.lhs known.in-Float.rhs
-                  ((rw known.if-not-is_not_below.is at known.is_not_below.ensures.value) tt fs rows)
-                  ((rw known.if-not-is_number.is at known.is_number.ensures.value) tt fs rows)
-                  ((rw known.if-not-is_number-2.is at known.is_number-2.ensures.value) tt fs rows))
-                ((rw way.if-is_not_below.is at way.is_not_below-in-Eq.ensures.value) tt fs rows)),
-          refl))
-  | inr (inr way) ↦ elim way.match-cond.branch [
-    | inl way_2 ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr way_2 ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-  ]
-]

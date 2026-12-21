@@ -26,31 +26,3 @@ abbrev pub seen : State.Core → Flags → Core
 seen c flags = record {
   register = λ r. c.gpr (number r);
   xmm = λ x. c.vec (xmm_number x) % 2 ^ 64;
-  wide = get_whole c 15 32;
-  flags = flags;
-  bytes = c.mem;
-}
-
--- x86's flags answer each condition as ours do.
-pub record Agrees (status : Status) (flags : Flags) : Type 0 where
-  pub answers :
-      (c : Condition) → is_known c flags ≡ true → answer (to_cond c) status ≡ some (test c flags)
-
-abbrev pub with_bytes : Registers → (bytes : ℕ → ℕ) → Cpu Registers
-with_bytes registers bytes = record { registers = registers; bytes = bytes }
-
-abbrev pub bare : Registers → Core
-bare registers = seen (core_of (with_bytes registers λ _. 0)) unknown_flags
-
-abbrev pub x86_chip : Host → Chip
-x86_chip host = record {
-  Registers = Registers;
-  program_counter = λ registers. toNat registers.rip;
-  MayRun = MayRun host;
-  Step = Step host;
-  register = λ registers. (bare registers).register;
-  xmm = λ registers. (bare registers).xmm;
-  wide = λ registers. (bare registers).wide;
-  HasFlags =
-      λ registers flags. (status : Status) × Known registers.flags status × Agrees status flags;
-}

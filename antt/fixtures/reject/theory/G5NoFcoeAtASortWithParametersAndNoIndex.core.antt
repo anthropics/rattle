@@ -6,11 +6,3 @@
 -- docs/kernel/theory-data.md, N5 and R11: fcoe moves between indices. A parameter is none.
 
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data T (A : Type 0) : Type 0 where
-  t : A → T A
-
-claim : (A : Type 0) → T A → T A
-claim = λ A x. fcoe 0 1 (z. T A) x

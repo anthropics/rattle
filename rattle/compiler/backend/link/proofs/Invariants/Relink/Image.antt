@@ -23,27 +23,3 @@ relink-image-impl-Image-find_entries = record {
         now.index λ index-at. Unit;
 }
 
-abbrev pub relink-image-impl-Image-new : goal.relink-image-impl-Image-new-given {0}
-relink-image-impl-Image-new = record { loop-position = λ now. Unit }
-
-abbrev pub relink-image-impl-Image-record_object :
-    goal.relink-image-impl-Image-record_object-given {0}
-relink-image-impl-Image-record_object = record {
-  batches-2 = λ now.
-      loops.Counted now.batches-iterator-initial now.batches-iterator λ batches-2-index. Unit;
-  definitions-3 = λ now.
-      loops.Counted now.definitions-iterator-initial now.definitions-iterator
-        λ definitions-3-index. Unit;
-}
-
-abbrev pub relink-image-impl-Image-write_pointers :
-    goal.relink-image-impl-Image-write_pointers-given {0}
-relink-image-impl-Image-write_pointers = record {
-  loop-entries = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ entries-at. Unit;
-}
-
-abbrev pub relink-image-markers_of : goal.relink-image-markers_of-given {0}
-relink-image-markers_of = record { loop-marker = λ now. Unit }

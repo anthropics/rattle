@@ -8,12 +8,3 @@ data A | B : Type 0 where
   a0   : A
   inb  : A → B
   link : (x y : A) → (i : 𝕀) → B [i = 0 ↦ inb x | i = 1 ↦ inb y]
-
-row : (PA : A → Type 0) (PB : B → Type 0) (m0 : PA a0) (minb : (x : A) (xᴰ : PA x) → PB (inb x))
-  (mlink : (x : A) (xᴰ : PA x) (y : A) (yᴰ : PA y) → PathP (i. PB (link x y i)) (minb x xᴰ) (minb y yᴰ))
-  (r s : 𝕀) (φ : 𝔽) (t : 𝕀 → B) → Path (PB (hcom r s B [φ ↦ y. t y] (t r)))
-  (elim B {0} PA PB m0 minb mlink (hcom r s B [φ ↦ y. t y] (t r)))
-  (hcom r s (PB (hcom r s B [φ ↦ y. t y] (t r)))
-    [φ ↦ y. coe y s (w. PB (hcom r w B [φ ↦ y. t y] (t r))) (elim B {0} PA PB m0 minb mlink (t y))]
-    (coe r s (w. PB (hcom r w B [φ ↦ y. t y] (t r))) (elim B {0} PA PB m0 minb mlink (t r))))
-row = λ PA PB m0 minb mlink (r s : 𝕀) (φ : 𝔽) t. ⟨_⟩ elim B {0} PA PB m0 minb mlink (hcom r s B [φ ↦ y. t y] (t r))

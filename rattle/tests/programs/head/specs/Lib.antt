@@ -23,27 +23,3 @@ IsPlain session call =
     IsStart call
     ⊎ (IsAnyRead 0 call × (session ≡ 1))
     ⊎ (IsAnyWrite 1 call × (session ≡ 2))
-    ⊎ ((descriptor : ℕ) × IsClose descriptor call)
-
-abbrev pub Plain : Log → Type 0
-Plain no_calls = Unit {0}
-Plain (then_call earlier session call) = Plain earlier × IsPlain session call
-
--- The last call had room, and got nothing.
-abbrev pub SawEnd : List Exchange → Type 0
-SawEnd calls =
-    (earlier : List Exchange) × (call : Exchange) × (size : ℕ) × (earlier ++ [ call ] ≡ calls)
-    × 0 < size
-    × IsRead 0 size call
-    × (call.result ≡ pos 0)
-
-abbrev pub IsFirstLine : (input output : List Exchange) → Type 0
-IsFirstLine input output =
-    (bytes_out 1 output ≡ through 10 (bytes_in 0 input))
-    × (lacks 10 (bytes_out 1 output) ≡ true → SawEnd input)
-
-abbrev pub PrintedFirstLine : Log → Type 0
-PrintedFirstLine log = IsFirstLine (history 1 log) (history 2 log)
-
-abbrev pub Ended : Run → Type 0
-Ended run = (log : Log) → MayBe run log → PrintedFirstLine log

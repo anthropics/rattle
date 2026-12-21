@@ -12,16 +12,3 @@ data Holds : ℕ → Type 0 where
   holds : (n : ℕ) → Holds n
 
 data Same (A : Type 0) (a : A) : A → Type 0 where
-  same : Same A a a
-
-data At (a : ℕ) : ℕ → Type 0 where
-  at : (m : ℕ) → At a m
-
-pick : (k : ℕ) → Holds k → ℕ
-pick = λ k h. zero
-
-any : (k : ℕ) → Holds k
-any = λ k. holds k
-
-nobody-decides : (n : ℕ) (v : At zero n) → ℕ
-nobody-decides n v = pick _ (elim v [ at m ↦ any _ ])

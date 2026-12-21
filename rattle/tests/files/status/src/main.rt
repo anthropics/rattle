@@ -16,21 +16,3 @@ fn is_directory() -> io::Result<bool>
 {
     let mut here = File::open(".")?;
     let metadata = Logged::metadata(&mut here)?;
-
-    Ok(metadata.is_dir())
-}
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Kept specs.Any io.log }
-    ensures io { result ≡ 7 → specs.SawDirectory io.log }
-{
-    let Ok(found) = is_directory() else {
-        return 1;
-    };
-    if found {
-        return 7;
-    }
-
-    0
-}

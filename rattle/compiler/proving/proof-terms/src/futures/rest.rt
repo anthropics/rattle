@@ -21,25 +21,3 @@ impl<'a> Builder<'a> {
             }
         }
     }
-
-    /// The author's `NAME-rest`, whose type is `family` of the generics. It is given at this function's.
-    pub(crate) fn rest_of_future(
-        &mut self,
-        items: &Items<'a>,
-        name: &str,
-        family: Expr<'a>,
-    ) -> Expr<'a> {
-        let (x, name) = (self.exprs, format!("{name}-rest"));
-        let stated = x.global(&self.modules.invariants, &self.written_name(&name));
-        let formula = x.add(Node::LetInstance(x.the("declarations"), stated));
-
-        let ty = x.apply(family, &[self.future_generics(items)]);
-        self.declare(
-            &format!("{name}-check"),
-            Role::Check,
-            x.pi(x.common("declarations"), x.library("Declarations"), ty),
-            x.function(&["declarations"], formula),
-        );
-        x.apply(formula, &[x.the("generics")])
-    }
-}

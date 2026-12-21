@@ -17,22 +17,3 @@ dd : ℕ → ℕ
 dd n = n
 
 abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-abbrev H : ℕ → Type 0
-H zero = ℕ
-H (suc m) = ℕ
-
-abbrev G : (n : ℕ) → F n → Type 0
-G zero w = ℕ
-G (suc n) w = H w
-
-data P : Type 0 where
-  mk : ℕ → P
-
-abbrev f : P → ((n : ℕ) × (w : F n) × G n w) → ℕ → ℕ
-f (mk a) (zero , w , c) zero = zero
-f (mk a) (zero , w , c) (suc k) = zero
-f (mk a) (suc q , u , v) zero = zero
-f (mk a) (suc q , u , v) (suc k) = let z0 : ℕ = unfold dd in zero in let h : ℕ → ℕ = λ x. _ in let r : ℕ = f (mk a) (zero , h , zero) k in let e : Eq (ℕ → ℕ) h (λ x. zero) = rfl in r

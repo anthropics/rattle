@@ -20,24 +20,3 @@ begin generics = record {
       loops.Ranged now.point-initial (λ at. now.point-initial ≤ now.point-end → at ≤ now.point-end)
         now.point
         λ point-at.
-          (now.s.old.order ≡ now.s-initial.old.order)
-          × (now.s.old.vregs ≡ now.s-initial.old.vregs)
-          × (point-at ≤ now.points)
-          × (length now.s.old.reserved ≡ POINTS);
-}
-
-abbrev pub search : (generics : _) → goal.search-given {0} generics
-search generics = record {
-  loop-round = λ now.
-      loops.Ranged now.round-initial (λ at. now.round-initial ≤ now.round-end → at ≤ now.round-end)
-        now.round
-        λ round-at.
-          Sized now.out.old
-          × ScratchSized now.s.old
-          × Numbered now.f.now now.s.old.order
-          × Ranged now.s.old.vregs
-          × (round-at ≤ 12)
-          × (now.ends.gprs ≤ 32 + round-at * 2 ^ 26)
-          × (now.ends.xmms ≤ 32 + round-at * 2 ^ 26)
-          × (now.s.old.queue.len ≤ MAX_VREGS);
-}

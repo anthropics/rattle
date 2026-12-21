@@ -29,33 +29,3 @@ from std.Path use ◌≡◌
 abbrev pub IsHollow : Function → Type 0
 IsHollow f = (f.generics.terms ≡ []) × (body_names f.body ≡ [])
 
-mod _ (used : ℕ → Bool) where
-  pub record IsReplaced (old new : Named Stored) : Type 0 where
-    pub same_id : new.id ≡ old.id
-    pub item : (new.item ≡ old.item) ⊎ ((used old.id ≡ false) × IsHollow (function_of new.item))
-
-  abbrev pub IsPassedOver : (old new : Crate) → Type 0
-  IsPassedOver old new =
-      (new.declarations ≡ old.declarations) × EachBy IsReplaced old.functions new.functions
-
--- `main`, the others and all that they use keep their code.
-pub record Hollows (old : List Crate) (main : ℕ) (others : List ℕ) (new : List Crate) : Type 0 where
-  pub used : ℕ → Bool
-  pub selected : Selection → Bool
-  pub covers : (limits : CompilationConfig)
-      → Covers
-          (program_of limits (map code_of old))
-          no_instances main
-          (λ id. used id ≡ true)
-          λ it. selected it ≡ true
-  pub has_others : (id : ℕ) → IsIn id others → used id ≡ true
-  pub each : EachBy (IsPassedOver used) old new
-
--- It can stand before any other pass, also beside code that has no MIR.
-abbrev pub HollowingBuilds : Type 1
-HollowingBuilds =
-    (more : List Definition) (limits : CompilationConfig) (config : RuntimeConfig)
-    (old new : List Crate) (main : ℕ) (others bytes : List ℕ)
-    → Hollows old main others new
-    → BuildsBeside more limits config (map code_of new) main bytes
-    → BuildsBeside more limits config (map code_of old) main bytes

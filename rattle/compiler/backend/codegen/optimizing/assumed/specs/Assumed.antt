@@ -7,11 +7,3 @@ from Rattle.simplify_theory.specs.Pooled use Lie
 from Rattle.wide_run.specs.Run use Floats, Mem
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
-
--- The numbers that the function loads lie in read-only memory.
-abbrev pub HasPool : (pool : List ℕ) → Mem → Type 0
-HasPool [] _ = Unit {0}
-HasPool (first ∷ rest) m = Lie (first ∷ rest) m
-
-abbrev pub Assumed : (pool : List ℕ) → Floats → Mem → Type 0
-Assumed pool floats m = HasPool pool m × (m.space.floats ≡ floats)

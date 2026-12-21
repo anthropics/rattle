@@ -29,33 +29,3 @@ pub mod GMul where
   pub from mathlib.Algebra.GradedMulAction.GradedMonoid.GMul use to_gsmul
 pub mod GMulAction where
   pub from mathlib.Algebra.GradedMulAction.GradedMonoid.GMulAction use
-      coded, mul-smul, one-smul, to_gsmul, to_mul_action
-pub mod GOne where
-  pub from mathlib.Algebra.GradedMonoid.GradedMonoid.GOne use coded, to_one
-pub mod GradeZero where
-  pub from mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero use
-      comm_monoid, monoid, mul, mul_action, one, smul, smul-eq-mul
-pub mod GsMul where
-  pub from mathlib.Algebra.GradedMulAction.GradedMonoid.GsMul use coded, to_smul
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.GradedMonoid.GradedMonoid.GMonoid.gnpow_rec-succ,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.GMonoid.gnpow_rec-zero,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.fst-mul,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.fst-one,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.fst-pow,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.fst-smul,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.mk-zero-pow,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.mk-zero-smul,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.snd-mul,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.snd-one,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.snd-pow,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.snd-smul)
-
-pub ruleset unmarked = (mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.comm_monoid,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.monoid,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.mul,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.mul_action,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.one,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.smul,
-    mathlib.Algebra.GradedMonoid.GradedMonoid.nat_pow)

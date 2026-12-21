@@ -18,22 +18,3 @@ pub(super) fn exp<V: Fitted>(x: V) -> Attempt<V>
 
     let one = V::all((1.0, 1.0));
     Attempt {
-        values: r
-            .mul_add(r.mul_add(r.exp_curve(), one), one)
-            .scaled(shifted),
-        missed: x.beyond((86.5, 707.0)),
-    }
-}
-
-#[inline(always)]
-pub(super) fn exp2<V: Fitted>(x: V) -> Attempt<V>
-    ensures { specs.vectors.Attempts V-Vector.it specs.faithful_model.exp2_attempt x result.values result.missed }
-{
-    let shifted = x + V::all(WHOLE);
-    let r = x - (shifted - V::all(WHOLE));
-    let slope = r.mul_add(r.exp2_curve(), V::all((0.6931472, 0.6931471805599453)));
-    Attempt {
-        values: r.mul_add(slope, V::all((1.0, 1.0))).scaled(shifted),
-        missed: x.beyond((125.0, 1021.0)),
-    }
-}

@@ -23,27 +23,3 @@ cases_on t mk = mk t.val (Fin-law t)
 
 abbrev pub val : {n : ℕ} (f : Fin n) → ℕ
 val f = f.val
-
-pub is_lt : {n : ℕ} (f : Fin n) → f.val < n
-is_lt f = Fin-law f
-
-pub is_ltᵖ : {n : ℕ} (f : Fin n) → f.val <ᵖ n ≡ ⊤ᵖ
-is_ltᵖ f = eq-true (Fin-law f)
-
-instance abbrev pub has_lt : {n : ℕ} → Lt (Fin n)
-has_lt = record { lt = λ a b. a.val <ᵖ b.val }
-
-instance abbrev pub has_le : {n : ℕ} → Le (Fin n)
-has_le = record { le = λ a b. a.val ≤ᵖ b.val }
-
-instance abbrev pub dec_lt : {n : ℕ} (a b : Fin n) → Decidable (a <ᵖ b)
-dec_lt a b = record {
-  decide = decide (a.val <ᵖ b.val);
-  reflects_decide' = unfold ◌<ᵖ◌ in (Nat.dec_lt a.val b.val).reflects_decide';
-}
-
-instance abbrev pub dec_le : {n : ℕ} (a b : Fin n) → Decidable (a ≤ᵖ b)
-dec_le a b = record {
-  decide = decide (a.val ≤ᵖ b.val);
-  reflects_decide' = unfold ◌≤ᵖ◌ in (Nat.dec_le a.val b.val).reflects_decide';
-}

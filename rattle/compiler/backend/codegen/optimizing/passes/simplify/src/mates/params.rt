@@ -18,23 +18,3 @@ impl Tables {
             let param = f.results[(f.params.first + k) as usize];
             self.set_source(param, Source::Param);
         }
-    }
-
-    /// Plans a copy of two parameters to a new pair, at the entry.
-    pub fn build_params(&mut self, f: &Func, x: Reg, y: Reg) {
-        let has_room = self.nbuilt < MAX_BUILT && self.has_room();
-        let stay = self.stays(x) && self.stays(y) && is_float(f, x) && is_float(f, y);
-        if has_room && stay && self.built_of(x, y).is_none() {
-            let words = Wanted { low: x, high: y };
-            let low = self.new_pair();
-            self.push_built(Built {
-                words,
-                low,
-                last: y,
-                numbers: UNKNOWN,
-            });
-            self.set_plain(x);
-            self.set_plain(y);
-        }
-    }
-}

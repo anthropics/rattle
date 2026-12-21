@@ -21,26 +21,3 @@ targets_in (_ ∷ outer) = targets_in outer
 
 abbrev pub added_by : Unfinished → ℕ
 added_by Unfinished.Block = 1
-added_by Unfinished.Loop = 1
-added_by _ = 0
-
-abbrev pub by_targets : Rules ℕ
-by_targets = record {
-  Allows = λ targets statement. targets_needed statement ≤ targets;
-  inside = λ targets statement. targets + targets_added statement;
-  Below = λ fewer more. fewer ≤ more;
-  Begins = λ _ _. ⊤;
-  outermost = 0;
-}
-
--- Inside each of these, innermost first.
-abbrev pub targets_inside : List Open → List ℕ
-targets_inside [] = []
-targets_inside (inner ∷ outer) =
-    (innermost by_targets (targets_inside outer) + added_by inner.statement) ∷ targets_inside outer
-
--- Each exit so far has a target.
-abbrev pub IsLed : View → Type 0
-IsLed view =
-    Labeling by_targets view.raw.tables.nodes view.raw.begun
-      (targets_inside (reverse view.raw.begun))

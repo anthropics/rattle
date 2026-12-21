@@ -21,26 +21,3 @@ from mathlib.Topology.Separation.Regular use T4Space, t4_space_of_t1_space_of_no
 mod WeaklyLocallyCompactSpace where
   pub from mathlib.Topology.Separation.Basic.WeaklyLocallyCompactSpace use locally_compact_space
 
-pub mod CompactSpace where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    instance pub locally_compact_space :
-        ⦃cptX : CompactSpace X⦄ ⦃r1X : R1Space X⦄ → LocallyCompactSpace X
-    locally_compact_space = WeaklyLocallyCompactSpace.locally_compact_space
-
-pub from CompactSpace use locally_compact_space as CompactSpace-locally_compact_space
-
-pub mod ProperSpace where
-  instance pub lindelof_space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃mX : PseudoMetricSpace X⦄ ⦃pX : ProperSpace X⦄ → LindelofSpace X
-  lindelof_space = lindelof_space_of_sigma_compact_space
-
-pub from ProperSpace use lindelof_space as ProperSpace-lindelof_space
-
-pub mod OnePoint where
-  instance pub t4_space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃lcX : WeaklyLocallyCompactSpace X⦄
-      ⦃t2X : T2Space X⦄
-      → T4Space (OnePoint X)
-  t4_space = t4_space_of_t1_space_of_normal_space
-
-pub from OnePoint use t4_space as OnePoint-t4_space

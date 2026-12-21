@@ -25,30 +25,3 @@ pub data Run (X : Calls) (f : Fun) (Q : Post) : f.S → Mem → Type 0 where
       → f.act s m ≡ go k m'
       → ((z : Junk) → Run X f Q (k z) m')
       → Run X f Q s m
-  calls : {s : f.S} {m : Mem} (g : ℕ) (ws : List ℕ) (k : List ℕ → Junk → f.S)
-      → f.act s m ≡ call g ws k
-      → (need : X.Need g ws m)
-      → ((rs : List ℕ) (at : Bytes) (w : Around) (z : Junk)
-          → AreWords rs
-          → AreBytes at
-          → X.Gives g ws m need rs at w
-          → Run X f Q (k rs z) (refill m at w))
-      → Run X f Q s m
-  returns :
-      {s : f.S} {m : Mem} (rs : List ℕ) → f.act s m ≡ ret rs → Q rs m.at m.world → Run X f Q s m
-
--- Q holds, and the thread holds the area again
-abbrev pub Regained : ℕ → ℕ → Post → Post
-Regained base n Q rs at w = Q rs at w × ((x : ℕ) → Passes (in_area base n x) → w.held x ≡ writable)
-
-unfoldable pub Does : Calls → Fun → List ℕ → Mem → Post → Type 0
-Does X f ws m Q =
-    (base : ℕ) (at : Bytes) (z : Junk)
-    → Fresh m base f.area at
-    → Run X f (Regained base f.area Q) (f.enter base ws z) (grant m base f.area at)
-
-abbrev pub EachLeavesRom : Calls → Type 0
-EachLeavesRom X =
-    (g : ℕ) (ws : List ℕ) (m : Mem) (need : X.Need g ws m) (rs : List ℕ) (at : Bytes) (w : Around)
-    → X.Gives g ws m need rs at w
-    → LeavesRom m at

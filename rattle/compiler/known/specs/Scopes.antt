@@ -30,34 +30,3 @@ from std.Path use ◌≡◌
 abbrev pub seen_by : Known → World
 seen_by known = world_of known.items.now known.local.now
 
-abbrev pub seen : Scope → World
-seen scope = seen_by scope.items
-
-abbrev pub reach_by : Known → Reach
-reach_by known = reach_of known.items.now known.marks.now.value known.local.now
-
-abbrev pub reach : Scope → Reach
-reach scope = reach_by scope.items
-
-abbrev pub Opens : Scope → Home → Type 0
-Opens scope home = IsReadable (reach scope) home.table.now home.generics.now
-
-abbrev pub CanRead : Scope → Home → Ty → Type 0
-CanRead scope home ty = Opens scope home × Has home.table.now ty
-
--- No type names more than the generics declare.
-abbrev pub IsDeclaredIn : Home → Type 0
-IsDeclaredIn home =
-    (ty : Ty)
-    → Has home.table.now ty
-    → (parameters_in home.table.now ty ≤ length home.generics.now.parameters)
-      × (declared_in home.table.now ty ≤ length home.generics.now.lifetimes)
-      × (witnesses_in home.table.now home.generics.now ty ≤ length home.generics.now.parameters)
-      × (ty.index + 1 < 2 ^ 32)
-
-abbrev pub IsStatedIn : Home → Outlives → Type 0
-IsStatedIn home (Outlives.Lifetime longer shorter) =
-    (declared_for longer ≤ length home.generics.now.lifetimes)
-    × (declared_for shorter ≤ length home.generics.now.lifetimes)
-IsStatedIn home (Outlives.«Type» ty shorter) =
-    Has home.table.now ty × (declared_for shorter ≤ length home.generics.now.lifetimes)

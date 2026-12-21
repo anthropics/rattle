@@ -16,21 +16,3 @@ from mathlib.Algebra.Group.TypeTags.Basic use
 use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
 use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Prelude.Base use ℕ, ℤ, ℤ_coded, ◌*◌, ◌^◌, ◌≡◌
-
-pub mod Int where
-  pub to_add-pow : (a : Multiplicative ℤ) (b : ℕ)
-      → Multiplicative.to_add· (a ^ b) ≡ Multiplicative.to_add· a * ↑ℤ b
-  unfolding DFunLike.coe Multiplicative
-  to_add-pow a b = simp mul_comm
-
-  pub to_add-zpow :
-      (a : Multiplicative ℤ) (b : ℤ) → Multiplicative.to_add· (a ^ b) ≡ Multiplicative.to_add· a * b
-  unfolding DFunLike.coe Multiplicative
-  to_add-zpow a b = simp mul_comm
-
-  pub of_add-mul : (a b : ℤ) → Multiplicative.of_add· (a * b) ≡ Multiplicative.of_add· a ^ b
-  unfolding DFunLike.coe Multiplicative
-  of_add-mul a b = search to_add-zpow
-
--- ── rulesets
-pub ruleset simps = (Int.of_add-mul)

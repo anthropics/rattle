@@ -27,32 +27,3 @@ fn refined(cond: Cond, w: Width, a: Known, b: Known) -> Known
     let plain = known::unsigned_if_positive(cond, w, a, b);
     if eval::is_signed(plain) {
         return known::refine_signed(cond, w, a, b);
-    }
-    known::refine(plain, a, low)
-}
-
-/// What is known of the arm where the condition holds of the two.
-pub fn where_held(
-    _out: &Func,
-    v: &Values,
-    cond: Cond,
-    w: Width,
-    lhs: Operand,
-    rhs: Operand,
-    arm: Operand,
-) -> Known
-    requires { Readable_ _out.now v.now × Live _out.now lhs × Live _out.now rhs × Live _out.now arm }
-    ensures { ArmKnown _out.now v.now (Test.Int cond w lhs rhs) arm result × Ordered (k_of result) }
-{
-    let k = v.known_of(arm);
-    if !k.fits(w) {
-        return k;
-    }
-    if same(arm, lhs) {
-        return refined(cond, w, k, v.known_of(rhs));
-    }
-    if same(arm, rhs) {
-        return refined(eval::swapped(cond), w, k, v.known_of(lhs));
-    }
-    k
-}

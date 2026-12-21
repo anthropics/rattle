@@ -28,32 +28,3 @@ mod passed_on {
     pub fn by_import(secret: &crate::Secret) {}
 
     pub struct ByResult(pub crate::Secret);
-}
-
-pub use passed_on::by_import;
-
-pub fn result() -> Option<passed_on::ByResult> {
-    None
-}
-
-// These are fine.
-
-pub trait Sealed: Inner {}
-
-impl Sealed for u8 {}
-
-pub fn bounded<T: Inner>() -> impl Sealed {
-    0u8
-}
-
-pub fn through_a_dyn(sealed: &dyn Sealed) {}
-
-mod kept_in {
-    pub fn out_of_reach(secret: &crate::Secret) {}
-}
-
-impl Secret {
-    pub fn new() -> Secret {
-        Secret
-    }
-}

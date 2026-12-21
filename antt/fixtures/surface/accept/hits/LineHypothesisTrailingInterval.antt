@@ -28,32 +28,3 @@ data C : Type 0 where
 abbrev pI : S¹ → C → 𝕀 → ℕ
 pI base (pt n) i = suc n
 pI base (node c) i = pI base c i
-pI base (seg n j) i = suc n
-pI (loop k) (pt n) i = suc n
-pI (loop k) (node c) i = pI (loop k) c i
-pI (loop k) (seg n j) i = suc n
-
-abbrev eI : 𝕀 → S¹ → C → ℕ
-eI i base (pt n) = suc n
-eI i base (node c) = eI i base c
-eI i base (seg n j) = suc n
-eI i (loop k) (pt n) = suc n
-eI i (loop k) (node c) = eI i (loop k) c
-eI i (loop k) (seg n j) = suc n
-
-abbrev sq : S¹ → S¹ → C → 𝕀 → ℕ → ℕ
-sq base base (pt n) i m = add n m
-sq base base (node c) i m = sq base base c i m
-sq base base (seg n j) i m = add n m
-sq base (loop l) (pt n) i m = add n m
-sq base (loop l) (node c) i m = sq base (loop l) c i m
-sq base (loop l) (seg n j) i m = add n m
-sq (loop k) base (pt n) i m = add n m
-sq (loop k) base (node c) i m = sq (loop k) base c i m
-sq (loop k) base (seg n j) i m = add n m
-sq (loop k) (loop l) (pt n) i m = add n m
-sq (loop k) (loop l) (node c) i m = sq (loop k) (loop l) c i m
-sq (loop k) (loop l) (seg n j) i m = add n m
-
-abbrev test : ℕ
-test = add (pI (loop 0) (node (node (pt (suc zero)))) 1) (add (eI 1 (loop 0) (node (pt zero))) (sq (loop 1) (loop 0) (node (pt (suc zero))) 0 (suc zero)))

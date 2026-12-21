@@ -31,35 +31,3 @@ mod _ (it : Reader) where
       let (environment, _, is_context) =
         bind_found
           (instantiate declarations it.call.function.generics it.call.site.callee.generic_args)
-          (λ found. some (record { declarations = declarations; environment = found }))
-          it.has_context in
-      ap (λ (context : Context). context.declarations)
-        (sym (
-          some-injective (record { declarations = declarations; environment = environment })
-            it.context is_context))
-
-  pub is_for_x86 : it.context.declarations.target ≡ x86_64
-  is_for_x86 =
-      ap (λ (own : Declarations). own.target) same_declarations
-      ∙ it.call.scene.host.is_linked.is_for_x86
-
-mod _ {it : Reader} {points : Points it.call.mid} {now : MirState} {code : it.Code}
-    {Holds : Facts it} (next : Value → Computation) where
-  pub no_action : At it points (run_action none >>= next) now code Holds
-  no_action = as_tree (fault-bind next) at_fault
-
-  pub if_found : {A : Type 0} (option : Option A) (f : A → Option Action)
-      → ((a : A) → option ≡ some a → At it points (run_action (f a) >>= next) now code Holds)
-      → At it points (run_action (bind option f) >>= next) now code Holds
-  if_found none _ _ = no_action
-  if_found (some a) _ rest = rest a refl
-
-  pub giving : (value : Value)
-      → At it points (next value) now code Holds
-      → At it points (run_action (gives value) >>= next) now code Holds
-  giving value = as_tree (pure-bind value next)
-
-  pub performing : (o : Builtin) (result : BuiltinAnswer o → Option Value)
-      → At it points (node (op (inl o) λ answer. or_fault (result answer) >>= next)) now code Holds
-      → At it points (run_action (performs o result) >>= next) now code Holds
-  performing o result = as_tree (node-bind (op (inl o) λ answer. or_fault (result answer)) next)

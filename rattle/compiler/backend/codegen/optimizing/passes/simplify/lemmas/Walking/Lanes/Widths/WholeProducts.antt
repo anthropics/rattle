@@ -22,27 +22,3 @@ pub ClearAbove-known : (w : Walk) (a : Operand) (k : Known)
     → k.hi ≤ 0xffffffff
     → ClearAbove w a
 ClearAbove-known w a k known few fs sc told has area ρ ρ' ε m under =
-    let meets =
-      Known-Tells fs sc (out_of w) (values_of w) a k told.knows has known area ρ ρ' ε m
-        (under.0, under.1.1) in
-    omega meets.1
-
-pub Same-whole : (w : Walk) (l : Line)
-    → l.op ≡ LaneOp.Each BinOp.Mul
-    → l.w ≡ Width.W64
-    → ClearAbove w l.lhs
-    → ClearAbove w l.rhs
-    → Live (out_of w) l.lhs
-    → Live (out_of w) l.rhs
-    → SameWord w l
-        (record { op = LaneOp.Vector VectorOp.MulWide; w = Width.W32; lhs = l.lhs; rhs = l.rhs })
-Same-whole w l op at p q left right = record {
-  left = left;
-  right = right;
-  scope = λ fs sc told pre. pre;
-  word = λ fs sc told pre area ρ ρ' ε m under.
-      rw (op, at)
-        (ap some (
-          whole_product m.space.floats (operand ρ' l.lhs) (operand ρ' l.rhs)
-            (p fs sc told pre.0 area ρ ρ' ε m under) (q fs sc told pre.1 area ρ ρ' ε m under)));
-}

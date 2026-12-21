@@ -24,29 +24,3 @@ mod enter;
 mod image;
 mod program;
 mod routines;
-mod symbols;
-mod table;
-
-use base::Name;
-pub use boundary::{Boundary, ExportError};
-pub use image::Image;
-pub use routines::{entry, library_runtime, runtime};
-pub use table::imports;
-
-#[derive(Debug, Drop)]
-pub enum Error {
-    /// The image isn't an ELF executable for x86-64.
-    Malformed,
-    /// The image wasn't linked with the output of [`imports`], or already holds a program.
-    NoImports,
-    /// The image was linked for a program that didn't import or export this function.
-    Lacks(Name),
-    /// The image was linked for a program that exported this function.
-    NotExported(Name),
-    /// The image was linked for a library and this isn't one, or the other way around.
-    OtherMain,
-    /// The image takes more than `MAX_IMAGE_BYTES`, on disk or in memory.
-    TooLarge,
-    /// The image is a shared object that may be unloaded, though threads run our code as they end.
-    MayBeUnloaded,
-}

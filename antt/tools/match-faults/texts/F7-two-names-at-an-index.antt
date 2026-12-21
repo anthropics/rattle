@@ -7,11 +7,3 @@
 -- TRUE: ok
 
 data Ix : ℕ → Type 0 where
-  v0 : Ix zero
-  vs : ℕ → ℕ → Ix n1
-
-abbrev f : Ix n1 → ℕ
-f x = elim x [ vs a b ↦ a ]
-
-ok : Id ℕ (f (vs zero n1)) zero
-ok = refl

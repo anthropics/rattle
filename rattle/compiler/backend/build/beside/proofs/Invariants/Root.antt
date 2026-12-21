@@ -14,19 +14,3 @@ abbrev pub check_ids : goal.check_ids-given {0}
 check_ids = record {
   loop-named = λ now.
       loops.Counted now.named-iterator-initial now.named-iterator
-        λ named-index. LacksAll now.more.now (take named-index now.functions.now);
-}
-
-abbrev pub cloned : goal.cloned-given {0}
-cloned = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. now.all ≡ take it-index now.more.now;
-}
-
-abbrev pub lacks : goal.lacks-given {0}
-lacks = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. Lacks (take it-index now.more.now) now.id;
-}

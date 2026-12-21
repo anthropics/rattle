@@ -31,35 +31,3 @@ static CALLS: AtomicU32 = AtomicU32::new(0);
 #[derive(Clone, Copy)]
 struct Byte(u8);
 
-impl PartialEq for Byte {
-    fn eq(&self, other: &Self) -> bool {
-        CALLS.fetch_add(1000, atomic::Ordering::Relaxed);
-        self.0 == other.0
-    }
-}
-
-impl Eq for Byte {}
-
-impl PartialOrd for Byte {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(Ord::cmp(self, other))
-    }
-}
-
-impl Ord for Byte {
-    fn cmp(&self, other: &Self) -> Ordering {
-        CALLS.fetch_add(1, atomic::Ordering::Relaxed);
-        Ord::cmp(&self.0, &other.0)
-    }
-}
-
-fn main() {
-    assert!(wrong_answers(0u8, 0x7f, 0x80) + wrong_answers(-1i16, 0, 1) == 0);
-    assert!(wrong_answers('a', 'b', '\u{10000}') + wrong_answers(1u64, 1 << 32, 1 << 63) == 0);
-
-    let left = [Byte(1); 200];
-    let mut right = left;
-    right[50] = Byte(2);
-    assert!(left < right && CALLS.swap(0, atomic::Ordering::Relaxed) == 51);
-    assert!(right.cmp(&left).is_gt() && CALLS.swap(0, atomic::Ordering::Relaxed) == 51);
-}

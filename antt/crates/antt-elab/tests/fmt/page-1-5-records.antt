@@ -34,39 +34,3 @@ abbrev pub not : Bool → Bool
 not = elim [ true ↦ false | false ↦ true ]
 
 abbrev pub not-not : (b : Bool) → not (not b) ≡ b
-not-not = elim [ true ↦ refl | false ↦ refl ]
-
-abbrev pub notIso : Iso Bool Bool
-notIso = record { fun = not ; inv = not ; rinv = not-not ; linv = not-not }
-
-abbrev pub isoComp {ℓ} : {A B C : Type ℓ} → Iso A B → Iso B C → Iso A C
-isoComp f g = record
-  { fun  = λ a. g.fun (f.fun a)
-  ; inv  = λ c. f.inv (g.inv c)
-  ; rinv = λ c. ap g.fun (f.rinv (g.inv c)) ∙ g.rinv c
-  ; linv = λ a. ap f.inv (g.linv (f.fun a)) ∙ f.linv a }
-
--- Σ-types: built-in binder notation, positional projections .0 .1 .2, flat (ruled)
-abbrev pub Fiber {ℓ} : {A B : Type ℓ} → (A → B) → B → Type ℓ
-Fiber {A} f b = (a : A) × f a ≡ b                     -- × parses as infixr 2, looser than ≡
-
-abbrev pub IsContr {ℓ} : Type ℓ → Type ℓ
-IsContr A = (c : A) × ((x : A) → x ≡ c)           -- contraction toward the center, as the kernel's universe.md
-
-infix 1 ◌≃◌
-abbrev pub ◌≃◌ {ℓ} : Type ℓ → Type ℓ → Type ℓ
-A ≃ B = (f : A → B) × ((b : B) → IsContr (Fiber f b))   -- the shape the kernel expects of a V type's equivalence
-
-abbrev pub fwd {ℓ} : {A B : Type ℓ} → A ≃ B → A → B
-fwd e = e.0                                      -- never by binder name: (a : A) × B a  and  (x : A) × B x  are
-                                                  --   the same type
-abbrev pub center {ℓ} : {A B : Type ℓ} → (e : A ≃ B) → (b : B) → Fiber e.0 b
-center e b = (e.1 b).0                            -- from an application: in brackets
-
-abbrev pub swap {ℓ} : {A B : Type ℓ} → A × B → B × A
-swap (a , b) = (b , a)                            -- tuple literal; tuple patterns are irrefutable (η), not a match
-
-abbrev pub triple : ℕ × ℕ × ℕ                                -- ONE flat three-field type: p.2 exists, p.1.1 does not;
-triple = (zero , zero , suc zero)                 --   ℕ × (ℕ × ℕ) is the nested pair — equivalent, different type
-
--- isoToEquiv {ℓ} : {A B : Type ℓ} → Iso A B → A ≃ B     library (the usual proof), with  isoToEquiv i .0 = i .fun

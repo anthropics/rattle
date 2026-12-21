@@ -35,39 +35,3 @@ generic_impls:
     impl<X: Show> A for W<X> { fn a(&self) -> u32 { show(&self.0); $N } } impl<X: Show, Y> G<Y> for W<X> { fn g(&self, x: Y) -> Y { show(&self.0); x } } impl<X> I for W<X> { type Item = Loud; fn i(&self) -> Loud { loud(2) } } impl<X> std::fmt::Debug for W<X> { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.pad(\"$N\") } } $nothing*0 impl<X: $lasting> B for W<X> { $overriding } $nothing*0 impl<X: $lasting> C for W<X> {} $nothing*0 impl<X: $lasting, Y> D<Y> for W<X> {}
 lasting: Show+Send+Sync+'static
 overriding: $nothing
-    fn b(&self) -> u32 { $N }
-generic:
-    pub fn wrap<X: $lasting>(x: X) { let v = W(x); $session }
-    pub fn pass<X: $bound + Send + Sync + 'static>(v: X) { $session }
-    pub fn look<X: $bound + ?Sized>(o: &X) { $use*3 }
-run: $statement*4
-statement: wrap($content); pass($value);
-    { let v = $value; $session }
-    { let v = $value; $session }
-content: loud(3) () 7u8 [9u128;3] String::new()
-value: S(loud(0)) W($content)
-favorite_bound: B$fixed B$fixed C$fixed C$fixed D<Loud> $super_@favorite_first$fixed
-bound: $favorite_bound
-markers: $nothing $nothing +Send +Send+Sync +'static
-session:
-    { let mut v = v; $making*1 $use*4 }
-making:
-    let mut o: Box<dyn $bound$markers> = Box::new(v);
-    let o: Arc<dyn $bound$markers> = Arc::new(v);
-    let o = &v as &(dyn $bound$markers);
-    let o: &mut (dyn $bound$markers) = &mut v;
-upper: B$fixed $super_@favorite_first$fixed $super_@favorite_first$fixed $super_@favorite_second G<Loud> $bound
-use: $call $call $call look(&*o);
-    { let o: &(dyn $upper$markers) = &*o; $use*2 }
-    { let o = &mut *o as &mut (dyn $upper); $use*2 }
-    { let mut o: Box<dyn $upper$markers> = o; $use*2 }
-call: $call_@favorite_first $call_@favorite_first $call_@favorite_second show(&o.b()); show(&o.m()); show(&o.c()); show(&o.o()); show(&o.d(loud(4)));
-call_plain: show(&o.a()); show(&A::a(&*o));
-call_parameter: show(&o.g(1u8));
-call_other: show(&o.g(loud(5)));
-call_item: show(&o.i());
-call_open: $call_item
-call_ranked: show(&o.g(&loud(6).key));
-call_marker: $nothing
-call_shown: println!(\"{o:?}\");
-";

@@ -7,11 +7,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data W : Type 0 where
-  w : (n : ℕ) → Path ℕ n zero → W
-
-lem : {X : Type 0} (x : X) (n : ℕ) → Path ℕ (suc n) (suc n)
-lem x n = λ i. suc n
-
-r : (n : ℕ) (h : Path ℕ (suc n) (suc n)) → Path ℕ (suc n) (suc n)
-r n h = first_of (assumption, rw (lem (w n assumption) n))

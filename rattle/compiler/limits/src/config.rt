@@ -28,32 +28,3 @@ impl Default for CompilationConfig {
         CompilationConfig::new(DEFAULT_TYPE_DEPTH)
     }
 }
-
-impl CompilationConfig {
-    pub fn new(max_type_depth: u32) -> Self
-        ensures { result ≡ record { max_type_depth = max_type_depth } }
-    {
-        CompilationConfig { max_type_depth }
-    }
-
-    /// How deeply types can nest by value, and how long a chain of associated types can be.
-    pub fn max_type_depth(self) -> u32
-        ensures { result ≡ self.max_type_depth }
-    {
-        self.max_type_depth
-    }
-
-    /// How many different types the compiler lays out for one that holds them by value. A few generic
-    /// structs can hold exponentially many.
-    #[inline]
-    pub fn max_held_types(self) -> u32 {
-        let levels = self.max_type_depth.max(1);
-        levels.saturating_mul(HELD_TYPES_PER_LEVEL)
-    }
-
-    pub fn is_same(self, other: Self) -> bool
-        ensures { IsTrue result → self ≡ other }
-    {
-        self.max_type_depth == other.max_type_depth
-    }
-}

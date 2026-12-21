@@ -8,13 +8,3 @@ from agda2antt-slips.Base use Bool, ℕ
 
 -- @generated Box
 pub record Box (-≟- : ℕ → ℕ → Bool) (n : ℕ) : Type 0 where
-  pub val : ℕ
-
--- @generated Box-test
-abbrev pub Box-test : { -≟- : ℕ → ℕ → Bool} → {n : ℕ} → (r : Box -≟- n) → (x : ℕ) → Bool
-Box-test { -≟- = -≟-} {n = n} r m = -≟- (r).val m
-
--- @generated call
-abbrev pub call : (-≟- : ℕ → ℕ → Bool) → (n : ℕ) → (x : Box -≟- n) → (x' : ℕ) → Bool
-call -≟- n b m = Box-test { -≟- = -≟-} {n = n} b m
-

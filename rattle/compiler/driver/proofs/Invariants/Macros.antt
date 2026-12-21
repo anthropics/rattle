@@ -13,18 +13,3 @@ macros-impl-Placer-a-traced = record {
 }
 
 abbrev pub macros-locate_sites : goal.macros-locate_sites-given {0}
-macros-locate_sites = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub macros-note_body : goal.macros-note_body-given {0}
-macros-note_body = record { loop-failure = λ now. Unit }
-
-abbrev pub macros-shifted_calls : goal.macros-shifted_calls-given {0}
-macros-shifted_calls = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

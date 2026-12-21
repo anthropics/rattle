@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 record ⊤ : Type 0 where
-
-data Holds : ℕ → Type 0 where
-  holds : (n : ℕ) → Holds n
-
-data At (u : ⊤) : ℕ → Type 0 where
-  at : (m : ℕ) → ℕ → At u m
-
-hands-back : (n : ℕ) (f : ℕ → ⊤) (h : Holds n) → At (f n) n → Holds n
-hands-back n f h v = elim v [ at m j ↦ h ]

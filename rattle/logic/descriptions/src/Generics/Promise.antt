@@ -31,35 +31,3 @@ terms_model it =
 abbrev pub promising : Terms → (state : Option Model) → Model
 promising it none = pair (number 1) (pair (terms_model it) nil)
 promising it (some state) = pair (number 2) (pair (terms_model it) state)
-
-abbrev pub is_a_promise : Model → Bool
-is_a_promise promise = ltb 0 (number_of (left_of promise))
-
-abbrev pub terms_of : (promise : Model) → Terms
-terms_of promise =
-    let m = left_of (right_of promise) in
-    record {
-      level = number_of (left_of (left_of m));
-      stages = number_of (right_of (left_of m));
-      chains = number_of (left_of (right_of m));
-      calls = number_of (right_of (right_of m));
-    }
-
-abbrev pub depth_of : (promise : Model) → Depth
-depth_of promise = bounded (terms_of promise).chains (terms_of promise).calls
-
-abbrev pub stages_of : (promise : Model) → Extent
-stages_of promise = elim (terms_of promise).stages [ zero ↦ unbounded | suc n ↦ up_to n ]
-
-pub record IsPromised (promise state : Model) : Type 0 where
-  pub is_one : is_a_promise promise ≡ true
-  pub applies : (number_of (left_of promise) ≡ 1) ⊎ (right_of (right_of promise) ≡ state)
-
--- ---- For clauses, of a `dyn`'s value
-
-abbrev pub CallsNeverPanic : {Ends : Type 0} → Ends × Model → Type 0
-CallsNeverPanic object = IsPromised (left_of (left_of (left_of object.1))) nil
-
-abbrev pub DropNeverPanics : {Ends : Type 0} → Ends × Model → Type 0
-DropNeverPanics object =
-    IsPromised (right_of (right_of (left_of (left_of object.1)))) (right_of object.1)

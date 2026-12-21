@@ -26,31 +26,3 @@ impl<T> Drop for Guard<'_, T> {
 }
 
 struct Linear;
-
-async fn pause() {}
-
-async fn too_short() {
-    let byte = 1;
-    Lasting(&byte).await;
-    loop {}
-}
-
-async fn still_borrowed() {
-    let future = pause();
-    let _guard = Guard(&future);
-    future.await;
-    loop {}
-}
-
-async fn loses_a_linear_value() {
-    let it = Linear;
-    pause().await;
-    let Linear = it;
-}
-
-async fn twice() {
-    let future = pause();
-    pause().await;
-    future.await;
-    future.await;
-}

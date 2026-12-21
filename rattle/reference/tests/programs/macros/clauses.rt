@@ -11,16 +11,3 @@ macro_rules! counters {
             ensures {
                 -- It doesn't wrap.
                 (λ count' {unused}. result ≡ count' + 1) count {tt}
-            }
-        {
-            count + 1
-        }
-    )*};
-}
-
-counters! {
-    next_small: u8, 255
-    next_large: u16, 65535
-}
-
-fn main() -> u8 { next_small(2) + next_large(4) as u8 }

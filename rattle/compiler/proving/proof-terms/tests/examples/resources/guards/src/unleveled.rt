@@ -30,34 +30,3 @@ pub fn returned<'a>(mutex: &'a Mutex<u8, Leveled>, other: &Mutex<u8, Leveled>) -
 {
     let guard = mutex.lock();
     *other.lock() = *guard;
-    guard
-}
-
-pub fn received(mutex: &Mutex<u8, Leveled>, guard: MutexGuard<'_, u8>) {
-    *mutex.lock() = *guard;
-}
-
-pub async fn in_a_future(mutex: &Mutex<u8, Leveled>)
-    requires { mutex.now ≡ None }
-{
-    *mutex.lock() = 1;
-}
-
-pub trait Job {
-    fn run(&self);
-}
-
-#[total]
-fn prepare() {}
-
-pub fn with_a_dyn(mutex: &Mutex<u8, Leveled>, job: &dyn Job, locks: bool)
-    requires { mutex.now ≡ None }
-    total_if { locks ≡ false }
-{
-    if locks {
-        let guard = mutex.lock();
-        prepare();
-        job.run();
-        guard.unlock();
-    }
-}

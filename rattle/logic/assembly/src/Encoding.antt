@@ -32,37 +32,3 @@ abbrev pub offset_of : (name : ℕ) → List Instruction → ℕ
 offset_of _ [] = 0
 offset_of name (it ∷ rest) = cond (is_label name it) 0 (size_of it + offset_of name rest)
 
-mod _ (code : List Instruction) where
-  abbrev pub distance : (name end : ℕ) → List ℕ
-  distance name end = low_bytes 4 (offset_of name code + 2 ^ 32 - end)
-
-  abbrev pub encode : Instruction → (end : ℕ) → List ℕ
-  encode (label _) _ = []
-  encode (jump name) end = 0xe9 ∷ distance name end
-  encode (jump_if c name) end = 0x0f ∷ (0x80 + condition_code c) ∷ distance name end
-  encode ret _ = [ 0xc3 ]
-  encode (perform it) _ = bytes_of (form_of it)
-
-  abbrev pub encode_all : List Instruction → (start : ℕ) → List ℕ
-  encode_all [] _ = []
-  encode_all (it ∷ rest) start =
-      let end = start + size_of it in encode it end ++ encode_all rest end
-
-mod _ (has_avx512 : Bool) (code : List Instruction) where
-  abbrev pub can_encode : Instruction → Bool
-  can_encode (label name) = not (has_label name (after_label name code))
-  can_encode (jump name) = has_label name code
-  can_encode (jump_if _ name) = has_label name code
-  can_encode (perform it) = exists it && (has_avx512 || not (needs_avx512 it))
-  can_encode ret = true
-
-  abbrev pub can_encode_all : List Instruction → Bool
-  can_encode_all [] = true
-  can_encode_all (it ∷ rest) = can_encode it && can_encode_all rest
-
-  -- There are none if a label is missing or repeated, a jump might not reach, or the processor lacks
-  -- a form.
-  abbrev pub assemble : Option (List ℕ)
-  assemble =
-      let all = encode_all code code 0 in
-      cond (can_encode_all code && ltb (length all) (2 ^ 31)) (some all) none

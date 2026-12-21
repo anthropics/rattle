@@ -6,10 +6,3 @@
 use std::fs::File;
 use std::io::{self, Read};
 
-#[partial]
-#[unconfined]
-pub fn read_rest(file: &mut File, bytes: &mut Vec<u8>) -> io::Result<usize>
-    ensures { specs.AtMostAdded bytes.old bytes.new result }
-{
-    file.read_to_end(bytes)
-}

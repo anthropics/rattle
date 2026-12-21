@@ -21,25 +21,3 @@ from std.List use [], ◌∷◌
 from std.Logic use Lift
 from std.Path use subst
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- A name is small, so it carries a large ghost argument as the number of a saved predicate.
-  abbrev pub saved : ℕ → (Model → Type κ) → Assertion
-  saved γ Φ = S.predicates.entry γ λ m. Lift {κ, 𝓁} (Φ m)
-
-  pub save_at : (Φ : Model → Type κ) → emp ⇛ exists λ γ. saved γ Φ
-  save_at Φ = ghost _ (package.RattleTypes.Rules.Loans.save {𝓁} λ m. Lift {κ, 𝓁} (Φ m))
-
-  pub satisfy : (γ : ℕ) (Φ : Model → Type κ) (m : Model)
-      → Φ m
-      → saved γ Φ ⊢ saved γ Φ ∗ mean (Formula.fsatisfies γ m)
-  satisfy γ Φ m h =
-      S.predicates.twice _ _
-      ⨾ mono itself (choosing₁ _ (λ x. Lift {κ, 𝓁} (Φ x), record { lower = h }) itself)
-
-  pub satisfied : (γ : ℕ) (Φ : Model → Type κ) (m : Model)
-      → saved γ Φ ∗ mean (Formula.fsatisfies γ m) ⊢ truth (Φ m)
-  satisfied γ Φ m = by do
-    from [ "saved", "satisfies" ]
-    z ← obtain₁ "satisfies" itself
-    e ← learn₁ [ "satisfies", "saved" ] (S.predicates.agree γ z.0 λ x. Lift {κ, 𝓁} (Φ x))
-    exact [] (give (subst (λ (Ψ : Model → Type 𝓁). Ψ m) e z.1).lower)

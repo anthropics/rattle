@@ -14,19 +14,3 @@ symbol υf
 
 sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-symbol υk ≤ Υ υf
-
-δk : [Υ υf] → ℕ
-δk = λ [Υ υf]. f zero
-
-sealed k : Sub ℕ [Υ υk ↦ δk *]
-
-symbol υm ≤ Υ υk
-
-δm : [Υ υk] → ℕ
-δm = λ [Υ υk]. suc k
-
-sealed m : Sub ℕ [Υ υm ↦ δm *]
-
-all : [Υ υm] → Path ℕ m (suc (f zero))
-all = λ [Υ υm]. ⟨_⟩ suc (suc (suc zero))

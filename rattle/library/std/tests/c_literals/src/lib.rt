@@ -18,22 +18,3 @@ pub fn literal() -> &'static CStr
 
 pub fn constant() -> &'static CStr
     ensures { result.now ≡ [ 97, 98, 0 ] }
-{
-    NAME
-}
-
-pub fn in_a_static() -> bool {
-    EMPTY.is_empty()
-}
-
-pub trait Named {
-    const NAME: &'static CStr;
-}
-
-impl Named for u8 {
-    const NAME: &'static CStr = c"ab";
-}
-
-pub fn in_an_impl<T: Named>() -> bool {
-    T::NAME.is_empty()
-}

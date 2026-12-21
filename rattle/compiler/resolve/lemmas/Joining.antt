@@ -25,30 +25,3 @@ item_stays old new keeps id = by (sort_at old id) (keeps id)
         → IsSome was
         → HasItem new id
     by (Some sort) stays _ = rw (stays sort refl)
-    by None _ never = absurd (grind only never)
-
-mod _ (old new : Items) (item : Header) (inserts : Inserts old new item)
-    (extends : KeepsSorts old new) where
-  is_there : sort_at new item.path.id ≡ Some (sort_of item.kind)
-  unfolding sort_at
-  is_there = rw inserts.0
-
-  joins : CanJoin old item → HasItsTraits new item
-  unfolding WillHaveItsTraits
-  joins (inl names) = traits_stay old new extends item names
-  joins (inr will) = will new extends is_there
-
-  all_name : CanJoin old item → HasTraits old → HasTraits new
-  unfolding HasTraits
-  all_name can all id other found =
-      let own = joins can in
-      let earlier : item_at old id ≡ Some other → HasItsTraits new other =
-        λ was. traits_stay old new extends other (all id other was) in
-      grind (inserts.0, inserts.1 id)
-
-  still_will : (other : Header) → WillHaveItsTraits old other → WillHaveItsTraits new other
-  unfolding WillHaveItsTraits
-  still_will other will next later = will next λ id sort was. later id sort (extends id sort was)
-
-  pub gains : (HasTraits old → CanJoin old item) → Gains old new
-  gains can = (extends, λ all. all_name (can all) all, traits_stay old new extends, still_will)

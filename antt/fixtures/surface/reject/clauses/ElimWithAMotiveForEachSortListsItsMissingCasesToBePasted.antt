@@ -22,27 +22,3 @@ abbrev ◌*◌ : ℕ → ℕ → ℕ
 zero * n = zero
 suc m * n = n + m * n
 
-abbrev n1 : ℕ
-n1 = suc zero
-
-abbrev n2 : ℕ
-n2 = suc n1
-
-abbrev n3 : ℕ
-n3 = suc n2
-
-abbrev n10 : ℕ
-n10 = (n2 + n3) + (n2 + n3)
-
-mutual
-  data A : Type 0 where
-    a0 : A
-    ab : (zero : ℕ) → (n : ℕ) → (n : ℕ) → B → A
-
-  data B : Type 0 where
-    b0 : B
-    ba : A → B
-    np : (c : A) (i : 𝕀) → B [ i = 0 ↦ ba c | i = 1 ↦ ba c ]
-
-a : A → ℕ
-a x = elim x as (λ _. ℕ) (λ _. ℕ) [ a0 ↦ zero | ba (y → h) ↦ h ]

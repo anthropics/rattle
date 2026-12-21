@@ -27,31 +27,3 @@ pub mod Finset where
   pub dens-inv {ℓ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃iiα : InvolutiveInv α⦄ ⦃ftα : Fintype α⦄
       (s : Finset α)
-      → dens (s ⁻¹) ≡ dens s
-  unfolding dens
-  dens-inv s = rw (card-inv s)
-
-  pub dens-neg {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃inα : InvolutiveNeg α⦄ ⦃ftα : Fintype α⦄
-      (s : Finset α)
-      → dens (- s) ≡ dens s
-  unfolding dens
-  dens-neg s = rw (card-neg s)
-
-  pub dens-smul-Finset {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ ⦃gα : Group α⦄
-      ⦃actαβ : MulAction α β⦄ ⦃ftβ : Fintype β⦄ (a : α) (s : Finset β)
-      → dens (a • s) ≡ dens s
-  unfolding dens
-  dens-smul-Finset a s = rw (card-smul-Finset a s)
-
-  pub dens-vadd-Finset {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ ⦃gα : AddGroup α⦄
-      ⦃actαβ : AddAction α β⦄ ⦃ftβ : Fintype β⦄ (a : α) (s : Finset β)
-      → dens (a +ᵥ s) ≡ dens s
-  unfolding dens
-  dens-vadd-Finset a s = rw (card-vadd-Finset a s)
-
--- ── rulesets
-pub ruleset simps =
-    (Finset.dens-inv, Finset.dens-smul-Finset, Finset.dens-vadd-Finset, Finset.dens-neg)

@@ -14,18 +14,3 @@ mod between {
 }
 
 mod far {
-    pub fn Value() -> u8 { 7 }
-    macro_rules! four { () => { 4 }; }
-    pub(crate) use four as Macro;
-}
-
-mod again {
-    pub(crate) use crate::near::{Macro, Value};
-}
-
-use again::{Macro, Value};
-
-fn main() {
-    let _ = (Value {}, Macro);
-    println!("{} {}", Value(), Macro!());
-}

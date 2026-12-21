@@ -24,28 +24,3 @@ Lags calls waiting =
 
 -- The output is a prefix of the input, and at most one buffer behind.
 abbrev pub Copying : List Exchange → Type 0
-Copying calls = (waiting : List ℕ) × Lags calls waiting × (length waiting ≤ 4096)
-
-abbrev pub has_succeeded : Exchange → Bool
-has_succeeded call = elim call.result [ pos _ ↦ true | negsuc _ ↦ false ]
-
--- No call has failed either. After a failure, a read can give 0 before the input's end.
-abbrev pub Behind : List Exchange → (waiting : List ℕ) → Type 0
-Behind calls waiting = Lags calls waiting × (all has_succeeded calls ≡ true)
-
-abbrev pub EndsWith : List Exchange → (Exchange → Type 0) → Type 0
-EndsWith calls Holds =
-    (earlier : List Exchange) × (last : Exchange) × (earlier ++ [ last ] ≡ calls) × Holds last
-
-abbrev pub HasFailed : List Exchange → Type 0
-HasFailed calls =
-    EndsWith calls λ last. (is_copying last ≡ true) × (error : ℕ) × (last.result ≡ negsuc error)
-
--- The input has ended, and the output is all of it.
-abbrev pub IsDone : List Exchange → Type 0
-IsDone calls =
-    EndsWith calls (λ last. (is_transfer "read" 0 last ≡ true) × (last.result ≡ pos 0))
-    × Behind calls []
-
-abbrev pub Exits : (status : ℕ) → List Exchange → Type 0
-Exits status calls = ((status ≡ 0) × IsDone calls) ⊎ ((status ≡ 1) × HasFailed calls)

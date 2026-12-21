@@ -21,26 +21,3 @@ abbrev claim : Type 0 → W ℕ
 claim P = λ _. P
 
 abbrev after : (ℕ → W ℕ) → W ℕ
-after f = f zero
-
-mod _ (dst at src len : W ℕ) (copied : ℕ → ℕ → ℕ → ℕ → ℕ) (Same : ℕ → ℕ → Type 0) where
-  abbrev parenthesized : W ℕ
-  parenthesized = dst >>= (λ d₀. at >>= (λ a. src >>= (λ s. len >>= (λ l.
-      after (λ _. dst >>= (λ d₁. claim (Same d₁ (copied d₀ a s l))))))))
-
-  abbrev bare : W ℕ
-  bare = dst >>= λ d₀. at >>= λ a. src >>= λ s. len >>= λ l.
-      after λ _. dst >>= λ d₁. claim (Same d₁ (copied d₀ a s l))
-
-  abbrev same : Id (W ℕ) parenthesized bare
-  same = refl
-
--- a `let` likewise, and the last argument of a keyword form
-abbrev twice : (ℕ → ℕ) → ℕ → ℕ
-twice f n = f (f n)
-
-abbrev four : ℕ
-four = twice suc let two = suc (suc zero) in two
-
-abbrev moved : ℕ → ℕ
-moved = coe 0 1 (i. ℕ → ℕ) λ n. suc n

@@ -12,17 +12,3 @@ data ℕ : Type 0 where
   suc  : ℕ → ℕ
 
 data X : ℕ → Type 0 where
-  base : X zero
-  c    : (r : X zero) → (n : ℕ) → X (let r : ℕ = n in (the (ℕ → ℕ) (λ X. X)) r)
-
-use : X (suc zero)
-use = c base (suc zero)
-
-count : (n : ℕ) → X n → ℕ
-count = λ n x. elim X {0} (λ k _. ℕ) zero (λ r ih n. n) n x
-
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  refl : Id A a a
-
-use-β : Id ℕ (count (suc zero) use) (suc zero)
-use-β = refl

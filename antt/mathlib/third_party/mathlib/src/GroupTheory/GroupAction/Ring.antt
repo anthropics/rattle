@@ -31,36 +31,3 @@ from mathlib.Prelude.Base use
     Coded, El-encodes, SameCode-refl, in_eq, law, recode, suc, zero, Π_encodes, ℕ, ℤ, ≡_encodes,
     ◌•◌, ◌≡◌
 
-pub mod NonUnitalNonAssocSemiring where
-  instance abbrev pub to_distrib_smul {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ → DistribSMul R R
-  to_distrib_smul ⦃sR⦄ = record {
-    to_smul_zero_class = SMulWithZero-to_smul_zero_class;
-    smul_add' = sR.left_distrib';
-  }
-
-  -- Note that `AddCommMonoid.nat_is_scalar_tower` requires stronger assumptions on `R`.
-  instance pub nat_is_scalar_tower {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ → IsScalarTower ℕ R R
-  nat_is_scalar_tower {R} = IsScalarTower.intro go
-    where
-      go : (n : ℕ) (x y : R) → (n • x) • y ≡ n • x • y
-      go zero x y = rw (zero-nsmul x, zero-nsmul (x • y)) (zero-mul y)
-      go (suc n) x y = rw (succ-nsmul x n, succ-nsmul (x • y) n, ← go n x y) (add-mul (n • x) x y)
-
-pub from NonUnitalNonAssocSemiring use
-    to_distrib_smul as NonUnitalNonAssocSemiring-to_distrib_smul,
-    nat_is_scalar_tower as NonUnitalNonAssocSemiring-nat_is_scalar_tower
-
-pub mod NonUnitalNonAssocRing where
-  -- Note that `AddCommGroup.int_is_scalar_tower` requires stronger assumptions on `R`.
-  instance pub int_is_scalar_tower {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ → IsScalarTower ℤ R R
-  int_is_scalar_tower {R} = IsScalarTower.mk λ n x y. in_eq (
-      Int.cases_on {motive = λ n. (n • x) • y ≡ n • x • y} n
-        (λ n. rw (nat_cast-zsmul x n, nat_cast-zsmul) (smul_assoc n x y))
-        λ n.
-          rw (neg_succ-zsmul x n, neg_succ-zsmul)
-            (simp (neg-mul {α = R} _) (simp (smul-mul_assoc {α = ℕ} {β = R} _))))
-
-pub from NonUnitalNonAssocRing use int_is_scalar_tower as NonUnitalNonAssocRing-int_is_scalar_tower

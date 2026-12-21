@@ -18,23 +18,3 @@ from RattleMachineTests.Script use no_scripts
 from RattleTables.Table use function_item
 from std.Bool use false≢true
 from std.List use List, [], ◌∷◌
-from std.Logic use inl
-from std.Path use refl
-
-abbrev crates : List CrateCode
-crates =
-    crates_with (record (fn [] (int u8) [ generic 0 ] λ _. return (constant (int u8) 7) ⨾ skip) {
-      generics = over 0 [ named_term 1 [] ];
-    })
-
-it_aborts :
-    MayEnd (link x86_64 usual_limits linux_calls crates) (main_call 0) (aborted type_overflow) []
-it_aborts =
-    let program = link x86_64 usual_limits linux_calls crates in
-    by_running program (no_scripts program) (main_call 0) [] (aborted type_overflow, []) refl
-
-it_is_not_verified : (claim : Inputs → Claim {0, 0})
-    → ¬ (IsVerified x86_64 usual_limits linux_calls linux_loader crates 0 claim)
-it_is_not_verified _ verified =
-    let closed = correct_is_closed usual_limits linux_calls crates verified.typed verified.loads in
-    false≢true (closed.terms (function_item 0) _ (named_term 1 []) refl (inl refl))

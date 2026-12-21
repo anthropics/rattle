@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Px : ℕ → Type 0 where
-  px : (n : ℕ) → Px n
-
-abbrev down : (n : ℕ) → Px (suc n) → Px n
-down n p = px n
-
-abbrev f : {n : ℕ} → Px n → {m : ℕ} → {k : ℕ} → Px m → Px k → ℕ
-f {n = zero} p {m = b} = λ q r. b
-f {n = suc a} p {m = b} = λ q r. suc (f {n = a} (down a p) {z = a} q (px a))
