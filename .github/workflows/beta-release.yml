@@ -1,0 +1,186 @@
+# Publishes a beta build as a GitHub Release marked "pre-release".
+#
+# One release per push to main that touches what the release contains. The
+# version is never typed: it is one more than the highest v0.0.N already
+# published, so the first release is v0.0.1 and two runs cannot pick the same
+# number. A run whose commit already has a beta release exits without
+# publishing, so a re-run cannot make a duplicate.
+#
+# The release notes carry a File / SHA-256 table, the way HMCL's do, so a
+# reader can check what they downloaded instead of trusting the page.
+#
+# What is built: the AnTT proof checker (`antt`, `antt-core`) on the three
+# native runners, and the DeepSeek Harness plugin tarball. The Rattle compiler
+# is not here: it is a self-hosted build of hours, and it belongs in the
+# release pipeline of a real version, not in a beta per push.
+name: beta-release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "antt/**"
+      - "stack/**"
+      - "dsh-plugin/**"
+      - ".github/workflows/beta-release.yml"
+      - ".github/scripts/beta_release.py"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (default: the next v0.0.N)"
+        required: false
+
+# The publish step creates a release and attaches files to it.
+permissions:
+  contents: write
+
+# One release at a time. A second push waits: two runs planning at once would
+# both read the same highest version and one of them would have to fail.
+concurrency:
+  group: beta-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Work out the version, or skip
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      skip: ${{ steps.plan.outputs.skip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Plan the release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WANT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/beta_release.py plan | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Build AnTT (${{ matrix.target }})
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+    defaults:
+      run:
+        working-directory: antt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: antt
+      - name: Build
+        run: cargo build --release -p antt -p antt-core
+      - name: The standard library still checks
+        run: ./target/release/antt check lib
+      - name: Package
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          version="${{ needs.plan.outputs.version }}"
+          target="${{ matrix.target }}"
+          stage="dist/${target}"
+          mkdir -p "$stage"
+          for bin in antt antt-core; do
+            src="antt/target/release/${bin}"
+            [ -f "$src.exe" ] && src="$src.exe"
+            cp "$src" "$stage/"
+          done
+          cd dist
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            tar -a -c -f "antt-${version}-${target}.zip" "$target"
+          else
+            tar -czf "antt-${version}-${target}.tar.gz" "$target"
+          fi
+          ls -l
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: beta-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.archive == 'zip'
+        with:
+          name: beta-${{ matrix.target }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  plugin:
+    name: Pack the DeepSeek Harness plugin
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pack
+        working-directory: dsh-plugin
+        run: bash scripts/pack-offline.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: beta-plugin
+          path: dsh-plugin/dist/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish the pre-release
+    needs: [plan, build, plugin]
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: beta-*
+          path: release
+          merge-multiple: true
+      - name: Write the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${{ needs.plan.outputs.version }}"
+          ls -l release
+          python3 -B .github/scripts/beta_release.py notes release "$version" > release/NOTES.md
+          cat release/NOTES.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${{ needs.plan.outputs.version }}"
+          files=()
+          for f in release/*; do
+            [ "$(basename "$f")" = "NOTES.md" ] && continue
+            files+=("$f")
+          done
+          gh release create "$version" "${files[@]}" \
+            --repo "$GH_REPO" \
+            --title "$version" \
+            --prerelease \
+            --notes-file release/NOTES.md
+          gh release view "$version" --repo "$GH_REPO"
