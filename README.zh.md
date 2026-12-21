@@ -72,7 +72,7 @@ Rattle 在其 MIR（编译器的中间表示）上有完全定义的形式化语
 
 ## DeepSeek Harness 插件
 
-[`dsh-plugin/`](dsh-plugin/README.zh.md) 是本仓库的 DeepSeek Harness 插件包：注册 `rattle` 与 `antt` 两个 Agent 技能，提供驱动 Bazel、AnTT 与编译器的 `rattle` 工具，并带一个显示工具链实时状态的设置页。用 `dsh plugin add ./dsh-plugin` 从本地目录安装，或作为 `@xiaohuangbo/dsh-rattle` 发布。
+[`dsh-plugin/`](dsh-plugin/README.zh.md) 是本仓库的 DeepSeek Harness 插件包：注册 `rattle` 与 `antt` 两个 Agent 技能，提供驱动 Bazel、AnTT 与编译器的 `rattle` 工具，并带一个显示工具链实时状态的设置页。用 `dsh plugin --profile web add "$PWD/dsh-plugin"` 从本地目录安装，或作为 `@xiaohuangbo/dsh-rattle` 发布。
 
 ## 安全考虑
 

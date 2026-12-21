@@ -61,7 +61,7 @@ export const Config = z.object({
     '工具允许的最大超时（毫秒）。默认 1800000（30 分钟）。',
   ),
   allowUnproved: z.boolean().default(false).volatile().description(
-    '是否允许在 build 动作里追加 --unproved（跳过证明，最快但不提供任何保证）。默认关闭。',
+    '已弃用，仅兼容旧配置。Bazel 构建遵循目标的 proved 设置。',
   ),
   language: z.union(['auto', 'zh', 'en']).default('auto').volatile().description(
     '插件界面语言。auto=跟随 DSH 当前语言；zh=简体中文；en=English。',
@@ -243,7 +243,6 @@ export class RattleService extends TypertRemoteService {
       repoRoot,
       bazelPath: this.cfgBazelPath,
       anttPath: this.resolveAntt(repoRoot),
-      allowUnproved: this.cfgAllowUnproved,
       timeoutMs,
     })
     if (plan.kind === 'status') return this.renderProbe(this.probe(exec, args?.workdir))

@@ -54,7 +54,7 @@ test('中英文语言包键一致', () => {
 })
 
 test('设置页字段与 Host 配置一一对应', () => {
-  for (const field of ['repoRoot', 'bazelPath', 'anttPath', 'rattlePath', 'defaultTimeoutMs', 'maxTimeoutMs', 'allowUnproved', 'language']) {
+  for (const field of ['repoRoot', 'bazelPath', 'anttPath', 'rattlePath', 'defaultTimeoutMs', 'maxTimeoutMs', 'language']) {
     assert.ok(source.includes(`key: '${field}'`) || source.includes(`'settings.${field}'`), `设置页缺少字段 ${field}`)
   }
 })

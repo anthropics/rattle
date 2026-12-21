@@ -29,6 +29,13 @@ test('engines.dsh 接受当前运行版本', () => {
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.2')
 })
 
+test('DSH 提供的运行时依赖保留版本约束，profile 无需另装副本', () => {
+  for (const name of ['@deepseek-ai/schemastery', '@deepseek-ai/dsh-typert-protocol']) {
+    assert.ok(manifest.peerDependencies[name], name)
+    assert.equal(manifest.peerDependenciesMeta[name]?.optional, true, name)
+  }
+})
+
 test('exports 覆盖运行时与显示资源', () => {
   assert.equal(manifest.exports['.'], './index.js')
   assert.equal(manifest.exports['./client'], './client.js')

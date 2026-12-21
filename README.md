@@ -72,7 +72,7 @@ The compiler itself is [bootstrapped directly from AnTT](rattle/README.md#bootst
 
 ## DeepSeek Harness plugin
 
-The [`dsh-plugin/`](dsh-plugin/README.md) folder is a DeepSeek Harness bundle for this repository. It registers the `rattle` and `antt` agent skills, adds a `rattle` tool that drives Bazel, AnTT and the compiler, and contributes a settings page with a live toolchain status card. Install it from the local directory with `dsh plugin add ./dsh-plugin`, or publish it as `@xiaohuangbo/dsh-rattle`.
+The [`dsh-plugin/`](dsh-plugin/README.md) folder is a DeepSeek Harness bundle for this repository. It registers the `rattle` and `antt` agent skills, adds a `rattle` tool that drives Bazel, AnTT and the compiler, and contributes a settings page with a live toolchain status card. Install it from the local directory with `dsh plugin --profile web add "$PWD/dsh-plugin"`, or publish it as `@xiaohuangbo/dsh-rattle`.
 
 ## Security considerations
 

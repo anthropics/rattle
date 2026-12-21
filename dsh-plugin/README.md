@@ -19,16 +19,18 @@ The plugin does **not** bundle the Rattle language or the proof assistant; it po
 
 ## Installation
 
+DSH supplies `@deepseek-ai/schemastery` and `@deepseek-ai/dsh-typert-protocol` at runtime. The optional peer metadata lets pnpm install the plugin without local copies in each profile. Both packages are still required at runtime.
+
 ### From npm (recommended)
 
 ```bash
-dsh plugin add @xiaohuangbo/dsh-rattle
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle
 ```
 
 Pin a version:
 
 ```bash
-dsh plugin add @xiaohuangbo/dsh-rattle@0.1.0
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle@0.1.0
 ```
 
 ### Offline, from this repository
@@ -38,16 +40,16 @@ No external registry is needed; pack a tgz and install it:
 ```bash
 cd dsh-plugin
 npm run pack:offline          # writes dist/xiaohuangbo-dsh-rattle-<version>.tgz and its sha256
-dsh plugin add ./dist/xiaohuangbo-dsh-rattle-0.1.0.tgz
+bash scripts/install-offline.sh
 ```
 
-Copy the tgz to the target machine and install it the same way. Without the `dsh` command, use **Plugins → Add plugin** and pick a local directory or tgz.
+The script installs the newest archive in `dist/` into the `web` profile. Use `--profile tui` to select another profile, `--dir` to link the plugin directory, or pass a tgz path relative to the current directory. To install a copied archive without the script, run `dsh plugin --profile web add "$PWD/package.tgz"` with the actual filename. Without the `dsh` command, use **Plugins → Add plugin** and pick a local directory or tgz.
 
 ### Private registry (intranet)
 
 ```bash
 npm config set @xiaohuangbo:registry https://npm.example.internal
-dsh plugin add @xiaohuangbo/dsh-rattle
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle
 ```
 
 `scripts/setup-mirror.sh` points the default npm registry at npmmirror for faster dependency downloads in mainland China:
@@ -77,7 +79,7 @@ Under **Settings → Rattle**, or by editing the `config` of the `dsh-rattle` ro
 | `rattlePath` | `''` | The rattle executable. Empty uses `rattle/build/rattle`. |
 | `defaultTimeoutMs` | `120000` | Default tool timeout. |
 | `maxTimeoutMs` | `1800000` | Maximum tool timeout. |
-| `allowUnproved` | `false` | Let the `build` action append `--unproved` (fastest, no guarantees). |
+| `allowUnproved` | `false` | Deprecated. Accepted for compatibility and ignored by Bazel builds. |
 | `language` | `auto` | Interface language: `auto` / `zh` / `en`. |
 
 Every field is volatile: changes apply immediately without restarting DSH.
@@ -88,7 +90,7 @@ Every field is volatile: changes apply immediately without restarting DSH.
 |---|---|---|
 | `status` | — | Probes bazel / antt / rattle and reports paths and hints. |
 | `dev` | `bazel run <target> [-- --only PREFIX]` | Proof / dev loop; `only` runs just functions with that name prefix. |
-| `build` | `bazel build <target>` | Build; appends `--unproved` when `allowUnproved` is on. |
+| `build` | `bazel build <target>` | Bazel uses the target’s proof settings. To skip proofs, select a target defined with `proved = False`. Only the standalone `rattle build` accepts `--unproved`. |
 | `test` | `bazel test <target>` | Run tests. |
 | `antt-check` | `antt check <file>` | Check one `.antt` file. |
 
@@ -97,8 +99,8 @@ Parameters: `action` (required), `target`, `only`, `workdir`, `timeout_ms`, `ext
 Typical use, matching the proof loop in `skills/rattle`:
 
 ```
-rattle(action="dev", target="//tests/programs/cat.dev")
-rattle(action="dev", target="//tests/programs/cat.dev", only="find")
+rattle(action="dev", target="//tests/programs/cat:cat.dev")
+rattle(action="dev", target="//tests/programs/cat:cat.dev", only="write_all")
 rattle(action="antt-check", target="src/Foo.antt")
 ```
 

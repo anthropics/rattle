@@ -24,10 +24,10 @@ test('status 不产生命令', () => {
 })
 
 test('dev 生成 bazel run', () => {
-  const plan = buildCommandPlan({ ...base, action: 'dev', target: '//tests/programs/cat.dev' })
+  const plan = buildCommandPlan({ ...base, action: 'dev', target: '//tests/programs/cat:cat.dev' })
   assert.equal(plan.kind, 'run')
   assert.equal(plan.command, 'bazel')
-  assert.deepEqual(plan.args, ['run', '//tests/programs/cat.dev'])
+  assert.deepEqual(plan.args, ['run', '//tests/programs/cat:cat.dev'])
   assert.equal(plan.cwd, '/repo/rattle')
 })
 
@@ -41,14 +41,22 @@ test('build 默认不带 --unproved', () => {
   assert.deepEqual(plan.args, ['build', '//library/core'])
 })
 
-test('build 在允许时追加 --unproved', () => {
-  const plan = buildCommandPlan({ ...base, action: 'build', target: '//library/core', allowUnproved: true })
-  assert.deepEqual(plan.args, ['build', '//library/core', '--unproved'])
+test('旧配置 allowUnproved 不改变 Bazel 参数', () => {
+  const plan = buildCommandPlan({ ...base, action: 'build', target: '//library/core', allowUnproved: true, extraArgs: ['--jobs=2'] })
+  assert.deepEqual(plan.args, ['build', '//library/core', '--jobs=2'])
 })
 
-test('build 不重复追加 --unproved', () => {
-  const plan = buildCommandPlan({ ...base, action: 'build', target: '//x', allowUnproved: true, extraArgs: ['--unproved'] })
-  assert.deepEqual(plan.args, ['build', '//x', '--unproved'])
+test('build 拒绝仅适用于独立编译器的 --unproved', () => {
+  assert.throws(
+    () => buildCommandPlan({ ...base, action: 'build', target: '//x', extraArgs: ['--unproved'] }),
+    /rattle build.*proved = False/,
+  )
+})
+
+test('工具描述和缺少目标的提示给出可用的 cat.dev 标签', () => {
+  const label = '//tests/programs/cat:cat.dev'
+  assert.ok(createRattleTool({}).parameters.properties.target.description.includes(label))
+  assert.throws(() => buildCommandPlan({ ...base, action: 'dev' }), (err) => err.message.includes(label))
 })
 
 test('test 生成 bazel test', () => {

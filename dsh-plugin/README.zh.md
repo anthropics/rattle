@@ -19,16 +19,18 @@ Rattle 是一门类 Rust 的依赖类型语言，契约与证明用 AnTT 书写�
 
 ## 安装
 
+DSH 在运行时提供 `@deepseek-ai/schemastery` 和 `@deepseek-ai/dsh-typert-protocol`。这两个包在运行时仍然必需，标记为可选同伴依赖是为了让 pnpm 无需在每个 profile 里另装副本。
+
 ### 从 npm（推荐）
 
 ```bash
-dsh plugin add @xiaohuangbo/dsh-rattle
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle
 ```
 
 固定版本：
 
 ```bash
-dsh plugin add @xiaohuangbo/dsh-rattle@0.1.0
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle@0.1.0
 ```
 
 ### 从本仓库离线安装（中国大陆 / 内网）
@@ -38,10 +40,10 @@ dsh plugin add @xiaohuangbo/dsh-rattle@0.1.0
 ```bash
 cd dsh-plugin
 npm run pack:offline          # 生成 dist/xiaohuangbo-dsh-rattle-<版本>.tgz 与 sha256
-dsh plugin add ./dist/xiaohuangbo-dsh-rattle-0.1.0.tgz
+bash scripts/install-offline.sh
 ```
 
-把 tgz 拷到目标机器后同样用 `dsh plugin add <tgz>` 安装。没有 `dsh` 命令时，在网页 **Plugins → Add plugin** 里选本地目录或 tgz。
+脚本默认把 `dist/` 中最新的 tgz 装到 `web` 配置。可用 `--profile tui` 指定其他配置，用 `--dir` 链接插件目录，或传入相对于当前工作目录的 tgz 路径。仅复制了安装包时，运行 `dsh plugin --profile web add "$PWD/package.tgz"`，将文件名换成实际包名。没有 `dsh` 命令时，在网页 **Plugins → Add plugin** 里选本地目录或 tgz。
 
 ### 内网私有 registry
 
@@ -50,7 +52,7 @@ dsh plugin add ./dist/xiaohuangbo-dsh-rattle-0.1.0.tgz
 npm config set @xiaohuangbo:registry https://npm.example.internal
 
 # 2) 安装
-dsh plugin add @xiaohuangbo/dsh-rattle
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle
 ```
 
 `scripts/setup-mirror.sh` 会顺手把 npm 默认 registry 换成 npmmirror（淘宝镜像），加快依赖下载：
@@ -80,7 +82,7 @@ node scripts/gen-market-index.mjs      # 按当前 package.json 重新生成 mar
 | `rattlePath` | `''` | rattle 可执行文件。留空则用 `rattle/build/rattle`。 |
 | `defaultTimeoutMs` | `120000` | 工具默认超时。 |
 | `maxTimeoutMs` | `1800000` | 工具允许的最大超时。 |
-| `allowUnproved` | `false` | 允许 `build` 动作追加 `--unproved`（最快，但不提供任何保证）。 |
+| `allowUnproved` | `false` | 已弃用。旧配置仍可读取，Bazel 构建忽略此项。 |
 | `language` | `auto` | 界面语言：`auto` / `zh` / `en`。 |
 
 所有字段都是 volatile：改完立即生效，无需重启 DSH。
@@ -91,7 +93,7 @@ node scripts/gen-market-index.mjs      # 按当前 package.json 重新生成 mar
 |---|---|---|
 | `status` | — | 探测 bazel / antt / rattle 是否就绪，返回路径与提示。 |
 | `dev` | `bazel run <target> [-- --only PREFIX]` | 证明 / dev 循环；`only` 只跑名字以该前缀开头的函数。 |
-| `build` | `bazel build <target>` | 构建；`allowUnproved` 打开时追加 `--unproved`。 |
+| `build` | `bazel build <target>` | 按目标定义构建。跳过证明时请选择设置了 `proved = False` 的目标。`--unproved` 仅适用于独立的 `rattle build` 命令。 |
 | `test` | `bazel test <target>` | 运行测试。 |
 | `antt-check` | `antt check <file>` | 检查一个 `.antt` 文件。 |
 
@@ -100,8 +102,8 @@ node scripts/gen-market-index.mjs      # 按当前 package.json 重新生成 mar
 典型用法（对应 `skills/rattle` 里的证明循环）：
 
 ```
-rattle(action="dev", target="//tests/programs/cat.dev")
-rattle(action="dev", target="//tests/programs/cat.dev", only="find")
+rattle(action="dev", target="//tests/programs/cat:cat.dev")
+rattle(action="dev", target="//tests/programs/cat:cat.dev", only="write_all")
 rattle(action="antt-check", target="src/Foo.antt")
 ```
 
