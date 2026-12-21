@@ -1,7 +1,7 @@
 ---
 name: rattle
 description: Write, prove and speed up Rattle programs (.rt files, with specs/ and proofs/ in AnTT). Use for contracts, loop invariants, open goals, proof errors and fast code under a fixed spec.
-license: Apache-2.0
+license: LicenseRef-MITNC-1.0
 ---
 
 # Writing and proving Rattle
