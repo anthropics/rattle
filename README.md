@@ -108,4 +108,6 @@ See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/
 
 Copyright 2026 Anthropic PBC
 
-The code is under the [Apache License 2.0](LICENSE), except where a folder's `NOTICE` or license file says otherwise. [`NOTICE`](NOTICE) lists the notices for the work of others.
+The default license for new work is the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). It grants broad permissions for reuse, including commercial use, but excludes Anthropic and the other parties defined in Section 2. The exclusion also applies to redistributions and derivative works.
+
+Existing Apache 2.0 grants remain in effect. [Rattle](rattle/LICENSE), [AnTT](antt/LICENSE), and [AnTT's mathlib port](antt/mathlib/LICENSE) keep their own licenses. Follow any file headers, directory licenses, and notices that apply to the material you use. [`NOTICE`](NOTICE) lists the notices for the work of others.
