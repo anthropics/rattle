@@ -67,6 +67,14 @@ jobs:
             { echo "::error ::index.html does not name https://$domain/"; exit 1; }
           echo "publishing $root as https://$domain/"
 
+      # The four numbers on the page are read from GitHub, not typed. This
+      # rewrites site-pages/stats.json; it never fails the deploy, because a
+      # number that cannot be read must not take the page down with it.
+      - name: Refresh the live numbers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/site_stats.py
+
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
 
       # The site is static: publish the folder as it is. No build step, so

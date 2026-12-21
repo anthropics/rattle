@@ -152,7 +152,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Each shard builds every stack crate and then runs its share of the
+    # negative controls. On a busy runner that is more than the 15 minutes it
+    # used to allow: four of the five shards were killed at the limit while the
+    # fifth finished in eleven. 30 minutes leaves the controls room to finish.
+    timeout-minutes: 30
     # The negative controls are split over this many runners; each takes every
     # PARTS-th control (stack/controls.py --shard). The one key `part` only
     # makes the jobs: which part a job runs comes from strategy.job-index, so

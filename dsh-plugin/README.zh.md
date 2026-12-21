@@ -4,7 +4,7 @@
 
 > English: [README.md](README.md)
 
-把 [Rattle](../../README.zh.md) 验证语言与 AnTT 证明助手接进 DeepSeek Harness：注册两个 Agent 技能、提供一个驱动工具链的模型工具、并给出中文优先的设置页与工具链状态卡。
+把 [Rattle](../README.zh.md) 验证语言与 AnTT 证明助手接进 DeepSeek Harness：注册两个 Agent 技能、提供一个驱动工具链的模型工具、并给出中文优先的设置页与工具链状态卡。
 
 ## 这是什么
 

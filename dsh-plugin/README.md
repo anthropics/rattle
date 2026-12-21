@@ -4,7 +4,7 @@
 
 > 简体中文：[README.zh.md](README.zh.md)
 
-A DeepSeek Harness plugin for [Rattle](../../README.md): it registers the two agent skills, adds a model tool that drives the toolchain, and contributes a settings page with a live toolchain status card.
+A DeepSeek Harness plugin for [Rattle](../README.md): it registers the two agent skills, adds a model tool that drives the toolchain, and contributes a settings page with a live toolchain status card.
 
 ## What this is
 
