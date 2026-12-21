@@ -1,0 +1,39 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌*◌, ◌*ℤ◌, ◌+◌,
+    ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse, ◌++◌
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.lemmas.specs use member
+
+mod _ {A : Type 0} where
+  -- The bucket that holds `x`'s equal keys: index `hash x` modulo the count.
+  abbrev pub at : (hash : A → ℕ) → List (List A) → A → List A
+  at hash buckets x = get_or buckets (hash x % length buckets) []
+
+  -- Whether the bucket for `x` contains an equal key.
+  abbrev pub has : (eq : A → A → Bool) → (hash : A → ℕ) → List (List A) → A → Bool
+  has eq hash buckets x = member eq (at hash buckets x) x
+
+  -- No two distinct positions in one bucket hold equal keys.
+  abbrev pub nodup : (eq : A → A → Bool) → List A → Type 0
+  nodup eq xs =
+    (i j : ℕ) (x y : A) → i < j → get_elem? xs i ≡ Some x → get_elem? xs j ≡ Some y → eq x y ≢ true
+
+  -- Every stored key sits in its hash's bucket, and no bucket repeats a key.
+  abbrev pub placed : (hash : A → ℕ) → (eq : A → A → Bool) → List (List A) → Type 0
+  placed hash eq buckets =
+    0 < length buckets
+    × ((i j : ℕ) (b : List A) (x : A) → get_elem? buckets i ≡ Some b → get_elem? b j ≡ Some x
+        → i ≡ hash x % length buckets)
+    × ((i : ℕ) (b : List A) → get_elem? buckets i ≡ Some b → nodup eq b)

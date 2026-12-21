@@ -1,0 +1,89 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! One-shot consensus by compare-and-swap: the first thread to change the
+//! decision register from 0 wins, and every thread returns that value.
+
+use std::marker::Owns;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::thread;
+
+/// The shared decision register. 0 means undecided.
+struct Reg(AtomicU32);
+
+unsafe impl Owns for Reg {
+    ghost Value = { specs.Model };
+    ghost decode = { λ _ name. name };
+    ghost definition = { specs.reg_definition Self-mir };
+}
+
+unsafe impl Sync for Reg {}
+
+/// One thread's right to propose once. It exists only in proofs.
+struct Ticket {}
+
+unsafe impl Owns for Ticket {
+    ghost Value = { specs.Model };
+    ghost decode = { λ _ names. names };
+    ghost definition = { specs.ticket_definition };
+}
+
+unsafe impl Send for Ticket {}
+
+#[total]
+fn set_up() -> (Reg, Ticket, Ticket)
+    ensures {
+        let (reg, first, second) = result in
+        let tickets : _ × _ = (first, second) in
+        tickets ≡ (specs.ticket_for reg (specs.val_model 1),
+          specs.ticket_for reg (specs.val_model 2))
+    }
+{
+    let reg = Reg(AtomicU32::new(0));
+    let first = Ticket {};
+    let second = Ticket {};
+    (reg, first, second)
+}
+
+/// Proposes `value`; returns the decided value, whichever thread decided it.
+#[total]
+fn propose(reg: &Reg, ticket: Ticket, value: u32) -> u32
+    requires { ticket ≡ specs.ticket_for reg.now (specs.val_model value) }
+    requires { (value ≡ 1) ⊎ (value ≡ 2) }
+    ensures { (result ≡ value) ⊎ (result ≡ 3 - value) }
+{
+    let Ticket {} = ticket;
+    match reg.0.compare_exchange(0, value, Ordering::SeqCst, Ordering::SeqCst) {
+        Ok(_) => value,
+        Err(found) => found,
+    }
+}
+
+/// Takes ownership of the register so `main` can drop it by passing it on.
+#[total]
+fn consume(reg: Reg) {
+    reg.0.into_inner();
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    let (reg, first, second) = set_up();
+    let (a, b) = thread::join(
+        ||
+            requires { first ≡ specs.ticket_for reg.now (specs.val_model 1) }
+            total_if { ⊤ }
+        {
+            propose(&reg, first, 1)
+        },
+        ||
+            requires { second ≡ specs.ticket_for reg.now (specs.val_model 2) }
+            total_if { ⊤ }
+        {
+            propose(&reg, second, 2)
+        },
+    );
+    consume(reg);
+    0
+}

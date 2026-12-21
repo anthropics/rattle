@@ -1,0 +1,294 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from Rattle.dijkstra.crate.needs use
+    make_dist-loop-i-preserved-goal, make_dist-returns-clause-at_src-goal, make_done-loop-i-preserved-goal,
+    make_dist-returns-clause-others_inf-goal, make_dist-returns-clause-len-goal,
+    pick_min-loop-i-preserved-goal, relax-in_bounds-graph-goal, shortest_paths-loop-rounds-preserved-goal,
+    shortest_paths-returns-clause-optimal-goal,
+    relax-in_bounds-value-2-goal, relax-loop-ei-preserved-goal, pick_min-loop-i-preserved-goal
+from Rattle.lemmas.specs use count_true, count_true_all, count_true_le, count_true_none, count_true_set
+from Rattle.dijkstra.specs use
+    optimal, reach_base, reach_extend, inf, Reach, settled_le_set, sound_set
+-- the imports above
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌*◌, ◌*ℤ◌, ◌+◌,
+    ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_end, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic =
+  (auto, with_elements, with_lists, elements, lengths, count_true_all, count_true_none, count_true_set,
+    optimal, reach_base, reach_extend)
+
+pub make_dist-loop-i-preserved {𝓁} : make_dist-loop-i-preserved-goal {𝓁}
+make_dist-loop-i-preserved known =
+  grind (auto, with_elements, with_lists, elements, lengths, at_front, at_end,
+    known.loop-i.invariant, known.loop-i.invariant.1, known.push.ensures.value)
+
+pub make_dist-returns-clause-at_src {𝓁} : make_dist-returns-clause-at_src-goal {𝓁}
+make_dist-returns-clause-at_src known =
+  grind (auto, with_elements, with_lists, elements, lengths, at_set_same, known.end-value,
+    known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.loop-i.invariant)
+
+pub make_dist-returns-clause-others_inf {𝓁} : make_dist-returns-clause-others_inf-goal {𝓁}
+make_dist-returns-clause-others_inf known =
+  grind (auto, with_elements, with_lists, elements, lengths, at_set_other, known.end-value,
+    known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.loop-i.invariant)
+
+pub make_dist-returns-clause-len {𝓁} : make_dist-returns-clause-len-goal {𝓁}
+make_dist-returns-clause-len known =
+  grind (auto, with_elements, with_lists, elements, lengths, known.loop-i.invariant,
+    known.deref_mut.ensures.after, known.loop-i-test.is)
+
+pub make_done-loop-i-preserved {𝓁} : make_done-loop-i-preserved-goal {𝓁}
+make_done-loop-i-preserved known =
+  grind (auto, with_elements, with_lists, elements, lengths, at_front, at_end,
+    known.loop-i.invariant, known.loop-i.invariant.1, known.push.ensures.value)
+
+pub pick_min-loop-i-preserved {𝓁} : pick_min-loop-i-preserved-goal {𝓁}
+pick_min-loop-i-preserved known =
+  elim known.after-if-not-done.branch [
+    inl way ↦ grind (auto, with_elements, elements, lengths, known.loop-i.invariant, known.i.is,
+      way.if-not-done.is, way.element-dist.is, way.if-dist-bestd.is, way.best-is, way.bestd-is, way.found-is)
+  | inr way ↦ elim way.not-then-not-done.branch [
+      inl way2 ↦ grind (auto, with_elements, elements, lengths, known.loop-i.invariant, known.i.is,
+        way2.if-not-done.is, way.best-is, way.bestd-is, way.found-is)
+    | inr way2 ↦ grind (auto, with_elements, elements, lengths, known.loop-i.invariant, known.i.is,
+        way2.if-not-done.is, way2.element-dist.is, way2.if-dist-bestd.is, way.best-is, way.bestd-is,
+        way.found-is)
+    ]
+  ]
+
+pub relax-in_bounds-graph {𝓁} : relax-in_bounds-graph-goal {𝓁}
+relax-in_bounds-graph known = grind (known.requires.u_ok)
+
+pub relax-in_bounds-value-2 {𝓁} : relax-in_bounds-value-2-goal {𝓁}
+relax-in_bounds-value-2 known =
+  grind (elements, lengths, known.requires.edges, known.requires.len,
+    known.loop-ei.invariant.6, known.deref.ensures.value, known.element-value.is,
+    known.element-graph.is)
+
+pub relax-loop-ei-preserved {𝓁} : relax-loop-ei-preserved-goal {𝓁}
+relax-loop-ei-preserved known =
+  elim known.if-not-done.branch [
+    inl way ↦ elim way.if-nd-deref.branch [
+      inl way2 ↦
+        let hult : known.args.u < length known.loop-ei.dist =
+          grind (known.loop-ei.invariant.6, known.requires.u_ok) in
+        let (duv, hduv) = has_some known.loop-ei.dist known.args.u hult in
+        let (bd, hbd) = has_some known.args.done.now known.args.u
+          (grind (known.requires.done_len, known.requires.u_ok)) in
+        let hu_false : get_elem? known.args.done.now known.args.u ≡ Some false =
+          grind (known.requires.u_unsettled bd hbd, hbd) in
+        let hdu_eq : duv ≡ known.args.du = known.loop-ei.invariant.4 duv hduv in
+        elim (known.loop-ei.invariant.0 known.args.u duv hduv) [
+          inl isinf ↦
+            let hnd : way.saturating_add-nd.result ≡ inf
+                ⊎ Reach known.args.graph.now known.args.src known.element-value.value.0
+                  way.saturating_add-nd.result =
+              inl (grind (way.saturating_add-nd.ensures.bounds.0, isinf, hdu_eq,
+                way.saturating_add-nd.range)) in
+            let hsnd = sound_set known.args.graph.now known.args.src known.loop-ei.dist
+              known.element-value.value.0 way.saturating_add-nd.result
+              known.loop-ei.invariant.0 hnd in
+            let hv_false : get_elem? known.args.done.now known.element-value.value.0
+                ≡ Some false = grind (known.element-done.is, way.if-not-done.is) in
+            let hsettled = settled_le_set known.args.done.now known.loop-ei.dist
+              known.loop-ei.invariant.1 known.args.u known.element-value.value.0
+              way.saturating_add-nd.result known.args.du hu_false hv_false (rw (sym hdu_eq) hduv)
+              way.saturating_add-nd.ensures.bounds.0 in
+            grind (auto, with_elements, with_lists, elements, lengths, at_set, at_set_other,
+              at_set_same, known.loop-ei.invariant, known.loop-ei.invariant.0,
+              known.loop-ei.invariant.1, known.loop-ei.invariant.2, known.loop-ei.invariant.3,
+              known.loop-ei.invariant.4, known.loop-ei.invariant.5, known.loop-ei.invariant.6,
+              known.ei.is, known.element-value.is, known.element-graph.is, known.requires.snd,
+              known.requires.tri, known.requires.settled, known.requires.least,
+              known.requires.at_u, known.requires.at_src, known.requires.len,
+              known.requires.edges, known.requires.done_len, way.if-not-done.is,
+              way.saturating_add-nd.ensures.value, way.saturating_add-nd.ensures.bounds,
+              way.element-value-2.is, way2.if-nd-deref.is, way2.end-value, way2.element-value-3.is,
+              way2.dist-is, way.dist-is, isinf, hduv, hdu_eq, hsnd, hsettled, known.loop-ei.invariant.7)
+        | inr r ↦
+            let he : get_elem? known.element-graph.value known.loop-ei.ei
+                ≡ Some known.element-value.value =
+              grind (with_elements, known.deref-v.ensures.value, known.element-value.is) in
+            let redge = reach_extend known.args.graph.now known.args.src known.args.u duv r
+              known.element-graph.value known.loop-ei.ei known.element-value.value
+              known.element-graph.is he in
+            let nd_eq : way.saturating_add-nd.result ≡ duv + known.element-value.value.1 =
+              grind (way.saturating_add-nd.ensures.value, way.saturating_add-nd.ensures.bounds,
+                way2.if-nd-deref.is, way.ranges-value.value, hdu_eq) in
+            let hnd : way.saturating_add-nd.result ≡ inf
+                ⊎ Reach known.args.graph.now known.args.src known.element-value.value.0
+                  way.saturating_add-nd.result =
+              inr (rw (← sym nd_eq) redge) in
+            let hsnd = sound_set known.args.graph.now known.args.src known.loop-ei.dist
+              known.element-value.value.0 way.saturating_add-nd.result
+              known.loop-ei.invariant.0 hnd in
+            let hv_false : get_elem? known.args.done.now known.element-value.value.0
+                ≡ Some false = grind (known.element-done.is, way.if-not-done.is) in
+            let hsettled = settled_le_set known.args.done.now known.loop-ei.dist
+              known.loop-ei.invariant.1 known.args.u known.element-value.value.0
+              way.saturating_add-nd.result known.args.du hu_false hv_false (rw (sym hdu_eq) hduv)
+              way.saturating_add-nd.ensures.bounds.0 in
+            grind (auto, with_elements, with_lists, elements, lengths, at_set, at_set_other,
+              at_set_same, known.loop-ei.invariant, known.loop-ei.invariant.0,
+              known.loop-ei.invariant.1, known.loop-ei.invariant.2, known.loop-ei.invariant.3,
+              known.loop-ei.invariant.4, known.loop-ei.invariant.5, known.loop-ei.invariant.6,
+              known.ei.is, known.element-value.is, known.element-graph.is, known.requires.snd,
+              known.requires.tri, known.requires.settled, known.requires.least,
+              known.requires.at_u, known.requires.at_src, known.requires.len,
+              known.requires.edges, known.requires.done_len, way.if-not-done.is,
+              way.saturating_add-nd.ensures.value, way.saturating_add-nd.ensures.bounds,
+              way.element-value-2.is, way2.if-nd-deref.is, way2.end-value, way2.element-value-3.is,
+              way2.dist-is, way.dist-is, hduv, hdu_eq, hsnd, hsettled, redge, known.loop-ei.invariant.7)
+        ]
+    | inr way2 ↦ grind (auto, with_elements, with_lists, elements, lengths, at_set, at_set_other,
+        at_set_same, reach_extend, known.loop-ei.invariant, known.ei.is, known.element-value.is,
+        known.element-graph.is, known.requires.snd, known.requires.tri, known.requires.settled,
+        known.requires.least, known.requires.at_u, known.requires.at_src, way.if-not-done.is,
+        way.saturating_add-nd.ensures.value, way.saturating_add-nd.ensures.bounds,
+        way.element-value-2.is, way2.if-nd-deref.is, way2.dist-is, way.dist-is)
+    ]
+  | inr way ↦
+      let hei : known.ei.result ≡ known.loop-ei.ei + 1 = known.ei.is in
+      (rw (way.dist-is) known.loop-ei.invariant.0,
+       rw (way.dist-is) known.loop-ei.invariant.1,
+       rw (way.dist-is) known.loop-ei.invariant.2,
+       rw (way.dist-is) known.loop-ei.invariant.3,
+       rw (way.dist-is) known.loop-ei.invariant.4,
+       λ j b e hb hj he t ht.
+         let cases : (j < known.loop-ei.ei) ⊎ (known.loop-ei.ei ≤ j) = omega in
+         elim cases [
+           inl hjlt ↦ known.loop-ei.invariant.5 j b e hb hjlt he t (rw (← way.dist-is) ht)
+         | inr hjge ↦
+             let eeq : e ≡ known.element-value.value =
+               grind (with_elements, known.deref-v.ensures.value, known.element-value.is,
+                 hb, he, known.element-graph.is) in
+             let hult : known.args.u < length known.loop-ei.dist =
+               grind (known.loop-ei.invariant.6, known.requires.u_ok) in
+             let (duv2, hduv2) = has_some known.loop-ei.dist known.args.u hult in
+             let (bd2, hbd2) = has_some known.args.done.now known.args.u
+               (grind (known.requires.done_len, known.requires.u_ok)) in
+             let hu_false2 : get_elem? known.args.done.now known.args.u ≡ Some false =
+               grind (known.requires.u_unsettled bd2 hbd2, hbd2) in
+             let hdu_eq2 : duv2 ≡ known.args.du = known.loop-ei.invariant.4 duv2 hduv2 in
+             let hv_true : get_elem? known.args.done.now known.element-value.value.0
+                 ≡ Some true = grind (known.element-done.is, way.if-not-done.is) in
+             let ht_old : get_elem? known.loop-ei.dist e.0 ≡ Some t =
+               rw (← way.dist-is) ht in
+             let ht_v : get_elem? known.if-not-done.dist known.element-value.value.0
+                 ≡ Some t = grind (ht_old, eeq) in
+             grind (known.loop-ei.invariant.1 known.element-value.value.0 known.args.u t duv2
+               hv_true hu_false2 (rw (← way.dist-is) ht_v) hduv2, hdu_eq2, eeq, hei)
+         ],
+       rw (way.dist-is) known.loop-ei.invariant.6,
+       rw (way.dist-is) known.loop-ei.invariant.7)
+  ]
+
+pub shortest_paths-loop-rounds-preserved {𝓁} : shortest_paths-loop-rounds-preserved-goal {𝓁}
+shortest_paths-loop-rounds-preserved known =
+  let hfalse : get_elem? known.loop-rounds.done known.in-Some.field-0 ≡ Some false =
+    grind (with_elements, known.pick_min.ensures.some known.in-Some.field-0 known.in-Some.is,
+      known.element-value-2.is, known.deref_mut.ensures.before) in
+  let hcount : count_true (set known.loop-rounds.done known.in-Some.field-0 true)
+      ≡ suc (count_true known.loop-rounds.done) =
+    count_true_set known.loop-rounds.done known.in-Some.field-0 hfalse in
+  (known.relax.ensures.snd,
+   λ s t ds dt hs ht hds hdt.
+     let cases : (s ≡ known.in-Some.field-0) ⊎ (s ≢ known.in-Some.field-0) = omega in
+     elim cases [
+       inl e ↦
+         let hle : known.element-value.value ≤ dt =
+           known.relax.ensures.least_after t dt
+             (grind (with_elements, elements, lengths, at_set_same, at_set_other, known.end-value,
+               known.deref_mut.ensures.before, known.deref_mut.ensures.after,
+               known.deref-in-Some.ensures.value, ht, e))
+             hdt known.element-value.value
+             (grind (elements, lengths, hds, e, known.relax.ensures.at_u,
+               known.element-value.is, known.deref-du.ensures.value)) in
+         grind (hle, hds, e, known.relax.ensures.at_u, elements)
+     | inr ne ↦
+         let hs_old : get_elem? known.deref-in-Some.result.now s ≡ Some true =
+           grind (with_elements, elements, lengths, at_set_other, known.end-value,
+             known.deref_mut.ensures.before, known.deref_mut.ensures.after,
+             known.deref-in-Some.ensures.value, hs, ne) in
+         let ht_old : get_elem? known.deref-in-Some.result.now t ≡ Some false =
+           grind (with_elements, elements, lengths, at_set_other, known.end-value,
+             known.deref_mut.ensures.before, known.deref_mut.ensures.after,
+             known.deref-in-Some.ensures.value, ht, ne) in
+         let hu_old : get_elem? known.deref-in-Some.result.now known.in-Some.field-0
+             ≡ Some false =
+           grind (with_elements, elements,
+             (known.pick_min.ensures.some known.in-Some.field-0 known.in-Some.is).0,
+             known.element-value-2.is, known.deref-2.ensures.value,
+             known.deref-in-Some.ensures.value, known.deref_mut.ensures.before) in
+         let hdu_old : get_elem? known.loop-rounds.dist known.in-Some.field-0
+             ≡ Some known.element-value.value =
+           grind (with_elements, elements, known.deref-du.ensures.value, known.element-value.is) in
+         let hult2 : known.in-Some.field-0 < length known.borrow-relax.new =
+           grind (known.relax.ensures.len, known.element-value.is, known.deref-du.ensures.value,
+             with_elements, elements, lengths) in
+         let (dx2, hdx2) = has_some known.borrow-relax.new known.in-Some.field-0 hult2 in
+         let hdu_eq2 : dx2 ≡ known.element-value.value =
+           known.relax.ensures.at_u dx2 hdx2 in
+         let hdu_new : get_elem? known.borrow-relax.new known.in-Some.field-0
+             ≡ Some known.element-value.value = rw (← hdu_eq2) hdx2 in
+         let hle1 : ds ≤ known.element-value.value =
+           known.relax.ensures.settled s known.in-Some.field-0 ds known.element-value.value
+             hs_old hu_old hds hdu_new in
+         let hle2 : known.element-value.value ≤ dt =
+           known.relax.ensures.least_after t dt ht_old hdt known.element-value.value hdu_new in
+         omega (hle1, hle2)
+     ],
+   λ s ds hs hds b j e hb he dt hdt.
+     let cases : (s ≡ known.in-Some.field-0) ⊎ (s ≢ known.in-Some.field-0) = omega in
+     elim cases [
+       inl e2 ↦ grind ((known.relax.ensures.relaxed j b e (rw (← e2) hb) he dt hdt),
+         known.relax.ensures.at_u, hds, e2, elements)
+     | inr ne ↦
+         let htri : dt ≤ ds + e.1 = known.relax.ensures.tri s ds
+           (grind (with_elements, elements, lengths, at_set_other, known.end-value,
+             known.deref_mut.ensures.before, known.deref_mut.ensures.after, hs, ne))
+           (grind (with_elements, elements, lengths, at_set_other, known.end-value,
+             known.deref_mut.ensures.before, known.deref_mut.ensures.after, hds, ne))
+           b j e hb he dt
+           (grind (with_elements, elements, lengths, at_set_other, known.end-value,
+             known.deref_mut.ensures.before, known.deref_mut.ensures.after, hdt, ne)) in
+         htri
+     ],
+   known.relax.ensures.at_src,
+   grind (with_elements, elements, lengths, hcount, known.loop-rounds.invariant.4,
+     known.rounds.is, known.end-value, known.deref_mut.ensures.before,
+     known.deref_mut.ensures.after),
+   known.relax.ensures.len,
+   grind (with_elements, elements, lengths, known.loop-rounds.invariant.6,
+     known.deref_mut.ensures.before, known.deref_mut.ensures.after,
+     known.deref_mut.range-last_length))
+
+pub shortest_paths-returns-clause-optimal {𝓁} : shortest_paths-returns-clause-optimal-goal {𝓁}
+shortest_paths-returns-clause-optimal known =
+  λ v d i r hi. optimal known.args.graph.now known.args.src known.loop-rounds.dist
+    known.loop-rounds.done known.loop-rounds.invariant.2 known.loop-rounds.invariant.3
+    (λ x dx hx hdx.
+      elim known.after-loop-rounds.branch [
+        inl way ↦ grind (with_elements, elements, way.pick_min.ensures.none way.in-None.is,
+          way.deref.ensures.value, way.deref-2.ensures.value, hx, hdx)
+      | inr way ↦ grind (count_true_all, count_true_le, known.loop-rounds.invariant.4,
+          known.loop-rounds.invariant.6, known.len-n.ensures.value, way.loop-rounds-test.is, hx, hdx)
+      ])
+    (λ i dd hii. grind (with_elements, known.ranges-loop-rounds.dist-facts, hii))
+    (known.loop-rounds.invariant.5, known.loop-rounds.invariant.6) v d r i hi

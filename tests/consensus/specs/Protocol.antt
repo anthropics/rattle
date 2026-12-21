@@ -1,0 +1,112 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What the consensus types own. The first thread to change the decision
+-- register from 0 decides the outcome; every thread returns that value.
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Threads.Atomic use definition_under, shared_under
+from Rattle.core.specs.Threads.AtomicWord use
+    AtomicInvariant, only_field, only_updates, u32_kind, WrapsAnAtomic
+from RattleAssertions.Shares use Share, half, whole
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Formula use
+    Definition, Formula, feither, finvariant, ftrue, fvariable, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
+from RattleOwnership.Lifetime use Lifetime
+from RattleAssertions.Assertion use Assertion, Resources
+from RattleOwnership.Meaning use mean
+from RattleOwnership.Setting use Setting
+from RattleOwnership.Model use Model, nil, number, number_of, pair
+from RattleOwnership.References use scalar_model
+from RattleOwnership.Values use IsPlace
+from std.Bool use Bool, cond, false, not, true
+from std.Logic use ◌⊎◌
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+abbrev pub whole_share : Share
+whole_share = whole
+
+abbrev pub val_model : ℕ → Model
+val_model = number
+
+-- The two proposed values: side `true` proposes 1, side `false` proposes 2.
+abbrev pub value_of : Bool → ℕ
+value_of true = 1
+value_of false = 2
+
+abbrev pub ticket_for : (reg value : Model) → Model
+ticket_for reg value = pair reg value
+
+abbrev pub token {𝓁} : ℕ → Formula {𝓁}
+token name = fvariable name whole nil
+
+-- ---- The decision register: a ghost copy of its number, in halves.
+
+abbrev pub shows {𝓁} : (reg : Model) → Share → ℕ → Formula {𝓁}
+shows reg q n = fvariable (number_of reg) q (number n)
+
+-- The whole-copy fact about the register, as an assertion a clause can state.
+abbrev pub mean_shows {𝓁} : ⦃R : Resources {𝓁}⦄ → ⦃S : Setting {𝓁}⦄ → (reg : Model) (n : ℕ) → Assertion {𝓁}
+mean_shows reg n = mean (shows reg whole n)
+
+-- Every content ever written: 0 before a decision, a proposed value after.
+-- A plain truth, so the word's history can carry it for every write at once.
+abbrev pub ever_written {𝓁} : ℕ → Formula {𝓁}
+ever_written n = ftruth ((n ≡ 0) ⊎ ((w : Bool) × (n ≡ value_of w)))
+
+-- The latest content carries a half copy; every written content is bounded.
+abbrev pub reg_invariant {𝓁} : (reg : Model) → AtomicInvariant {𝓁}
+reg_invariant reg = record {
+  each = ever_written;
+  latest = some (only_updates, shows reg whole);
+}
+
+abbrev pub reg_definition {𝓁} : ⦃D : Declarations⦄ (self : Concrete) → Definition {𝓁}
+reg_definition self =
+    definition_under self λ reg. reg_invariant reg
+
+-- ---- The ghost protocol state.
+
+pub record Consensus : Type 0 where
+  pub reg : Model
+  pub flag : Bool → ℕ
+  pub entry : Bool → ℕ
+  pub claim : ℕ
+
+-- Some share shows the register holding `w`'s value.
+abbrev pub is_decided {𝓁} : Consensus → Bool → Formula {𝓁}
+is_decided c w = ftrue
+
+-- Nobody has decided yet: the claim token is intact.
+abbrev pub undecided {𝓁} : Consensus → Formula {𝓁}
+undecided c = token c.claim
+
+-- `winner` changed the register to its value and spent its entry token.
+abbrev pub decided {𝓁} : Consensus → Bool → Formula {𝓁}
+decided c winner =
+    token c.claim ⋆ token (c.entry winner) ⋆ is_decided c winner
+
+abbrev pub outcome {𝓁} : Consensus → Formula {𝓁}
+outcome c =
+    feither (undecided c) (fsome Bool λ winner. decided c winner)
+
+-- A thread at the start: a half copy of the 0, the outcome, and its entry.
+abbrev pub entrant {𝓁} : Consensus → Bool → Formula {𝓁}
+entrant c side =
+    token (c.flag side) ⋆ finvariant (outcome c)
+      ⋆ token (c.entry side)
+
+-- ---- A ticket has its thread's entry and a place in the consensus.
+
+abbrev pub ticket_definition {𝓁} : Definition {𝓁}
+ticket_definition = record {
+  owned = λ m _.
+      fsome
+        ((c : Consensus) × (side : Bool) × (ticket_for c.reg (val_model (value_of side))
+              ≡ m))
+        λ z. entrant z.0 z.1;
+  lent = λ _ _ _. ftrue;
+  pinned = none;
+}

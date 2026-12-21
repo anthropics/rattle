@@ -1,0 +1,118 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+#![targets("x86_64-linux")]
+
+//! A generic hash set with separate chaining.
+//!
+//! Keys are placed in buckets by a pure hash function, `T-HashKey.hash`
+//! modulo the number of buckets. Lookup only scans the one bucket that can
+//! hold an equal key, which the invariant `placed` guarantees.
+
+use core::marker::Model;
+
+/// A pure hash function for a key type: a total function to `ℕ` that
+/// respects equality, so equal keys always hash alike.
+pub trait HashKey: Eq {
+    ghost hash: { Self → ℕ };
+    ghost respects_eq: {
+        (x y : Self) → Self-PartialEq.eq x y ≡ true → hash x ≡ hash y
+    };
+
+    fn hash_key(&self) -> u32
+        ensures { result ≡ hash self.now };
+}
+
+impl HashKey for u32 {
+    ghost hash = { λ x. x };
+
+    fn hash_key(&self) -> u32 {
+        *self
+    }
+}
+
+/// A set of keys, generic over the key type.
+///
+/// The model is the list of buckets. The ghost invariant `placed` says every
+/// stored key is in the bucket its hash selects, and no bucket holds two
+/// equal keys.
+#[derive(Drop)]
+#[keyed_by(HashKey, PartialEq)]
+pub struct HashSet<T: HashKey + Copy> {
+    buckets: Vec<Vec<T>>,
+    ghost placed: { specs.placed T-HashKey.hash T-PartialEq.eq buckets },
+}
+
+impl<T: HashKey + Copy> Model for HashSet<T> {
+    ghost Value = { List (List T) };
+    ghost HashSet = { λ buckets. buckets };
+}
+
+impl<T: HashKey + Copy> HashSet<T> {
+    /// A set with `nbuckets` empty buckets.
+    pub fn with_capacity(nbuckets: usize) -> HashSet<T>
+        requires { 0 < nbuckets }
+        ensures { length result ≡ nbuckets }
+    {
+        let mut buckets: Vec<Vec<T>> = Vec::new();
+        let mut i = 0;
+        while i < nbuckets {
+            buckets.push(Vec::new());
+            i += 1;
+        }
+        HashSet { buckets }
+    }
+
+    /// An empty set with 16 buckets.
+    pub fn new() -> HashSet<T>
+        ensures { length result ≡ 16 }
+    {
+        HashSet::with_capacity(16)
+    }
+
+    fn bucket_of(&self, key: &T) -> usize
+        ensures { result ≡ T-HashKey.hash key.now % length self.now }
+    {
+        (key.hash_key() as usize) % self.buckets.len()
+    }
+
+    /// Whether an equal key is stored.
+    pub fn contains(&self, key: &T) -> bool
+        ensures {
+            result ≡ specs.has T-PartialEq.eq T-HashKey.hash self.now key.now
+        }
+    {
+        let b = self.bucket_of(key);
+        let mut i = 0;
+        while i < self.buckets[b].len() {
+            if self.buckets[b][i] == *key {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// Inserts `key` if no equal key is stored, and returns whether it was new.
+    pub fn insert(&mut self, key: T) -> bool
+        ensures {
+            (result ≡ not (specs.has T-PartialEq.eq T-HashKey.hash self.old key))
+            × (specs.has T-PartialEq.eq T-HashKey.hash self.new key ≡ true)
+            × ((y : T) → T-PartialEq.eq y key ≢ true
+                → specs.has T-PartialEq.eq T-HashKey.hash self.new y
+                  ≡ specs.has T-PartialEq.eq T-HashKey.hash self.old y)
+        }
+    {
+        let b = self.bucket_of(&key);
+        let mut i = 0;
+        while i < self.buckets[b].len() {
+            if self.buckets[b][i] == key {
+                return false;
+            }
+            i += 1;
+        }
+        self.buckets[b].push(key);
+        true
+    }
+
+}

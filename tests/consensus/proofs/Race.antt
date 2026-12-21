@@ -1,0 +1,173 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The ghost steps of the consensus.
+mod Race {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌
+from RattleGenerated.Prelude use ⊤
+from Rattle.core.specs.Threads.Atomic use Finding, before, exchanges, loads, stores
+from Rattle.core.specs.Threads.AtomicWord use Kind, u32_kind
+from Rattle.consensus.specs.Protocol use
+    Consensus, decided, entrant, ever_written, is_decided, outcome, shows, token, undecided,
+    value_of
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌at◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use ◌or◌
+from RattleAssertions.Quantifiers use exists, truth
+from RattleAssertions.Shares use Share, half, whole
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value
+from RattleMachine.History use View
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Formula {𝓁} use Formula, feither, ftrue, ◌⋆◌
+from RattleOwnership.Shift use as_read, shift
+from RattleOwnership.Stored.Meaning use mean_by
+from RattleOwnership.Meaning {𝓁} use holds
+from RattleOwnership.Formula.Binders use fsome, ftruth
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean, shared
+from RattleOwnership.Model use Model, nil, number, number_of, pair
+from RattleOwnership.Name {𝓁} use Name, item
+from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleSep.Derived {𝓁} use acquire, anything
+from RattleSep.Ghost {𝓁} use agree, change, exclusive, halve, reset, set_whole
+from RattleSep.Obtaining use learn
+from RattleSep.Script {𝓁} use both_twice, refute, ◌▸◌
+from RattleTypes.Rules.Borrows {𝓁} use ghost
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, alone, along, assoc', both_objective, comm, emp_objective, first, forget, from_view, itself, mono,
+    same, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
+from RattleSpecs.Proofs.SepGhost {𝓁} use variable_objective
+from RattleSpecs.Proofs.SepQuantifiers use choosing, exists_objective, give
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use
+    choosing, exists_objective, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, basic, by, cases, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌, added, hypothesis, others, remove
+from RattleTypes.Rules.Invariants {𝓁} use invariant_access, invariant_new, invariant_twice
+from RattleTypes.Rules.Loans {𝓁} use new_variable
+from RattleTypes.Setting {𝓁} use borrow, invariant
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  abbrev pub copy_of : (reg : Model) → ℕ → Assertion
+  copy_of reg n = mean (shows reg whole n)
+
+  pub new_consensus :
+      emp ⇛ exists λ (c : Consensus).
+        copy_of c.reg 0 ∗ mean (entrant c true) ∗ mean (entrant c false)
+  new_consensus = by do
+    begin [ "_" ]
+    update [] [ "reg" ] (ghost _ (new_variable nil))
+    r ← obtain "reg" itself
+    update [] [ "left" ] (ghost _ (new_variable nil))
+    l ← obtain "left" itself
+    update [] [ "right" ] (ghost _ (new_variable nil))
+    rr ← obtain "right" itself
+    update [] [ "first" ] (ghost _ (new_variable nil))
+    a ← obtain "first" itself
+    update [] [ "second" ] (ghost _ (new_variable nil))
+    b ← obtain "second" itself
+    update [] [ "claim" ] (ghost _ (new_variable nil))
+    d ← obtain "claim" itself
+    let c : Consensus = record {
+      reg = number r;
+      flag = λ side. cond side l rr;
+      entry = λ side. cond side a b;
+      claim = d;
+    }
+    update [ "claim" ] [ "consensus" ] (entailed (on_left _) ▸ invariant_new emp (outcome c))
+    have [ "consensus" ] [ "consensusT", "consensusF" ] (invariant_twice _)
+    have [ "left", "consensusT", "first" ] [ "first" ] itself
+    finish [ "reg", "first", "right", "consensusF", "second" ]
+        (choosing _ c itself)
+
+  other_side : (c : Consensus) (i j : Bool)
+      → mean (token (c.entry j)) ∗ mean (token (c.entry i)) ⊢ truth (j ≡ not i)
+  other_side _ true true = exclusive _ _ _ _ _ ⨾ anything
+  other_side _ false false = exclusive _ _ _ _ _ ⨾ anything
+  other_side _ true false = forget ⨾ give refl
+  other_side _ false true = forget ⨾ give refl
+
+  -- What an exchange learns: on success, the found content was the expected
+  -- one and this thread's half now shows its decided value; on failure, the
+  -- found content is some thread's proposed value.
+  abbrev pub won_or_lost : Consensus → Bool → ℕ → ℕ → Formula
+  won_or_lost c side e n =
+      feither (fsome Bool λ w. ftruth (n ≡ value_of w))
+        (ftruth (n ≡ e))
+
+  -- The successful-exchange step: the register takes this thread's value.
+  pub claims_ok : (c : Consensus) (side : Bool) (w e : ℕ) (hw : w ≡ value_of side)
+      (z : Finding e true)
+      → mean (before (exchanges e w) (shows c.reg whole) z.0 z.1)
+        ∗ mean (ftrue)
+        ⇛ mean (shows c.reg whole w)
+          ∗ mean (ever_written w)
+          ∗ mean (won_or_lost c side e z.0)
+  claims_ok c side w e hw z = by do
+    begin [ "before", "copy" ]
+    have [ "copy" ] [] forget
+    update [ "before" ] [ "new" ]
+        (entailed (first _ ⨾ from_view _ (variable_objective _ _ _ _))
+          ▸ set_whole _ _ (number z.0) (number w))
+    have [ "new" ] [ "new", "ever" ]
+        (add_emp ⨾ comm _ _ ⨾ mono itself (give (inr (side, hw))))
+    finish [ "new", "ever" ]
+        (mono itself (add_emp ⨾ comm _ _
+          ⨾ mono itself (give (grind only z.2) ⨾ on_right _)))
+
+  -- The failed-exchange step: the found content was written before, is not
+  -- the expected 0, so it is the winner's proposed value.
+  pub claims_bad : (c : Consensus) (side : Bool) (w : ℕ) (z : Finding 0 false)
+      → mean (before (exchanges 0 w) ever_written z.0 z.1)
+        ∗ mean (ftrue)
+        ⇛ mean (ever_written z.0) at z.1 ∗ mean (won_or_lost c side 0 z.0)
+  claims_bad c side w z = by do
+    begin [ "before", "copy" ]
+    same ← learn {fact = (z.0 ≡ 0) ⊎ ((w : Bool) × (z.0 ≡ value_of w))} [ "before" ]
+      (acquire z.1)
+    finish [ "before", "copy" ]
+        (elim same [
+          | inl e0 ↦ absurd (grind only (e0, z.2))
+          | inr r ↦ mono
+              {P' = mean (ever_written z.0) at z.1}
+              {Q' = mean (won_or_lost c side 0 z.0)}
+              (first _)
+              (forget ⨾ choosing _ r.0 (give r.1) ⨾ on_left _)
+        ])
+
+  pub won_ensures : (side : Bool) (w ghost : ℕ) (hw : w ≡ value_of side)
+      (hside : ghost ≡ value_of side) → (w ≡ ghost) ⊎ (w ≡ 3 - ghost)
+  won_ensures side w ghost hw hside = inl (hw ∙ sym hside)
+
+  -- Publishing a successful claim in the outcome.
+  pub decides : (c : Consensus) (side : Bool) (τ : Token)
+      → invariant (outcome c)
+          ∗ mean (token (c.entry side))
+          ∗ alive τ
+        ⇛ mean (ftrue) ∗ alive τ
+  unfolding exists
+  decides c side τ = invariant_access τ (outcome c) _
+      (variable_objective _ _ _ _)
+      λ _ _. by do
+        begin [ "body", "entry", "alive" ]
+        cases "body" itself (
+          do
+            have [ "body", "entry" ] [ "decided" ]
+              (mono itself (add_emp ⨾ comm _ _))
+            finish [ "decided", "alive" ]
+              (mono ((choosing _ side itself) ⨾ on_right _) (add_emp ⨾ mono itself itself)))
+        winner ← obtain "body" itself
+        have [ "entry" ] [] forget
+        finish [ "body", "alive" ]
+          (mono ((choosing _ winner itself) ⨾ on_right _) (add_emp ⨾ mono itself itself))

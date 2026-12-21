@@ -25,6 +25,8 @@ Never get a pass by weakening a contract, strengthening a `requires`, or adding 
 
 ## A whole crate
 
+A folder named `lemmas/` inside a crate is reserved: the rules glob it as more specs of that crate. Put a shared-lemmas crate in a folder of another name (say `shared/`), with its own `BUILD.bazel`, and depend on it; its namespace follows the target name, not the folder.
+
 `BUILD.bazel`. `Vec` and `Box` come with `std`.
 
 ```

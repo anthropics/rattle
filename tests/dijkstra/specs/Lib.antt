@@ -1,0 +1,112 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌*◌, ◌*ℤ◌, ◌+◌,
+    ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_end, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    same_or_not, swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse, ◌++◌
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+pub from Rattle.lemmas.specs use at_eq, at_false
+from Rattle.lemmas.specs use set_preserves
+
+-- The distance that means "unreached": `u32::MAX`.
+abbrev pub inf : ℕ
+inf = 4294967295
+
+-- Every edge's target is a node of the graph.
+abbrev pub edges_ok : List (List (ℕ × ℕ)) → Type 0
+edges_ok g =
+  (i j : ℕ) (b : List (ℕ × ℕ)) (e : ℕ × ℕ) → get_elem? g i ≡ Some b → get_elem? b j ≡ Some e → e.0 < length g
+
+-- A walk from `s` to the target with total weight the second index, by
+-- following edges of `g`, whose entries are (target, weight) pairs.
+pub data Reach (g : List (List (ℕ × ℕ))) (s : ℕ) : ℕ → ℕ → Type 0 where
+  base : Reach g s s 0
+  extend : (x d : ℕ) → Reach g s x d → (b : List (ℕ × ℕ)) → (j : ℕ) → (e : ℕ × ℕ)
+    → get_elem? g x ≡ Some b → get_elem? b j ≡ Some e → Reach g s e.0 (d + e.1)
+
+pub reach_base : (g : List (List (ℕ × ℕ))) (s : ℕ) → Reach g s s 0
+reach_base g s = base
+
+pub reach_extend : (g : List (List (ℕ × ℕ))) (s x d : ℕ) → Reach g s x d
+  → (b : List (ℕ × ℕ)) → (j : ℕ) → (e : ℕ × ℕ)
+  → get_elem? g x ≡ Some b → get_elem? b j ≡ Some e → Reach g s e.0 (d + e.1)
+reach_extend g s x d r b j e hb he = extend x d r b j e hb he
+
+-- Every finite distance is the weight of a walk from `src`.
+abbrev pub sound : List (List (ℕ × ℕ)) → ℕ → List ℕ → Type 0
+sound g src dist =
+  (i d : ℕ) → get_elem? dist i ≡ Some d → d ≡ inf ⊎ Reach g src i d
+
+-- Settled distances are no larger than unsettled ones.
+abbrev pub settled_le : List Bool → List ℕ → Type 0
+settled_le done dist =
+  (s t ds dt : ℕ) → get_elem? done s ≡ Some true → get_elem? done t ≡ Some false
+    → get_elem? dist s ≡ Some ds → get_elem? dist t ≡ Some dt → ds ≤ dt
+
+-- From a settled node, every edge relaxes its target's distance.
+abbrev pub triangle : List (List (ℕ × ℕ)) → List Bool → List ℕ → Type 0
+triangle g done dist =
+  (s ds : ℕ) → get_elem? done s ≡ Some true → get_elem? dist s ≡ Some ds
+    → (b : List (ℕ × ℕ)) (j : ℕ) (e : ℕ × ℕ) → get_elem? g s ≡ Some b → get_elem? b j ≡ Some e
+    → (dt : ℕ) → get_elem? dist e.0 ≡ Some dt → dt ≤ ds + e.1
+
+-- `u`'s distance is the least among unsettled nodes.
+abbrev pub least : List ℕ → List Bool → ℕ → ℕ → Type 0
+least dist done u du =
+  (j dj : ℕ) → get_elem? done j ≡ Some false → get_elem? dist j ≡ Some dj
+    → (d : ℕ) → get_elem? dist u ≡ Some d → d ≤ dj
+
+-- Writing `nd` at `v` preserves soundness, when `nd` is `inf` or a walk weight to `v`.
+pub sound_set : (g : List (List (ℕ × ℕ))) (src : ℕ) (dist : List ℕ) (v nd : ℕ)
+  → sound g src dist → (nd ≡ inf ⊎ Reach g src v nd) → sound g src (set dist v nd)
+sound_set g src dist v nd hs hnd =
+  set_preserves (λ i d. d ≡ inf ⊎ Reach g src i d) dist v nd hs hnd
+
+-- Writing a no-smaller distance at an unsettled node preserves `settled_le`.
+pub settled_le_set : (done : List Bool) (dist : List ℕ) → settled_le done dist
+  → (u v nd du : ℕ) → get_elem? done u ≡ Some false → get_elem? done v ≡ Some false
+  → get_elem? dist u ≡ Some du → du ≤ nd
+  → settled_le done (set dist v nd)
+settled_le_set done dist hs u v nd du hu hv hdu hge s t ds dt hs' ht hds hdt =
+  let cases : (t ≡ v) ⊎ (t ≢ v) = same_or_not t v in
+  elim cases [
+    inl e ↦
+      let tlt : v < length dist = grind (elements, lengths, hdt, e) in
+      let hds' : get_elem? dist s ≡ Some ds =
+        rw (← at_set_other dist v s nd (λ esv. grind only (hs', hv, esv))) hds in
+      grind (hs s u ds du hs' hu hds' hdu, at_set_same dist v nd tlt, hdt, e, hge)
+  | inr ne ↦ hs s t ds dt hs' ht
+      (rw (← at_set_other dist v s nd (λ esv. grind only (hs', hv, esv))) hds)
+      (rw (← at_set_other dist v t nd ne) hdt)
+  ]
+
+-- Optimality at the end: the triangle inequality along any walk, starting
+-- from distance 0 at `src`, bounds every distance by the walk's weight.
+-- Unsettled nodes have distance `inf`, which is no walk's improvement.
+pub optimal : (g : List (List (ℕ × ℕ))) (src : ℕ) (dist : List ℕ) (done : List Bool)
+  → triangle g done dist
+  → at_eq dist src 0
+  → ((x d : ℕ) → get_elem? done x ≡ Some false → get_elem? dist x ≡ Some d → d ≡ inf)
+  → ((i d : ℕ) → get_elem? dist i ≡ Some d → d ≤ inf)
+  → (hlen : length dist ≡ length g × length done ≡ length g)
+  → (v d : ℕ) → Reach g src v d → (i : ℕ) → get_elem? dist v ≡ Some i → i ≤ d
+optimal g src dist done ht hsrc hu hmax hlen v d (base) i hi = grind (hsrc i hi)
+optimal g src dist done ht hsrc hu hmax hlen v d (extend x dd r b j e hb he) i hi =
+  let xlt : x < length dist = grind (elements, lengths, hb, hlen.0) in
+  let xlt_done : x < length done = grind (xlt, hlen.0, hlen.1) in
+  let (dx, hdx) = has_some dist x xlt in
+  let (bd, hbd) = has_some done x xlt_done in
+  let ih : dx ≤ dd = optimal g src dist done ht hsrc hu hmax hlen x dd r dx hdx in
+  elim bd as (λ bd. get_elem? done x ≡ Some bd → i ≤ dd + e.1) [
+    true ↦ λ hbd. grind (ht x dx hbd hdx b j e hb he i hi, ih)
+  | false ↦ λ hbd. grind (hu x dx hbd hdx, ih, hmax v i hi)
+  ] hbd

@@ -1,0 +1,118 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Shared specification lemmas, proved once and used by every example.
+-- Pointwise facts about lists, counting, membership, and preservation
+-- under a single `set`. Algorithm-specific facts (sortedness, graph
+-- reachability, hash placement) stay with their own example.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌*◌, ◌*ℤ◌, ◌+◌,
+    ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_end, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    same_or_not, swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse, ◌++◌
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- The entry at `i` is `v`, stated as a fact a clause can use.
+abbrev pub at_eq : List ℕ → ℕ → ℕ → Type 0
+at_eq xs i v = (d : ℕ) → get_elem? xs i ≡ Some d → d ≡ v
+
+abbrev pub at_true : List Bool → ℕ → Type 0
+at_true xs i = (b : Bool) → get_elem? xs i ≡ Some b → b ≡ true
+
+abbrev pub at_false : List Bool → ℕ → Type 0
+at_false xs i = (b : Bool) → get_elem? xs i ≡ Some b → b ≡ false
+
+-- How many entries are `true`.
+abbrev pub count_true : List Bool → ℕ
+count_true [] = 0
+count_true (b ∷ bs) = cond b (suc (count_true bs)) (count_true bs)
+
+pub count_true_none : (xs : List Bool)
+  → ((i : ℕ) (b : Bool) → get_elem? xs i ≡ Some b → b ≡ false) → count_true xs ≡ 0
+count_true_none [] h = refl
+count_true_none (y ∷ ys) h =
+  grind (h zero y refl, count_true_none ys (λ i b hib. h (suc i) b hib))
+
+pub count_true_le : (xs : List Bool) → count_true xs ≤ length xs
+count_true_le [] = omega
+count_true_le (y ∷ ys) = grind (count_true_le ys)
+
+pub count_true_all : (xs : List Bool) → count_true xs ≡ length xs
+  → (i : ℕ) (b : Bool) → get_elem? xs i ≡ Some b → b ≡ true
+count_true_all [] hh i b h = absurd (grind (elements, h))
+count_true_all (y ∷ ys) hh zero b h = grind (elements, lengths, hh, h, count_true_le ys)
+count_true_all (y ∷ ys) hh (suc i) b h =
+  count_true_all ys (grind (hh, count_true_le ys)) i b h
+
+pub count_true_set : (xs : List Bool) (i : ℕ) → get_elem? xs i ≡ Some false
+  → count_true (set xs i true) ≡ suc (count_true xs)
+count_true_set [] i h = absurd (grind (elements, h))
+count_true_set (y ∷ ys) zero h = grind (h)
+count_true_set (y ∷ ys) (suc i) h =
+  grind (count_true_set ys i h)
+
+mod _ {A : Type 0} where
+  -- Whether `eq` finds `x` among a list's elements.
+  abbrev pub member : (eq : A → A → Bool) → List A → A → Bool
+  member eq [] x = false
+  member eq (y ∷ ys) x = cond (eq y x) true (member eq ys x)
+
+  -- The number of elements, summed over a list of lists.
+  abbrev pub total : List (List A) → ℕ
+  total [] = 0
+  total (b ∷ bs) = length b + total bs
+
+  -- An equal element at a known position makes `member` true.
+  pub member_of_get : (eq : A → A → Bool) → (xs : List A) → (x : A) → (i : ℕ) → (y : A)
+    → get_elem? xs i ≡ Some y → eq y x ≡ true → member eq xs x ≡ true
+  member_of_get eq [] x i y h e = grind (elements, h)
+  member_of_get eq (z ∷ zs) x zero y h e = grind (h, e)
+  member_of_get eq (z ∷ zs) x (suc i) y h e =
+    let rest : member eq zs x ≡ true = member_of_get eq zs x i y h e in grind (rest)
+
+  -- If no element of a list is equal to `x`, `member` is false.
+  pub member_false : (eq : A → A → Bool) → (xs : List A) → (x : A)
+    → ((i : ℕ) (y : A) → get_elem? xs i ≡ Some y → eq y x ≢ true) → member eq xs x ≡ false
+  member_false eq [] x h = refl
+  member_false eq (y ∷ ys) x h =
+    grind (h zero y refl, member_false eq ys x (λ i y hi. h (suc i) y hi))
+
+  -- `member` over an append splits over the parts.
+  pub member_append : (eq : A → A → Bool) → (xs ys : List A) → (x : A)
+    → member eq (xs ++ ys) x ≡ cond (member eq xs x) true (member eq ys x)
+  member_append eq [] ys x = refl
+  member_append eq (z ∷ zs) ys x = grind (member_append eq zs ys x)
+
+  -- Sizes add over an append of lists of lists.
+  pub total_append : (xs ys : List (List A)) → total (xs ++ ys) ≡ total xs + total ys
+  total_append [] ys = grind (append-nil)
+  total_append (b ∷ bs) ys = omega (total_append bs ys)
+
+  -- A list of lists whose sizes sum to nothing has only empty members.
+  pub empty_of_total_zero : (bs : List (List A)) → total bs ≡ 0 → (i : ℕ) (b : List A)
+    → get_elem? bs i ≡ Some b → b ≡ []
+  empty_of_total_zero [] _ i b h = absurd (grind (elements, h))
+  empty_of_total_zero (x ∷ xs) t zero b h = grind (elements, lengths, t, h)
+  empty_of_total_zero (x ∷ xs) t (suc i) b h =
+    empty_of_total_zero xs (omega t) i b h
+
+  -- Writing `v` at `i` preserves a pointwise fact that `v` satisfies.
+  pub set_preserves : (P : ℕ → A → Type 0) → (xs : List A) → (i : ℕ) → (v : A)
+    → ((j : ℕ) (x : A) → get_elem? xs j ≡ Some x → P j x) → P i v
+    → (j : ℕ) (x : A) → get_elem? (set xs i v) j ≡ Some x → P j x
+  set_preserves P xs i v hall hv j x hj =
+    let cases : (j ≡ i) ⊎ (j ≢ i) = same_or_not j i in
+    elim cases [
+      inl e ↦
+        let ilt : i < length xs = grind (elements, lengths, hj, e) in
+        grind (hv, e, at_set_same xs i v ilt, hj)
+    | inr ne ↦ hall j x (rw (← at_set_other xs i j v ne) hj)
+    ]

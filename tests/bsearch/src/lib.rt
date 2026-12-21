@@ -1,0 +1,32 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// Binary search for `key` in the sorted slice `items`.
+///
+/// Returns `Some(i)` with `items[i] == key` if `key` occurs in `items`, and
+/// `None` if it does not. The search only ever looks at O(log n) elements:
+/// each step halves the interval `[lo, hi)` that can still contain `key`.
+#[total]
+pub fn binary_search(items: &[u32], key: u32) -> Option<usize>
+    requires { specs.sorted items.now }
+    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+    ensures miss { result ≡ None → (i : ℕ) → item_at items.now i ≢ Some key }
+{
+    let mut lo = 0;
+    let mut hi = items.len();
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if items[mid] < key {
+            lo = mid + 1;
+        } else if key < items[mid] {
+            hi = mid;
+        } else {
+            return Some(mid);
+        }
+    }
+    None
+}

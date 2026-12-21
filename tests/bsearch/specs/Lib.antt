@@ -1,0 +1,31 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌*◌, ◌*ℤ◌, ◌+◌,
+    ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- Non-decreasing: an earlier element is never larger than a later one.
+abbrev pub sorted : List ℕ → Type 0
+sorted xs =
+  (i j : ℕ) (x y : ℕ) → i < j → get_elem? xs i ≡ Some x → get_elem? xs j ≡ Some y → x ≤ y
+
+-- Every element before `end` is less than `key`.
+abbrev pub all_before_lt : List ℕ → ℕ → ℕ → Type 0
+all_before_lt xs end key =
+  (j : ℕ) (x : ℕ) → j < end → get_elem? xs j ≡ Some x → x < key
+
+-- Every element from `start` on is greater than `key`.
+abbrev pub all_from_gt : List ℕ → ℕ → ℕ → Type 0
+all_from_gt xs start key =
+  (j : ℕ) (x : ℕ) → start ≤ j → get_elem? xs j ≡ Some x → key < x

@@ -1,0 +1,155 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+#![targets("x86_64-linux")]
+
+//! Dijkstra's algorithm for shortest paths in a directed graph.
+//!
+//! The graph is an adjacency list: `graph[u]` holds `(target, weight)` pairs.
+//! Distances are `u32` weights, with `4294967295` (that is, `u32::MAX`) used
+//! for "unreached". The result satisfies two properties, stated in the
+//! contracts of `shortest_paths`: every finite distance is the weight of an
+//! actual walk from the source (`specs.sound`), and no walk to a node weighs
+//! less than the computed distance (`specs.optimal` in the proofs).
+
+ghost { from native.List use get_elem? as item_at };
+
+/// Distances initialized to "unreached", except `src` at 0.
+fn make_dist(n: usize, src: usize) -> Vec<u32>
+    requires { src < n }
+    ensures at_src { (d : ℕ) → item_at result src ≡ Some d → d ≡ 0 }
+    ensures others_inf { (i d : ℕ) → i ≢ src → item_at result i ≡ Some d → d ≡ specs.inf }
+    ensures len { length result ≡ n }
+{
+    let mut dist: Vec<u32> = Vec::new();
+    let mut i = 0;
+    while i < n {
+        dist.push(4294967295);
+        i += 1;
+    }
+    dist[src] = 0;
+    dist
+}
+
+/// All nodes unsettled.
+fn make_done(n: usize) -> Vec<bool>
+    ensures all_false { (i : ℕ) (b : Bool) → item_at result i ≡ Some b → b ≡ false }
+    ensures len { length result ≡ n }
+{
+    let mut done: Vec<bool> = Vec::new();
+    let mut i = 0;
+    while i < n {
+        done.push(false);
+        i += 1;
+    }
+    done
+}
+
+/// The unsettled node of least distance, if there is a settled-bound one.
+fn pick_min(dist: &[u32], done: &[bool]) -> Option<usize>
+    requires { length dist.now ≡ length done.now }
+    ensures none {
+        result ≡ None
+        → ((i d : ℕ) → item_at done.now i ≡ Some false → item_at dist.now i ≡ Some d → d ≡ specs.inf)
+    }
+    ensures some {
+        (u : ℕ) → result ≡ Some u
+        → ((b : Bool) → item_at done.now u ≡ Some b → b ≡ false)
+          × ((j d e : ℕ) → item_at done.now j ≡ Some false → item_at dist.now j ≡ Some d
+              → item_at dist.now u ≡ Some e → e ≤ d)
+          × ((d : ℕ) × item_at dist.now u ≡ Some d)
+    }
+{
+    let n = dist.len();
+    let mut best = 0;
+    let mut bestd = 4294967295;
+    let mut found = false;
+    let mut i = 0;
+    while i < n {
+        if !done[i] && dist[i] < bestd {
+            best = i;
+            bestd = dist[i];
+            found = true;
+        }
+        i += 1;
+    }
+    if found { Some(best) } else { None }
+}
+
+/// Relax every edge out of `u`, whose distance `du` is least among unsettled.
+fn relax(
+    graph: &[Vec<(usize, u32)>],
+    dist: &mut Vec<u32>,
+    done: &[bool],
+    src: usize,
+    u: usize,
+    du: u32,
+)
+    requires at_src { specs.at_eq dist.old src 0 }
+    requires at_u { specs.at_eq dist.old u du }
+    requires least { specs.least dist.old done.now u du }
+    requires settled { specs.settled_le done.now dist.old }
+    requires tri { specs.triangle graph.now done.now dist.old }
+    requires snd { specs.sound graph.now src dist.old }
+    requires len { length dist.old ≡ length graph.now }
+    requires done_len { length done.now ≡ length graph.now }
+    requires u_ok { u < length graph.now }
+    requires u_unsettled { specs.at_false done.now u }
+    requires edges { specs.edges_ok graph.now }
+    ensures at_src { specs.at_eq dist.new src 0 }
+    ensures at_u { specs.at_eq dist.new u du }
+    ensures settled { specs.settled_le done.now dist.new }
+    ensures tri { specs.triangle graph.now done.now dist.new }
+    ensures snd { specs.sound graph.now src dist.new }
+    ensures least_after { specs.least dist.new done.now u du }
+    ensures len { length dist.new ≡ length graph.now }
+    ensures relaxed {
+        (j : ℕ) (b : List (ℕ × ℕ)) (e : ℕ × ℕ)
+        → item_at graph.now u ≡ Some b → item_at b j ≡ Some e
+        → ((t : ℕ) → item_at dist.new e.0 ≡ Some t → t ≤ du + e.1)
+    }
+{
+    let mut ei = 0;
+    while ei < graph[u].len() {
+        let (v, w) = graph[u][ei];
+        if !done[v] {
+            let nd = du.saturating_add(w);
+            if nd < dist[v] {
+                dist[v] = nd;
+            }
+        }
+        ei += 1;
+    }
+}
+
+/// Shortest-path distances from `src` in the directed graph `graph`.
+///
+/// `result[v]` is the least weight of a walk from `src` to `v`, or
+/// `4294967295` (`u32::MAX`, "unreached") when no walk weighs less than that.
+pub fn shortest_paths(graph: &[Vec<(usize, u32)>], src: usize) -> Vec<u32>
+    requires src_ok { src < length graph.now }
+    requires edges { specs.edges_ok graph.now }
+    ensures sound {
+        (i d : ℕ) → item_at result i ≡ Some d → d ≡ specs.inf ⊎ specs.Reach graph.now src i d
+    }
+    ensures optimal {
+        (v d i : ℕ) → specs.Reach graph.now src v d → item_at result v ≡ Some i → i ≤ d
+    }
+    ensures len { length result ≡ length graph.now }
+{
+    let n = graph.len();
+    let mut dist = make_dist(n, src);
+    let mut done = make_done(n);
+    let mut rounds = 0;
+    while rounds < n {
+        if let Some(u) = pick_min(&dist, &done) {
+            let du = dist[u];
+            relax(graph, &mut dist, &done, src, u, du);
+            done[u] = true;
+            rounds += 1;
+        } else {
+            break;
+        }
+    }
+    dist
+}

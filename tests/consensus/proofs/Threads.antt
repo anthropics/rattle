@@ -1,0 +1,31 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- `main` and its two threads, whose ownership the compiler proves.
+from RattleGenerated.Prelude use ThisTarget
+mod Threads ⦃this_target : ThisTarget⦄ where
+from Rattle.consensus.crate.needs use
+    main-closure-1-FnOnce-call_once-needs, main-closure-2-FnOnce-call_once-needs, main-needs
+from std.Logic use inl, inr
+from RattleSpecs.Proofs.SepScript use by, exact
+from std.Path use refl
+
+pub main-closure-1-FnOnce-call_once {𝓁} : main-closure-1-FnOnce-call_once-needs {𝓁}
+main-closure-1-FnOnce-call_once = record {
+  propose-requires = λ known. grind only known.requires.lower;
+}
+
+pub main-closure-2-FnOnce-call_once {𝓁} : main-closure-2-FnOnce-call_once-needs {𝓁}
+main-closure-2-FnOnce-call_once = record {
+  propose-requires = λ known. grind only known.requires.lower;
+}
+
+pub main {𝓁} : main-needs {𝓁}
+main = record {
+  join-a-requires =
+      λ known. let tickets = known.set_up-reg.ensures.value in
+      (record { lower = λ i. (tickets i).0 }, record { lower = λ i. (tickets i).1 });
+  join-a-ends = λ known _. (omega only known.lock_limit, record { lower = tt }, record { lower = tt });
+  join-a-allowed = λ _. elim [ inl cause ↦ cause.1 | inr cause ↦ cause ];
+  returns = λ known. grind;
+}

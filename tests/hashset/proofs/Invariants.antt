@@ -1,0 +1,47 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.hashset.crate.given use
+    impl-HashSet-T-with_capacity-given, impl-HashSet-T-contains-given, impl-HashSet-T-insert-given
+from Rattle.lemmas.specs use total
+-- the imports above
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌*◌, ◌*ℤ◌, ◌+◌,
+    ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub impl-HashSet-T-with_capacity {𝓁} : (generics : _) → impl-HashSet-T-with_capacity-given {𝓁, _} generics
+impl-HashSet-T-with_capacity generics = record {
+  loop-i = λ now. length now.buckets ≡ now.i
+    × now.i ≤ now.args.nbuckets
+    × total now.buckets ≡ 0;
+}
+
+abbrev pub impl-HashSet-T-contains {𝓁} : (generics : _) → impl-HashSet-T-contains-given {𝓁, _} generics
+impl-HashSet-T-contains generics = record {
+  loop-i = λ now.
+    ((j : ℕ) (x : generics.T.Value) → j < now.i
+      → get_elem? (get_or now.args.self.now now.b []) j ≡ Some x
+      → generics.T-PartialEq.eq x now.args.key.now ≢ true);
+}
+
+abbrev pub impl-HashSet-T-insert {𝓁} : (generics : _) → impl-HashSet-T-insert-given {𝓁, _} generics
+impl-HashSet-T-insert generics = record {
+  loop-i = λ now.
+    ((j : ℕ) (x : generics.T.Value) → j < now.i
+      → get_elem? (get_or now.args.self.old now.b []) j ≡ Some x
+      → generics.T-PartialEq.eq x now.args.key ≢ true);
+}
+

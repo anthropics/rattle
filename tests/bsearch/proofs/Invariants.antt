@@ -1,0 +1,34 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.bsearch.crate.given use binary_search-given
+from Rattle.bsearch.specs use all_before_lt, all_from_gt
+from RattleGenerated.Prelude use length
+-- the imports above
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌*◌, ◌*ℤ◌, ◌+◌,
+    ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- The elements that can still be `key` lie in `[lo, hi)`: everything before
+-- `lo` is smaller than `key`, and everything from `hi` on is larger.
+abbrev pub binary_search {𝓁} : binary_search-given {𝓁, _}
+binary_search = record {
+  loop-lo = λ now. now.lo ≤ now.hi
+    × now.hi ≤ length now.items.now
+    × all_before_lt now.items.now now.lo now.key
+    × all_from_gt now.items.now now.hi now.key;
+  loop-lo-measure = λ now. now.hi - now.lo;
+}

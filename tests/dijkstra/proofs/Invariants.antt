@@ -1,0 +1,79 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.dijkstra.crate.given use
+    make_dist-given, make_done-given, pick_min-given, relax-given, shortest_paths-given
+from Rattle.lemmas.specs use at_eq, count_true
+from Rattle.dijkstra.specs use inf, least, settled_le, sound, triangle
+-- the imports above
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌*◌, ◌*ℤ◌, ◌+◌,
+    ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_end, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub make_dist {𝓁} : make_dist-given {𝓁, _}
+make_dist = record {
+  loop-i = λ now. length now.dist ≡ now.i
+    × now.i ≤ now.args.n
+    × ((j d : ℕ) → get_elem? now.dist j ≡ Some d → d ≡ inf);
+}
+
+abbrev pub make_done {𝓁} : make_done-given {𝓁,_}
+make_done = record {
+  loop-i = λ now. length now.done ≡ now.i
+    × now.i ≤ now.args.n
+    × ((j : ℕ) (b : Bool) → get_elem? now.done j ≡ Some b → b ≡ false);
+}
+
+abbrev pub pick_min {𝓁} : pick_min-given {𝓁,_}
+pick_min = record {
+  loop-i = λ now.
+    ((now.found ≡ false → ((now.bestd ≡ inf)
+        × ((j d : ℕ) → j < now.i
+        → get_elem? now.args.done.now j ≡ Some false
+        → get_elem? now.args.dist.now j ≡ Some d → d ≡ inf)))
+    × (now.found ≡ true → ((get_elem? now.args.done.now now.best ≡ Some false)
+        × (get_elem? now.args.dist.now now.best ≡ Some now.bestd)
+        × ((j d : ℕ) → j < now.i → get_elem? now.args.done.now j ≡ Some false
+            → get_elem? now.args.dist.now j ≡ Some d → now.bestd ≤ d))));
+}
+
+abbrev pub relax {𝓁} : relax-given {𝓁,_}
+relax = record {
+  loop-ei = λ now.
+    sound now.args.graph.now now.args.src now.dist.old
+    × settled_le now.args.done.now now.dist.old
+    × triangle now.args.graph.now now.args.done.now now.dist.old
+    × at_eq now.dist.old now.args.src 0
+    × at_eq now.dist.old now.args.u now.args.du
+    × ((j : ℕ) (b : List (ℕ × ℕ)) (e : ℕ × ℕ)
+        → get_elem? now.args.graph.now now.args.u ≡ Some b → j < now.ei
+        → get_elem? b j ≡ Some e → (t : ℕ) → get_elem? now.dist.old e.0 ≡ Some t
+        → t ≤ now.args.du + e.1)
+    × length now.dist.old ≡ length now.args.graph.now
+    × least now.dist.old now.args.done.now now.args.u now.args.du;
+}
+
+abbrev pub shortest_paths {𝓁} : shortest_paths-given {𝓁,_}
+shortest_paths = record {
+  loop-rounds = λ now.
+    sound now.args.graph.now now.args.src now.dist
+    × settled_le now.done now.dist
+    × triangle now.args.graph.now now.done now.dist
+    × at_eq now.dist now.args.src 0
+    × count_true now.done ≡ now.rounds
+    × length now.dist ≡ length now.args.graph.now
+    × length now.done ≡ length now.args.graph.now;
+}

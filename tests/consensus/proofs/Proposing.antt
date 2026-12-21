@@ -1,0 +1,395 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The functions that are proved by hand.
+from RattleGenerated.Prelude use ThisTarget
+mod Proposing {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌
+use Rattle.core.contracts {𝓁} as core
+from Rattle.core.specs.Threads.Atomic use
+    Comparison, Finding, before, comparison_row, exchanges, on_either
+from Rattle.core.specs.Threads.AtomicWord use
+    IsJustA, WrapsAnAtomic, a_u32, as_number, is_unsigned, only_field, only_updates, u32_kind,
+    unsigned, word_type
+from Rattle.core.specs.Lemmas.Threads.AtomicSharing {𝓁} use
+    keeping_either, look_under, struct_value, wrapping
+from Rattle.core.specs.Lemmas.Threads.PlainSharing {𝓁} use
+    Atomic, atomic_owned, scalar_is_copy, scalars_copy
+from Rattle.core.specs.Lemmas.Tokens {𝓁} use for_ever
+from Rattle.core.specs.Lemmas.Threads.AtomicTypes {𝓁} use a_u32 as atomic_u32, value_of_content
+from Rattle.core.specs.Lemmas.Threads.Threadless {𝓁} use in_shared_under
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
+    asking_only, calls_down, only_starred, passing_in, plain_result, rewriting_latest,
+    scalar_owned, scalars, the_callee, typing_latest, with_plain
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use
+    as_tuple, known_start, known_struct, owned_in, owned_out, starred_fact,
+    the_row, tuple_in, tuple_parts, with_a_parameter, without_parameters, without_starred
+use Rattle.core.specs.Lemmas.Written
+from Rattle.core.specs.Lemmas.Written use asked_possible, fact_among, with_clause
+use Rattle.core.types {𝓁} as core_types
+use Rattle.consensus.contracts {𝓁} as contracts
+use Rattle.consensus.crate.contracts {𝓁} as private
+use Rattle.consensus.crate.goals {𝓁} as goals
+from Rattle.consensus.crate.proofs.Race {𝓁} use
+    claims_bad, claims_ok, copy_of, decides, new_consensus, won_ensures, won_or_lost
+use Rattle.consensus.crate.src
+from Rattle.consensus.specs.Protocol use
+    Consensus, entrant, ever_written, outcome, reg_definition, reg_invariant, shows,
+    ticket_definition, ticket_for, val_model,
+    value_of
+use Rattle.consensus.types {𝓁} as types
+from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use ◌or◌
+from RattleAssertions.Quantifiers use truth
+from RattleAssertions.Shares use half, whole
+from RattleContracts.Forms.Facts use by_fact
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleDescriptions.DataType {𝓁} use fields_use, structure_in, type_arguments
+from RattleDescriptions.Linking.Goals use own_floor, within_size
+from RattleDescriptions.Linking.HostFacts {𝓁} use SupportsAtomicPointers
+from RattleDescriptions.Rows {𝓁} use calls_rows
+from RattleDescriptions.Use {𝓁} use lower_rank, of_the_host
+from RattleIntegers.Integer use pos
+from RattleLanguage.Syntax use Ty, u32
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value, aggregate, int, no_values, ptr, to_values, unit
+from RattleOwnership.Builtin {𝓁} use Scalar
+from RattleOwnership.Formula use by_value
+from RattleOwnership.Formula {𝓁} use ftrue
+from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean, own, shared
+from RattleOwnership.Model use Model, left_of, nil, number, number_of, pair, right_of
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+from RattleDescriptions.Callable use call_at, clauses_at, header_at
+from RattleOwnership.Formula use ◌⋆◌
+from RattleOwnership.Formula.Binders use fobservation
+from RattleOwnership.Shift use owning_home, shift
+from RattleOwnership.Stored.Meaning use holds, mean_by
+from RattleSep.Assertion use choosing₀
+from RattleOwnership.References use scalar_model, variant
+from RattleOwnership.Source use ref_source
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Source {𝓁} use unsigned_source
+from RattleOwnership.Values use
+    IsPlace, argument, field_pointer, first_value, hides_niche, int_type, other_values,
+    pointer_of
+from RattleSep.Obtaining use learn
+from RattleSep.Script {𝓁} use refute, ◌▸◌
+from RattleSep.Statements.Copies {𝓁} use past_copies
+from RattleSep.Statements.Effects {𝓁} use addressing, known_variant
+from RattleSep.Statements.Scalars use in_range_if, typed_raw
+from RattleContracts.AtomicSteps {𝓁} use u32_fits
+from RattleSep.Statements.Steps {𝓁} use
+    assigning, comparing, computing, returning, rewriting, switching, typing
+from RattleSep.Statements.Symbolic use is_pointer
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, alone, along, comm, first, forget, itself, mono, same, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.Observed {𝓁} use observed₀_always
+from RattleSpecs.Proofs.SepScript {𝓁} use cases, entailed, have, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
+from RattleStatements.Use {𝓁} use calls_function
+from RattleTypes.Builtin.Owned {𝓁} use data_in, scalar_out
+from RattleTypes.Builtin.Shared {𝓁} use ref_in, ref_out
+from RattleTypes.Lifetime use meet_left, meet_right, ⊑_meet
+from RattleTypes.Observing use observed_mono
+from RattleTypes.Rules.Borrows {𝓁} use borrow_close, borrow_included, borrow_open, ghost
+from RattleTypes.Rules.Loans {𝓁} use new_variable
+from RattleSep.Ghost {𝓁} use halve
+from RattleTypes.Rules.Ownership {𝓁} use pack_shared
+from RattleTyping.Givens {𝓁} use use_among
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, not, true
+from std.List use [], ◌∷◌
+from std.Logic use Lift, inl, inr, ◌⊎◌
+from std.Option use none
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev atomic_type : Concrete
+atomic_type = concrete_of (Atomic (Scalar (Ty.int u32)))
+
+abbrev Reg : Name
+Reg = types.Reg-name
+
+abbrev reg_type : Concrete
+reg_type = concrete_of Reg
+
+abbrev ticket_type : Concrete
+ticket_type = concrete_of (types.Ticket-name)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub set_up-by_hand : goals.set_up
+  set_up-by_hand G B generics uses _ _ =
+      let K = known_by G B.callees goals.set_up-uses uses in
+      let from_uses = use_among G B.callees goals.set_up-uses uses in
+      implementing_plain src.set_up [] private.set_up-contract none B generics K refl refl
+        λ no_limit g τ t _ suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let Result =
+              ((private.set_up-contract.at_generics S.declarations generics).callable.stated
+                g.0.ghost).result
+          let reg_means =
+              without_parameters types.Reg-head reg_definition
+                (from_uses contracts.Reg-ownership refl)
+          let ticket_means =
+              without_parameters types.Ticket-head (λ _. ticket_definition)
+                (from_uses contracts.Ticket-ownership refl)
+          a ←
+              invoking τ t
+                (the_callee G B core.sync-atomic-plain-impl-Atomic-u32-new-contract
+                  (record {})
+                  (from_uses (calls_function core.sync-atomic-plain-impl-Atomic-u32-new-contract) refl)
+                  (tt, tt))
+                (scalars [ a_u32 0 ]) [] "regmade" refl ⊑_static (passed_on B t _ suits)
+                (calls_down B 1)
+                (scalar_owned G (Ty.int u32) (a_u32 0)
+                  ⨾ alone
+                  ⨾ without_starred (asking_only B.wanted tt))
+          first_made ← obtain "regmade" (
+              starred_fact _ _ _
+                λ u. IsJustA word_type atomic_type × (only_field (only_field u) ≡ a_u32 0))
+          assigning refl
+          past_copies refl
+          update [] [ "race" ] new_consensus
+          race ← obtain "race" itself
+          have [ "race" ] [ "left", "first", "second" ] itself
+          let all =
+              variant 0
+                [ race.reg, ticket_for race.reg (val_model 1), ticket_for race.reg (val_model 2) ]
+          let empty = aggregate ticket_type 0 no_values
+          let variants = known_struct {types = [ atomic_type ]} K reg_type refl
+          let layout : WrapsAnAtomic reg_type = (atomic_type,
+              record {
+                hides = hides_niche reg_type;
+                variants = variants;
+                at_start = known_start K variants refl refl;
+              },
+              first_made.0)
+          let reg_in = λ (name : Model) (v : Value) (down : only_field (only_field v) ≡ a_u32 0).
+              along (λ u. copy_of name (as_number u)) (sym down)
+              ⨾ add_emp ⨾ comm _ _ ⨾ mono itself (give (inl (ap as_number down)))
+              ⨾ give layout
+              ⨾ owned_in reg_means reg_type name (wrapping reg_type v)
+          let ticket_in = λ (side : Bool).
+              same (mean (entrant race side))
+              ⨾ choosing _ (race, side, refl) itself
+              ⨾ owned_in ticket_means ticket_type
+                  (ticket_for race.reg (val_model (value_of side))) empty
+          assigning refl
+          assigning refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [ "left", "first", "second" ] refl (
+              choosing _ all (
+                mono (reg_in race.reg a first_made.1)
+                  (mono (ticket_in true) (ticket_in false ⨾ alone))
+                ⨾ data_in ⦃B = G.runtime.builtins⦄
+                    (structure_in (as_tuple Result 3) S.declarations (tuple_parts Result).1) all
+                    (aggregate (concrete_of Result) 0 (
+                      to_values [ wrapping reg_type a, empty, empty ]))
+                    refl
+                ⨾ tuple_in Result 3 (from_uses (fields_use (as_tuple Result 3)) refl) all _
+                ⨾ with_clause λ _. refl))
+
+  pub propose-by_hand : goals.propose
+  propose-by_hand G B generics uses _ _ =
+      let K = known_by G B.callees goals.propose-uses uses in
+      let from_uses = use_among G B.callees goals.propose-uses uses in
+      let fact = fact_among G B.callees goals.propose-uses uses in
+      implementing_plain src.propose [] private.propose-contract none B generics
+        K refl refl
+        λ no_limit g τ t lasts suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let reg_means =
+              without_parameters types.Reg-head reg_definition
+                (from_uses contracts.Reg-ownership refl)
+          let ticket_means =
+              without_parameters types.Ticket-head (λ _. ticket_definition)
+                (from_uses contracts.Ticket-ownership refl)
+          let reg_fields = known_struct {types = [ atomic_type ]} K reg_type refl
+          let κ = g.0.ghost.0
+          let is_within = ⊑_trans lasts (meet_left (κ 0) B.witnesses.during)
+          let reg_at = pointer_of (first_value g.0.values)
+          facts ← learn [ "pre" ] (second _ ⨾ asked_possible _)
+          have [ "pre" ] [ "reg", "ticket", "value" ]
+              (first _ ⨾ mono (ref_out ⦃B = G.runtime.builtins⦄ (κ 0) Reg _ _) itself)
+          have [ "value" ] [ "valuemodel" ]
+              (first _ ⨾ scalar_out ⦃B = G.runtime.builtins⦄ (Ty.int u32)
+                (left_of (right_of (right_of g.0.models)))
+                (first_value (other_values (other_values g.0.values))))
+          modellink ← obtain "valuemodel" itself
+          z ← obtain "ticket" (owned_out ticket_means ticket_type _ _)
+          let (c, side, names) = z
+          have [ "reg" ] [ "reg", "copy" ]
+              (add_emp ⨾ comm _ _ ⨾ mono itself (give {0, 𝓁} tt))
+          have [ "reg" ] [ "reg" ] (
+              along (λ m. shared Reg (κ 0) m reg_at) (grind only (names, facts)))
+          sideval ← learn [] (give (sym (ap number_of (ap right_of (names ∙ facts.1.0.unnamed-1)))))
+          update [ "reg", "alive" ] [ "reg", "alive" ] (
+              look_under (is_unsigned u32 refl)
+                (atomic_u32 (fact (of_the_host 1 SupportsAtomicPointers) refl)).aligned reg_type
+                (λ reg. reg_invariant reg) τ c.reg reg_at reg_means
+                (λ _. itself) is_within)
+          reg_place ← obtain "reg" itself
+          past_copies refl
+          addressing refl reg_place
+          rewriting_latest refl
+              (ap ptr (known_start K reg_fields refl refl reg_place.has_layout reg_at))
+          assigning refl
+          value_typed ← typing 2 refl
+          let contentval = sym (ap (λ u. number_of (scalar_model u))
+            (value_of_content (is_unsigned u32 refl) value_typed))
+          let valrewrite : u32_kind.value (u32_kind.content
+                (first_value (other_values (other_values g.0.values))))
+              ≡ u32_kind.value (u32_kind.content (argument ((goal_contract (private.propose-contract) none B generics).arguments g) 2)) = refl
+          let wonleft : u32_kind.content (first_value (other_values (other_values g.0.values)))
+              ≡ number_of (left_of (right_of (right_of g.0.models)))
+              = (contentval ∙ ap number_of modellink ∙ sideval) ∙ sym sideval
+          let wonfact : (number_of (scalar_model (u32_kind.value (u32_kind.content
+                  (argument ((goal_contract (private.propose-contract) none B generics).arguments g) 2))))
+                ≡ number_of (left_of (right_of (right_of g.0.models))))
+              ⊎ (number_of (scalar_model (u32_kind.value (u32_kind.content
+                  (argument ((goal_contract (private.propose-contract) none B generics).arguments g) 2))))
+                ≡ 3 - number_of (left_of (right_of (right_of g.0.models))))
+              = inl wonleft
+          keeping_either "laws" (shows c.reg whole) ever_written
+              0 (u32_kind.content (first_value (other_values (other_values g.0.values)))) ftrue (won_or_lost c side 0)
+              (claims_ok c side (u32_kind.content (first_value (other_values (other_values g.0.values)))) 0 (contentval ∙ ap number_of modellink ∙ sideval)) (claims_bad c side (u32_kind.content (first_value (other_values (other_values g.0.values)))))
+          let call : Comparison = record {
+            expected = 0;
+            new = (u32_kind.content (first_value (other_values (other_values g.0.values))));
+            lifetime = (κ 0);
+            address = reg_at;
+            success = 4;
+            failure = 4;
+            are_orders = (omega, omega);
+          }
+          rewriting 2 refl (value_of_content (is_unsigned u32 refl) value_typed)
+          assigning refl
+          _ ←
+              invoking τ t
+                (the_row G B core.sync-atomic-updates-impl-Atomic-u32-2-compare_exchange-contract
+                  core.sync-atomic-updates-impl-Atomic-u32-2-compare_exchange-rows (record {})
+                  (from_uses
+                    (calls_rows lower_rank core.sync-atomic-updates-impl-Atomic-u32-2-compare_exchange-contract
+                      core.sync-atomic-updates-impl-Atomic-u32-2-compare_exchange-rows)
+                    refl)
+                  (tt, tt)
+                  (comparison_row (is_unsigned u32 refl) call _ _ ftrue
+                    (won_or_lost c side 0) refl
+                    (on_either (shows c.reg whole) ever_written
+                      0 (u32_kind.content (first_value (other_values (other_values g.0.values)))) refl)))
+                tt [ "reg", "laws", "copy" ] "cas" refl is_within (passed_on B t _ suits)
+                (calls_down B 1) (mono itself (mono itself forget))
+          found ← obtain "cas" itself
+          have [ "ticket" ] [ "flagTok", "race", "entry" ] itself
+          have [ "flagTok" ] [] forget
+          cases "cas" itself (
+            do
+              rewriting_latest refl (sym found.1)
+              computing refl (in_range_if {t = u32} {n = pos (cond (eqb found.0 0) 0 1)}
+                (u32_fits (cond (eqb found.0 0) 0 1) (grind only tt)))
+              w ← obtain "cas" itself
+              fw ← obtain "cas" itself
+              rewriting_latest refl (ap (λ n. int u32 (pos n)) {y = 1} (grind only fw))
+              switching refl
+              rewriting 5 refl
+                (ap (λ v. aggregate (concrete_of (core.result-Result-source S.declarations (unsigned_source u32) (unsigned_source u32)).name) v (to_values [ u32_kind.value found.0 ])) {y = 1} (grind only fw))
+              assigning refl
+              assigning refl
+              past_copies refl
+              returning refl
+              let lostfact : (found.0 ≡ number_of (left_of (right_of (right_of g.0.models))))
+                  ⊎ (found.0 ≡ 3 - number_of (left_of (right_of (right_of g.0.models))))
+                  = grind only (fw, sideval, facts.1.0.unnamed-2)
+              let lostowned : emp ⊢ holds (owning_home {𝓁} (S.mark (Scalar (Ty.int u32))) S.home)
+                  (Scalar (Ty.int u32)) (number found.0) (by_value (u32_kind.value found.0))
+                  = scalar_owned G (Ty.int u32) (u32_kind.value found.0)
+              leaving [] refl (
+                  choosing₀
+                    (λ x. mean_by true holds (shift (λ T. S.mark T) S.home
+                      (((header_at
+                          (within_size (private.propose-contract) none B.size generics
+                            ((private.propose-contract).at_generics S.declarations generics).callable)
+                          B.wanted (own_floor B)).signature.exit g.0 (u32_kind.value found.0) x.lower)
+                        ⋆ fobservation ((clauses_at
+                          ((within_size (private.propose-contract) none B.size generics
+                            ((private.propose-contract).at_generics S.declarations generics).callable).stated
+                            g.0.ghost) B.wanted (own_floor B)).Ensures g.0.models x.lower))))
+                    (record { lower = scalar_model (u32_kind.value found.0) })
+                    (alone ⨾ mono lostowned
+                      (observed₀_always λ _. record { lower = record { lower = lostfact } }))))
+          have [ "cas" ] [ "zz" ] itself
+          zz ← obtain "zz" itself
+          update [ "race", "entry", "alive" ] [ "post", "alive" ] (decides c side τ)
+          rewriting_latest refl (sym found.1)
+          computing refl (in_range_if {t = u32} {n = pos (cond (eqb found.0 0) 0 1)}
+            (u32_fits (cond (eqb found.0 0) 0 1) (grind only tt)))
+          rewriting_latest refl (ap (λ n. int u32 (pos n)) (ap (λ n. cond (eqb n 0) 0 1) zz))
+          switching refl
+          assigning refl
+          rewriting 3 refl valrewrite
+          past_copies refl
+          returning refl
+          let wonowned : emp ⊢ holds (owning_home {𝓁} (S.mark (Scalar (Ty.int u32))) S.home)
+              (Scalar (Ty.int u32)) (number (u32_kind.content (argument ((goal_contract (private.propose-contract) none B generics).arguments g) 2)))
+              (by_value (u32_kind.value (u32_kind.content (argument ((goal_contract (private.propose-contract) none B generics).arguments g) 2))))
+              = scalar_owned G (Ty.int u32) (u32_kind.value (u32_kind.content (argument ((goal_contract (private.propose-contract) none B generics).arguments g) 2)))
+          leaving [] refl (
+              choosing₀
+                (λ x. mean_by true holds (shift (λ T. S.mark T) S.home
+                  (((header_at
+                      (within_size (private.propose-contract) none B.size generics
+                        ((private.propose-contract).at_generics S.declarations generics).callable)
+                      B.wanted (own_floor B)).signature.exit g.0
+                    (u32_kind.value (u32_kind.content (argument ((goal_contract (private.propose-contract) none B generics).arguments g) 2))) x.lower)
+                    ⋆ fobservation ((clauses_at
+                      ((within_size (private.propose-contract) none B.size generics
+                        ((private.propose-contract).at_generics S.declarations generics).callable).stated
+                        g.0.ghost) B.wanted (own_floor B)).Ensures g.0.models x.lower))))
+                (record { lower = scalar_model (u32_kind.value (u32_kind.content (argument ((goal_contract (private.propose-contract) none B generics).arguments g) 2))) })
+                (alone ⨾ mono wonowned
+                  (observed₀_always λ _. record { lower = record { lower = wonfact } })))
+
+
+  pub consume-by_hand : goals.consume
+  consume-by_hand G B generics uses _ _ =
+      let K = known_by G B.callees goals.consume-uses uses in
+      let from_uses = use_among G B.callees goals.consume-uses uses in
+      implementing_plain src.consume [] private.consume-contract none B generics K
+        refl refl
+        λ no_limit g τ t _ suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let any_atomic =
+              atomic_owned (from_uses core.sync-atomic-plain-Atomic-ownership refl) (Ty.int u32) nil
+          let is_copy = scalar_is_copy G B (Ty.int u32) (from_uses scalars_copy refl)
+          let reg_fields = known_struct {types = [ atomic_type ]} K reg_type refl
+          reg_typed ← typing 0 refl
+          let r = struct_value reg_fields reg_typed
+          rewriting 0 refl (sym r.1)
+          assigning refl
+          _ ←
+              invoking τ t
+                (the_callee G B core.sync-atomic-plain-impl-Atomic-T-into_inner-contract
+                  (record { T = unsigned_source u32 })
+                  (from_uses (calls_function core.sync-atomic-plain-impl-Atomic-T-into_inner-contract)
+                    refl)
+                  (tt, (record { satisfied = by_fact is_copy }, (for_ever, tt))))
+                (passing_in [] [ nil ] [ r.0.0 ]) [] "_" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1)
+                (any_atomic r.0.0 ⨾ alone ⨾ without_starred (asking_only B.wanted tt))
+          returning refl
+          let returns_unit = plain_result G Ty.unit (λ _ _. Unit {𝓁}) unit λ _. tt
+          leaving [] refl returns_unit
