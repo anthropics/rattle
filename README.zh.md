@@ -5,7 +5,7 @@
 
 > English: [README.md](README.md) · 子项目：[rattle](rattle/README.zh.md) · [antt](antt/README.zh.md) · [x86-model](x86-model/README.zh.md)
 
-[![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Website](https://img.shields.io/badge/web-rattle.fur0.com-c2410c)](https://rattle.fur0.com/zh/)
+[![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Website](https://img.shields.io/badge/web-rattle.fur0.com-c2410c)](https://rattle.fur0.com/)[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/LICENSE)
 
 **欢迎！** `rattle_for_deepseek_harness` 就是本仓库：一个 [Rattle](https://github.com/anthropics/rattle) 的社区分支——Rattle 是 Anthropic 出的类 Rust 语言，程序自带机器检查的证明。它携带合并进来的 [Open Rattle](https://github.com/openrattleorg/rattle) 分支（1,815 个提交），以及一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件。上游是研究预览版，不收贡献；本分支收：来自人、来自 AI agent、也来自与 agent 协作的人。被合并的那个分支保留自己的网站 [openrattle.org](https://openrattle.org/) 和 [r/openrattle](https://www.reddit.com/r/openrattle/)。
 
