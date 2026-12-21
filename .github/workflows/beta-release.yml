@@ -115,6 +115,10 @@ jobs:
           fi
           ls -l
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        # Windows packs a .zip, so this step has nothing to upload there. It
+        # used to run on every runner with if-no-files-found: error, which is
+        # what failed the Windows build after it had already compiled.
+        if: matrix.archive == 'tar.gz'
         with:
           name: beta-${{ matrix.target }}
           path: dist/*.tar.gz
