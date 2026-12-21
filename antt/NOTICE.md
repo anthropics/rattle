@@ -14,8 +14,8 @@ Each license file under `third_party/` is kept as we received it: do not edit it
 | iris-lean | Apache-2.0, with a NOTICE | c2485783 (the port's own headers say a09be69) | `third_party/iris-lean`, for the files of `port/seplogic/src/Bi` and `ProofMode` that restate it, by way of the port below | `third_party/iris-lean/LICENSE`, `NOTICE`, `COPYRIGHT` |
 | Iris | BSD-3-Clause | b3495ef9 has the license | `third_party/iris`, for four files of `port/seplogic` (names, statements and steps of proofs, by way of the port below); names and single laws in other files there | `third_party/iris/LICENSE`, `LICENSE-CODE` |
 | std++ | BSD-3-Clause | d510b616 has the license | `third_party/stdpp`, for `port/seplogic/src/Util/Namespace.antt`, by the same way | `third_party/stdpp/LICENSE` |
-| a separation logic in Lean, not published | Anthropic's, released here under Apache-2.0, but for the three rows above and two files of mathlib's | | `port/seplogic`, module for module | none |
-| crates of Rattle, not published | Anthropic's, released here under Apache-2.0 | | ℚ, the solvers and parts of the analysis in `lib` | none |
+| a separation logic in Lean, not published | Anthropic's, released here under MITNC-1.0, but for the three rows above and two files of mathlib's | | `port/seplogic`, module for module | none |
+| crates of Rattle, not published | Anthropic's, released here under MITNC-1.0 | | ℚ, the solvers and parts of the analysis in `lib` | none |
 | cctt | MIT | ba16f375 | the evaluator of an older kernel, a port that is not published; the files that cite cctt, and those named below; `third_party/cctt/bench` | `third_party/cctt/LICENSE.txt` |
 | smalltt | MIT | ea99b0f4 | the unfolding scheme of conversion, in the files named below; programs of `bench/cross` and of tests, in `third_party/smalltt` | `third_party/smalltt/LICENSE.txt` |
 | redtt | Apache-2.0, with a NOTICE | ae766588 | proofs in `third_party/redtt` and `port/cubical`; rules of the kernel that cite redtt | `third_party/redtt/LICENSE`, `third_party/redtt/NOTICE` |
