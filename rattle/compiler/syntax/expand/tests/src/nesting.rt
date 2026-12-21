@@ -186,3 +186,11 @@ fn a_macro_takes_no_inner_mark() {
     let rules = "{ ($($any:tt)*) => {} }";
     assert_eq!(expand(rules, "#![total]"), Err(Error::TakesContract));
 }
+
+#[test]
+fn a_macro_may_take_an_ordinary_identifier_beside_a_clause() {
+    let rules = "{ ($name:ident) => {}; ($($any:tt)*) => {} }";
+    assert!(expand(rules, "total_if").is_ok());
+    assert!(expand(rules, "panics_only_if").is_ok());
+    assert!(expand(rules, "prove ! ( )").is_ok());
+}
