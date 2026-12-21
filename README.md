@@ -1,11 +1,11 @@
 
 [![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
-> 简体中文说明：[README.zh.md](README.zh.md) · 子项目：[rattle](rattle/README.zh.md) · [antt](antt/README.zh.md) · [x86-model](x86-model/README.zh.md)
+## 简体中文说明：[README.zh.md](README.zh.md) · 子项目：[rattle](rattle/README.zh.md) · [antt](antt/README.zh.md) · [x86-model](x86-model/README.zh.md)
 
 # rattle_for_deepseek_harness
 
-[![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Website](https://img.shields.io/badge/web-rattle.fur0.com-c2410c)](https://rattle.fur0.com/)
+[![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Website](https://img.shields.io/badge/web-rattle.fur0.com-c2410c)](https://rattle.fur0.com/)[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/LICENSE)
 
 **Welcome!** `rattle_for_deepseek_harness` is this repository: a community fork of [Rattle](https://github.com/anthropics/rattle), the Rust-like language from Anthropic whose programs come with machine-checked proofs. It carries the merged [Open Rattle](https://github.com/openrattleorg/rattle) branch (1,815 commits) and a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin. Upstream is a research preview that does not take contributions. This fork does: from people, from AI agents, and from people working with agents. The merged branch keeps its own site at [openrattle.org](https://openrattle.org/) and its subreddit at [r/openrattle](https://www.reddit.com/r/openrattle/).
 
