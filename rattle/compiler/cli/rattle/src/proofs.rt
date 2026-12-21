@@ -113,6 +113,7 @@ pub fn contracts(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String>
         )?;
     }
 
+    let mut printed: Vec<String> = Vec::new();
     let (contracts, interface, passed, layouts) = prover
         .check_contracts(
             sources.krate(),
@@ -125,6 +126,7 @@ pub fn contracts(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String>
             &interfaces,
             specs,
             &arguments.dump_modules,
+            &mut printed,
             pool,
         )
         .map_err(
@@ -132,6 +134,7 @@ pub fn contracts(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String>
                 panics_only_if { ⊥ }
             { sources.render(&errors) },
         )?;
+    print_all(&printed)?;
     Ids::new().with_own()?;
     let passed = IdVec::<(), Contracts>::from_vec(passed);
     beside::write(arguments, &known, beside::PASSED, &passed, &mut inputs)?;
@@ -358,6 +361,7 @@ pub fn theorem(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String>
     }
     inputs.add_own_interfaces(arguments, pool)?;
 
+    let mut printed: Vec<String> = Vec::new();
     let proved = prover
         .check_theorem(
             sources.krate(),
@@ -379,6 +383,7 @@ pub fn theorem(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String>
                 dump: &arguments.dump_modules,
                 has_records: !arguments.records.is_empty(),
             },
+            &mut printed,
             arguments.limits.max_type_depth(),
             pool,
         )
@@ -389,6 +394,7 @@ pub fn theorem(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String>
         );
 
     // The process is about to exit, so freeing these would only waste time.
+    print_all(&printed)?;
     std::mem::forget(sources);
     std::mem::forget((bodies, mir, batches, session));
     match proved? {
@@ -831,4 +837,19 @@ fn decode<T: Encode>(known: &KnownLogic, path: &str, file: &[u8]) -> Result<T, S
         }
     };
     encoding::from_bytes(contents).map_err(|_| disk::damaged(path))
+}
+
+/// Writes what listing and dumping asked for (function names, module outlines) to stdout.
+fn print_all(lines: &[String]) -> Result<(), String> {
+    use std::io::Write;
+
+    let mut out = std::io::stdout();
+    for line in lines {
+        out.write_all(line.as_bytes())
+            .map_err(|e| e.to_string())?;
+        if !line.ends_with('\n') {
+            out.write_all(b"\n").map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }

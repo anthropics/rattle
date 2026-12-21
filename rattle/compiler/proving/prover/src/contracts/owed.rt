@@ -295,7 +295,7 @@ impl Written {
 
     /// Adds them and then the contracts. Members need some of the contracts' names, so each trait's
     /// `Members` and each type's `Value` move to `crate.declarations`, and the contracts pass those on.
-    pub fn add_to(self, project: &mut Project, krate: &str, mut contracts: Module, dump: &[&str], pool: &Pool)
+    pub fn add_to(self, project: &mut Project, krate: &str, mut contracts: Module, dump: &[&str], printed: &mut Vec<String>, pool: &Pool)
         panics_only_if { AnttMayPanic }
     {
         let Written {
@@ -327,7 +327,7 @@ impl Written {
         }
         project.add_files(impls, members);
         project.add_files(proofs, answers);
-        super::dump_module("contracts", &contracts, dump);
+        if let Some(text) = super::dump_outline("contracts", &contracts, dump) { printed.push(text); }
         project.add_module(Library::Contracts.path(krate), contracts);
     }
 }

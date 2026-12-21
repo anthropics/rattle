@@ -244,10 +244,9 @@ impl Module {
 
     /// A readable outline of this module, for a human: the modules it opens or uses, and each
     /// definition's name. Terms built rather than written leave no text to show.
-    pub fn outline(&self) -> String
-        panics_only_if { AnttMayPanic }
-    {
-        let mut out = String::from("mod where\n");
+    #[never_panics]
+    pub fn outline(&self, kind: &str) -> String {
+        let mut out = format!("mod {kind} where\n");
         for module in &self.opened {
             out.push_str(&format!("use {module} (open)\n"));
         }

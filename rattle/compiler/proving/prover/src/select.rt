@@ -55,12 +55,15 @@ impl Selection<'_> {
     /// The names of the functions that `only` names, sorted.
     #[never_panics]
     pub fn matched_names(self, plan: &Plan<'_>) -> Vec<String> {
-        let mut names: Vec<String> = plan
-            .functions()
-            .values()
-            .filter(|it| self.only.iter().any(|prefix| it.name().starts_with(*prefix)))
-            .map(|it| it.name().to_string())
-            .collect();
+        let mut names: Vec<String> = Vec::new();
+        for it in plan.functions().values() {
+            let written = Named::new(it.id(), Name::new(it.name()), true);
+            if self.only.iter().any(|prefix| it.name().starts_with(*prefix))
+                && !self.leaves_out(&written_at(plan, &written))
+            {
+                names.push(it.name().to_string());
+            }
+        }
         names.sort();
         names
     }

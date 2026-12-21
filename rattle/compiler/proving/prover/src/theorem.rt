@@ -179,6 +179,7 @@ impl Prover {
         specs: Vec<File>,
         proofs: Vec<File>,
         selection: Selection<'_>,
+        printed: &mut Vec<String>,
         type_depth: u32,
         pool: &Pool,
     ) -> Result<Option<(Layers, Interface)>, Vec<Error>>
@@ -200,7 +201,7 @@ impl Prover {
         )?;
         let moved = move_linked_types(whole, all.headers.definitions.items(), &all.known)?;
         let proved = self.prove_stated(
-            source, all, interfaces, &moved, bodies, &solved, authored, selection, type_depth, pool,
+            source, all, interfaces, &moved, bodies, &solved, authored, selection, printed, type_depth, pool,
         );
 
         // The step is about to end, so freeing these would only waste time.
@@ -218,6 +219,7 @@ impl Prover {
         solved: &[SolvedItem<'_>],
         authored: Authored,
         selection: Selection<'_>,
+        printed: &mut Vec<String>,
         type_depth: u32,
         pool: &Pool,
     ) -> Result<Option<(Layers, Interface)>, Vec<Error>>
@@ -264,6 +266,15 @@ impl Prover {
             ..
         } = validation;
         let refused = first_refusals(selection.statement_errors(&headers, &errors), undescribed);
+        if selection.lists_only {
+            let mut unmatched = Vec::new();
+            selection.find_unmatched(&plan, whole, &mut unmatched);
+            if !unmatched.is_empty() {
+                return Err(unmatched);
+            }
+            printed.extend(selection.matched_names(&plan));
+            return Ok(None);
+        }
         let mut selected = select_usable(
             &plan,
             &headers,
@@ -274,12 +285,6 @@ impl Prover {
             bodies,
             &mut inferred,
         )?;
-        if selection.lists_only {
-            for name in selection.matched_names(&plan) {
-                println!("{name}");
-            }
-            return Ok(None);
-        }
         let opaque = opaque_among(&plan, &selected, &headers)?;
         if selection.is_trial && !selection.only.is_empty() {
             keep_checks_of(
@@ -404,10 +409,10 @@ impl Prover {
             &mut hiding,
             &mut project,
         );
-        add_given(krate, src, given, selection.dump, &mut project);
+        add_given(krate, src, given, selection.dump, printed, &mut project);
         let homes = authored.homes(krate);
         let proofs = authored.add_invariants(krate, &mut project);
-        add_goals(krate, goals, needs, selection.dump, &mut project);
+        add_goals(krate, goals, needs, selection.dump, printed, &mut project);
         add_if_any(assembly_goals, &mut hiding, &mut project);
         let calls = answers.take_calls();
         project.add_files(Library::Proofs.path(krate), proofs);
@@ -702,16 +707,16 @@ fn dispensable(krate: &str, selection: Selection<'_>) -> Option<Mentions> {
 }
 
 #[never_panics]
-fn add_given(krate: &str, src: Module, given: Module, dump: &[&str], project: &mut Project) {
-    crate::contracts::dump_module("src", &src, dump);
-    crate::contracts::dump_module("given", &given, dump);
+fn add_given(krate: &str, src: Module, given: Module, dump: &[&str], printed: &mut Vec<String>, project: &mut Project) {
+    if let Some(text) = crate::contracts::dump_outline("src", &src, dump) { printed.push(text); }
+    if let Some(text) = crate::contracts::dump_outline("given", &given, dump) { printed.push(text); }
     project.add_module(Library::Src.path(krate), src);
     project.add_module(Library::Given.path(krate), given);
 }
 
 #[never_panics]
-fn add_goals(krate: &str, goals: Module, needs: LargeModule, dump: &[&str], project: &mut Project) {
-    crate::contracts::dump_module("goals", &goals, dump);
+fn add_goals(krate: &str, goals: Module, needs: LargeModule, dump: &[&str], printed: &mut Vec<String>, project: &mut Project) {
+    if let Some(text) = crate::contracts::dump_outline("goals", &goals, dump) { printed.push(text); }
     project.add_module(Library::Goals.path(krate), goals);
     project.add_large(Library::Needs.path(krate), needs);
 }

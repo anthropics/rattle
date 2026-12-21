@@ -365,8 +365,11 @@ impl<'a> Arguments<'a> {
         if arguments.skips_callees && (!arguments.is_trial || arguments.only.is_empty()) {
             return Err(String::from("error: `--no-callees` needs `--trial` and `--only`"));
         }
-        if arguments.lists_only && arguments.only.is_empty() {
-            return Err(String::from("error: `--list-only` needs `--only`"));
+        if arguments.lists_only && !matches!(arguments.step, Step::Theorem) {
+            return Err(String::from("error: `--list-only` needs `theorem`"));
+        }
+        if arguments.lists_only && (!arguments.is_trial || arguments.only.is_empty()) {
+            return Err(String::from("error: `--list-only` needs `--trial` and `--only`"));
         }
         if !arguments.dump_modules.is_empty()
             && !matches!(arguments.step, Step::Contracts | Step::Theorem)
@@ -374,6 +377,19 @@ impl<'a> Arguments<'a> {
             return Err(String::from(
                 "error: only `contracts` and `theorem` take `--dump-module`",
             ));
+        }
+        let dumpable: &[&str] = match arguments.step {
+            Step::Contracts => &["mir", "values", "contracts"],
+            Step::Theorem => &["src", "given", "goals"],
+            _ => &[],
+        };
+        for name in &arguments.dump_modules {
+            if !dumpable.contains(name) {
+                return Err(format!(
+                    "error: `--dump-module {name}`: this step dumps {}",
+                    dumpable.join(", ")
+                ));
+            }
         }
         if !arguments.records.is_empty() && !arguments.is_trial {
             return Err(String::from("error: `--records` needs `--trial`"));
